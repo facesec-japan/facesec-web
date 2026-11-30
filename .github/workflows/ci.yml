@@ -1,0 +1,54 @@
+# facesec-web 的 CI：lint（含多语言检查）、类型检查、单元测试（含模拟服务器对契约 1.1.0 的校验）、构建、
+# Playwright（日英中，用运行器自带的 Chrome，不下载浏览器）；密钥扫描。
+# 只读权限，不部署、不用任何仓库密钥。省 Actions 分钟：同一分支有新提交就取消旧的运行，缓存 pnpm。
+# job 名字 test、secrets 和平台仓库一致（main 的保护规则按这两个名字要求通过）。
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build
+      - run: pnpm e2e
+        env:
+          CI: "1"
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report
+          path: playwright-report/
+          retention-days: 7
+
+  secrets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      # 开源的 gitleaks。只扫当前代码；配置见 .gitleaks.toml
+      - name: gitleaks
+        run: |
+          docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.24.3 \
+            dir /repo --config /repo/.gitleaks.toml --redact --no-banner -v

@@ -1,0 +1,3841 @@
+# 生成文件，不要手改。源文件在 packages/contracts/openapi/。
+openapi: 3.1.0
+info:
+  title: FaceSec Platform API
+  version: 1.1.0
+  summary: 无人值守门店与民宿平台的全部接口（公开、B 端、管理、平台、设备、回调）。
+  description: |
+    契约正本。分组文件（public / host / admin / platform / device / webhooks）由 scripts/bundle.mjs 合并成 dist/openapi.yaml。
+
+    通用约定
+    - 路径都在 /v1 下；只加不删，破坏性改动出 /v2。
+    - 金额：整数日元（字段名以 Yen 结尾）。时间：带时区的 ISO 8601（UTC 存储，按门店时区展示）。
+    - 错误：`{"error":{"code":"ENTITLEMENT_EXPIRED","params":{},"requestId":"…"}}`，错误码见 errors.yaml，文案由客户端按语言显示。
+    - 分页：`?cursor=&limit=`，返回 `{"items":[],"nextCursor":null}`；limit 默认 50，最大 200。
+    - 幂等：下单、付款、出杯、授予权益这类 POST 必须带 Idempotency-Key 头；同一个键重复提交返回首次响应。
+    - 租户：员工接口只认令牌里的当前租户（custom:tenant_id），不接受参数里传的 tenant_id。
+    - 设备签名：见 securitySchemes.deviceSignature。
+    - 账户只读（租户逾期过宽限）：管理 API 和 B 端 API 的 GET 照常，其他方法返回 TENANT_READ_ONLY，标了 x-allowed-when-read-only 的除外（看账单、付费、导出，以及停用员工、撤销权益、解除清洁人员、退款、开门、手动确认住客这类止损操作）。顾客和住客不受影响。
+    - 店长、店员只能看和改负责的门店：标了 x-store-scoped 的接口按令牌里的门店过滤，越界的 id 一律 NOT_FOUND。
+    - 不分页的小列表标 x-unpaginated 和 x-max-items（上限）；其余列表一律 cursor 分页。
+    - 通用错误（任何接口都可能返回，不在每个接口重复写）：VALIDATION_FAILED、AUTH_REQUIRED、AUTH_INVALID、PERMISSION_DENIED、NOT_FOUND、CONFLICT（并发修改冲突）、RATE_LIMITED、INTERNAL_ERROR、UPSTREAM_UNAVAILABLE；员工接口另有 STAFF_DISABLED、TENANT_SUSPENDED、TENANT_READ_ONLY、MODULE_DISABLED、REAUTH_REQUIRED；住客接口另有 GUEST_TOKEN_EXPIRED；设备接口另有 DEVICE_SIGNATURE_INVALID、DEVICE_CLOCK_SKEW、DEVICE_REQUEST_REPLAYED、DEVICE_REVOKED；带幂等键的接口另有 IDEMPOTENCY_KEY_REUSED、IDEMPOTENCY_IN_PROGRESS。
+    - 4xx/5xx 的状态码由 scripts/bundle.mjs 按规则补进合并后的规格（有鉴权 → 401；员工、平台接口 → 403；有路径参数 → 404；有请求体或参数 → 400；有幂等键 → 409；所有接口 → 429、500），分组文件里只写接口特有的。
+    - 回调接口（/webhooks）不补 404：路径里的租户、provider、hookKey 对不上一律按验签失败回 401，不区分原因。
+    - 每个响应都带 X-Request-Id 头（和错误里的 requestId 相同），排查问题时提供。
+  contact:
+    name: T1 技术总控
+servers:
+  - url: http://localhost:3000/v1
+    description: 本地
+  - url: http://localhost:4010/v1
+    description: 模拟服务器（Prism）
+tags:
+  - name: public-store
+    description: 公开 API · 门店页、品牌、manifest
+  - name: public-account
+    description: 公开 API · 顾客账号、会员关系、同意书、本人确认
+  - name: public-face
+    description: 公开 API · 人脸注册
+  - name: public-order
+    description: 公开 API · 下单、权益、会话、出杯
+  - name: public-guest
+    description: 公开 API · 物件门户和住客登记
+  - name: public-host-entry
+    description: 房东录入预约链接（令牌，不登录；1.1.0）
+  - name: public-coworking
+    description: 公开 API · 共享办公：会议室预约、法人成员（v1.8）
+paths:
+  /public/t/{tenant}/s/{store}:
+    get:
+      tags:
+        - public-store
+      operationId: getStorePage
+      summary: 门店页：品牌、门店信息、价格方案
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/TenantSlug"
+        - name: store
+          in: path
+          required: true
+          schema:
+            type: string
+            description: 门店短 ID（门口二维码里的那段）
+        - $ref: "#/components/parameters/AcceptLanguage"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StorePage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /public/t/{tenant}/manifest.json:
+    get:
+      tags:
+        - public-store
+      operationId: getTenantManifest
+      summary: 租户的 PWA manifest（名称、图标、主题色）
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/TenantSlug"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/manifest+json:
+              schema:
+                $ref: "#/components/schemas/WebManifest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /public/t/{tenant}/consents/current:
+    get:
+      tags:
+        - public-account
+      operationId: getCurrentConsent
+      summary: 该租户当前版本的同意书（门店顾客用）
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/TenantSlug"
+        - $ref: "#/components/parameters/AcceptLanguage"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConsentDocument"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /public/me:
+    get:
+      tags:
+        - public-account
+      operationId: getMe
+      summary: 我的平台账号（首次调用时按 Cognito 令牌建账号）
+      security:
+        - customerAuth: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CustomerAccount"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+    patch:
+      tags:
+        - public-account
+      operationId: updateMe
+      summary: 改昵称、语言
+      security:
+        - customerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                displayName:
+                  type: string
+                  minLength: 1
+                  maxLength: 30
+                language:
+                  $ref: "#/components/schemas/Lang"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CustomerAccount"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+    delete:
+      tags:
+        - public-account
+      operationId: deleteMe
+      summary: 注销账号（删除所有租户下的人脸、会员关系脱敏；有欠款也可注销，欠款记录保留在租户侧）
+      security:
+        - customerAuth: []
+      responses:
+        "202":
+          description: 已受理，删除任务异步执行
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeletionReceipt"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /public/me/memberships:
+    get:
+      tags:
+        - public-account
+      operationId: listMyMemberships
+      summary: 我在各租户的会员关系
+      x-unpaginated: true
+      x-max-items: 100
+      security:
+        - customerAuth: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - items
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/MyMembership"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+    post:
+      tags:
+        - public-account
+      operationId: joinTenant
+      summary: 同意该租户当前同意书，建立会员关系（第一次在某租户购买或注册人脸前）
+      security:
+        - customerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - tenant
+                - consentVersion
+              properties:
+                tenant:
+                  $ref: "#/components/schemas/Slug"
+                consentVersion:
+                  type: string
+                  example: 2026-11-01
+      responses:
+        "200":
+          description: 已存在则返回现有的（同意书版本更新时刷新同意时间）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MyMembership"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /public/me/memberships/{tenant}:
+    delete:
+      tags:
+        - public-account
+      operationId: leaveTenant
+      summary: 撤回对该租户的同意（删除该租户下的人脸，会员关系脱敏）
+      security:
+        - customerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/TenantSlug"
+      responses:
+        "202":
+          description: 已受理
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeletionReceipt"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /public/me/kyc:
+    get:
+      tags:
+        - public-account
+      operationId: getMyKyc
+      summary: 我在某租户（网吧）的本人确认状态
+      security:
+        - customerAuth: []
+      parameters:
+        - name: tenant
+          in: query
+          required: true
+          schema:
+            $ref: "#/components/schemas/Slug"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/KycStatusView"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+    post:
+      tags:
+        - public-account
+      operationId: submitMyKyc
+      summary: 自动本人确认（M14）：证件照片先用 /public/me/kyc/documents 上传，活体自拍用 /public/me/face/liveness；平台 OCR 读字段、证件照和自拍比对，同步出结果。证件图像比对后即删，店铺看不到；没有人工审核
+      security:
+        - customerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - tenant
+                - documentId
+                - docType
+                - livenessSessionId
+              properties:
+                tenant:
+                  $ref: "#/components/schemas/Slug"
+                storeCode:
+                  type: string
+                  description: 在哪家门店办理（门店可以关闭“需要本人确认”）
+                documentId:
+                  $ref: "#/components/schemas/Id"
+                docType:
+                  $ref: "#/components/schemas/DocType"
+                livenessSessionId:
+                  type: string
+      responses:
+        "200":
+          description: 通过（status VERIFIED，记录姓名、住址、出生日期、证件名称和号码）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/KycStatusView"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          description: KYC_RETAKE（params.attemptsLeft，重拍）、KYC_FAILED（两次重拍仍不行：联系店铺或到有人时段办理）、DOCUMENT_UNREADABLE、DOCUMENT_MY_NUMBER_BACK_REJECTED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /public/me/kyc/documents:
+    post:
+      tags:
+        - public-account
+      operationId: createKycDocumentUpload
+      summary: 取本人确认证件照片的上传地址
+      security:
+        - customerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - tenant
+                - contentType
+              properties:
+                tenant:
+                  $ref: "#/components/schemas/Slug"
+                contentType:
+                  type: string
+                  enum:
+                    - image/jpeg
+                    - image/png
+      responses:
+        "201":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - documentId
+                  - upload
+                properties:
+                  documentId:
+                    $ref: "#/components/schemas/Id"
+                  upload:
+                    $ref: "#/components/schemas/UploadTarget"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /public/me/face:
+    get:
+      tags:
+        - public-face
+      operationId: getMyFace
+      summary: 我在某租户的人脸登记状态
+      security:
+        - customerAuth: []
+      parameters:
+        - name: tenant
+          in: query
+          required: true
+          schema:
+            $ref: "#/components/schemas/Slug"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FaceStatus"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+    delete:
+      tags:
+        - public-face
+      operationId: deleteMyFace
+      summary: 删除我在某租户的人脸（FaceSec 和设备上一并删除）
+      security:
+        - customerAuth: []
+      parameters:
+        - name: tenant
+          in: query
+          required: true
+          schema:
+            $ref: "#/components/schemas/Slug"
+      responses:
+        "202":
+          description: 已受理
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeletionReceipt"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /public/me/face/liveness:
+    post:
+      tags:
+        - public-face
+      operationId: startFaceLiveness
+      summary: 开活体会话（前端用 Amplify FaceLivenessDetector）
+      security:
+        - customerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - tenant
+              properties:
+                tenant:
+                  $ref: "#/components/schemas/Slug"
+      responses:
+        "201":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LivenessSession"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          description: CONSENT_REQUIRED、FACE_ALREADY_REGISTERED 等
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /public/me/face/liveness/{sessionId}/complete:
+    post:
+      tags:
+        - public-face
+      operationId: completeFaceLiveness
+      summary: 取活体结果、质量检测、登记到 FaceSec（照片只在内存里过手）
+      security:
+        - customerAuth: []
+      parameters:
+        - name: sessionId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: 登记成功（或已在下发中）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FaceStatus"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          description: FACE_LIVENESS_FAILED、FACE_QUALITY_NO_FACE、FACE_QUALITY_MULTIPLE_FACES、FACE_QUALITY_BLURRY、FACE_QUALITY_LIGHTING、FACE_QUALITY_POSE、FACE_QUALITY_OCCLUDED、FACESEC_REJECTED_PHOTO，前端按码提示重拍
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /public/orders:
+    post:
+      tags:
+        - public-order
+      operationId: createOrder
+      summary: 下单（买方案、结清欠款），返回付款动作
+      security:
+        - customerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateOrderRequest"
+      responses:
+        "201":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Order"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          description: CONSENT_REQUIRED、FACE_NOT_REGISTERED、ARREARS_OUTSTANDING、PLAN_NOT_AVAILABLE、KYC_REQUIRED、SETTLEMENT_UNAVAILABLE、PAYMENT_METHOD_REQUIRED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /public/orders/{orderId}:
+    get:
+      tags:
+        - public-order
+      operationId: getOrder
+      summary: 查订单和付款状态（前端付款后轮询，前 30 秒每 2 秒）
+      x-error-codes:
+        - PAYMENT_FAILED
+        - SETTLEMENT_UNAVAILABLE
+      security:
+        - customerAuth: []
+      parameters:
+        - name: orderId
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/Id"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Order"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /public/me/orders:
+    get:
+      tags:
+        - public-order
+      operationId: listMyOrders
+      summary: 消费记录
+      security:
+        - customerAuth: []
+      parameters:
+        - name: tenant
+          in: query
+          required: true
+          schema:
+            $ref: "#/components/schemas/Slug"
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/PageInfo"
+                  - type: object
+                    required:
+                      - items
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/Order"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /public/me/entitlements:
+    get:
+      tags:
+        - public-order
+      operationId: listMyEntitlements
+      summary: 我的权益（剩余时长、次数、到期日、当日杯数）
+      x-unpaginated: true
+      x-max-items: 200
+      security:
+        - customerAuth: []
+      parameters:
+        - name: tenant
+          in: query
+          required: true
+          schema:
+            $ref: "#/components/schemas/Slug"
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/EntitlementStatus"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - items
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Entitlement"
+                  arrears:
+                    type: array
+                    description: 该租户下未结清的欠款
+                    items:
+                      $ref: "#/components/schemas/Arrears"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /public/me/sessions/current:
+    get:
+      tags:
+        - public-order
+      operationId: getMyCurrentSession
+      summary: 进行中的会话（计时）
+      security:
+        - customerAuth: []
+      parameters:
+        - name: tenant
+          in: query
+          required: true
+          schema:
+            $ref: "#/components/schemas/Slug"
+      responses:
+        "200":
+          description: OK；没有进行中的会话时 session 为 null
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - session
+                properties:
+                  session:
+                    oneOf:
+                      - $ref: "#/components/schemas/Session"
+                      - type: "null"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /public/me/sessions/current/end:
+    post:
+      tags:
+        - public-order
+      operationId: endMyCurrentSession
+      summary: 结束会话（没有出口设备的门店，或忘了刷出口）
+      security:
+        - customerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - tenant
+              properties:
+                tenant:
+                  $ref: "#/components/schemas/Slug"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Session"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          description: PAYMENT_FAILED（后付扣款失败，记为欠款）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /public/me/sessions/current/remote-open:
+    post:
+      tags:
+        - public-order
+      operationId: remoteOpenDoor
+      summary: 远程开门兜底（规则还没生效时）。仅限已付费、在时间窗内、刚扫过该店二维码的用户；每次记审计
+      security:
+        - customerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - tenant
+                - store
+                - qrNonce
+              properties:
+                tenant:
+                  $ref: "#/components/schemas/Slug"
+                store:
+                  type: string
+                  description: 门店短 ID
+                qrNonce:
+                  type: string
+                  description: 门口二维码页面打开时拿到的一次性值（StorePage.remoteOpenNonce），10 分钟有效
+      responses:
+        "204":
+          $ref: "#/components/responses/NoContent"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          description: REMOTE_OPEN_NOT_ALLOWED、ACCESS_NOT_READY（规则其实已生效，直接刷脸）、ENTITLEMENT_EXPIRED、ENTITLEMENT_EXHAUSTED、MEMBERSHIP_SUSPENDED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /public/dispense/qr:
+    post:
+      tags:
+        - public-order
+      operationId: startDispenseByQr
+      summary: 咖啡机扫码，开出杯会话
+      security:
+        - customerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - qrToken
+              properties:
+                qrToken:
+                  type: string
+                  description: 咖啡机上二维码里的令牌（含 dispense unit）
+                entitlementId:
+                  $ref: "#/components/schemas/Id"
+                  description: 有多个可用权益时指定；不填按会员额度优先
+      responses:
+        "201":
+          description: 会话已开，请在咖啡机上选饮品
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DispenseSession"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          description: DISPENSE_DAILY_LIMIT_REACHED、DISPENSE_UNIT_OFFLINE、PAYMENT_METHOD_REQUIRED、PAYMENT_FAILED、ENTITLEMENT_EXPIRED、ENTITLEMENT_EXHAUSTED、MEMBERSHIP_SUSPENDED、DISPENSE_SESSION_EXPIRED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /public/dispense/sessions/{sessionId}:
+    get:
+      tags:
+        - public-order
+      operationId: getDispenseSession
+      summary: 查出杯会话状态（等待选择、已批准、已出杯、失败已退回）
+      security:
+        - customerAuth: []
+      parameters:
+        - name: sessionId
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/Id"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DispenseSession"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /public/t/{tenant}/portal:
+    get:
+      tags:
+        - public-guest
+      operationId: getTenantPortal
+      summary: 运营方门户：法人信息、全部物件（可跳到 Airbnb）、特商法表记（S23、C24）
+      security: []
+      parameters:
+        - name: tenant
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/Slug"
+        - $ref: "#/components/parameters/AcceptLanguage"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TenantPortal"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /public/p/{property}:
+    get:
+      tags:
+        - public-guest
+      operationId: getPropertyPortal
+      summary: 物件门户（房东品牌、法人信息、物件介绍、房屋规则）。物件专属链接打开的第一页
+      security: []
+      parameters:
+        - name: property
+          in: path
+          required: true
+          schema:
+            type: string
+            description: 物件短 ID
+        - $ref: "#/components/parameters/AcceptLanguage"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PropertyPortal"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /public/host-entry/{token}:
+    get:
+      tags:
+        - public-host-entry
+      operationId: getHostEntry
+      summary: 房东录入页：租户品牌、物件和房间列表（令牌链接，不登录；按令牌 + IP 限流，令牌无效回 404。1.1.0）
+      security: []
+      x-unpaginated: true
+      x-max-items: 200
+      parameters:
+        - $ref: "#/components/parameters/HostEntryToken"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - tenant
+                  - properties
+                properties:
+                  tenant:
+                    $ref: "#/components/schemas/TenantBrand"
+                  properties:
+                    type: array
+                    items:
+                      type: object
+                      required:
+                        - code
+                        - name
+                        - rooms
+                      properties:
+                        code:
+                          $ref: "#/components/schemas/PropertyCode"
+                        name:
+                          type: string
+                        rooms:
+                          type: array
+                          items:
+                            type: object
+                            required:
+                              - areaId
+                              - code
+                              - name
+                            properties:
+                              areaId:
+                                $ref: "#/components/schemas/Id"
+                              code:
+                                $ref: "#/components/schemas/RoomCode"
+                              name:
+                                type: string
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /public/host-entry/{token}/reservations:
+    get:
+      tags:
+        - public-host-entry
+      operationId: listHostEntryReservations
+      summary: 经这个链接提交、还没退房的预约（房东核对用）
+      security: []
+      x-unpaginated: true
+      x-max-items: 200
+      parameters:
+        - $ref: "#/components/parameters/HostEntryToken"
+        - name: from
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/LocalDate"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - items
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/HostEntryReservation"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+    post:
+      tags:
+        - public-host-entry
+      operationId: createHostEntryReservation
+      summary: 房东录入一个预约（Airbnb 以外的）。必须带幂等键；每次提交留审计（actor = host-link），回执邮件寄给链接的 receiptEmail
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/HostEntryToken"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - propertyCode
+                - checkInDate
+                - checkOutDate
+              description: phoneLast4 和 leadGuestName 至少一个
+              properties:
+                propertyCode:
+                  $ref: "#/components/schemas/PropertyCode"
+                areaId:
+                  type:
+                    - string
+                    - "null"
+                  format: uuid
+                  description: 房间；不给 = 整栋
+                checkInDate:
+                  $ref: "#/components/schemas/LocalDate"
+                checkOutDate:
+                  $ref: "#/components/schemas/LocalDate"
+                phoneLast4:
+                  type: string
+                  pattern: ^[0-9]{4}$
+                leadGuestName:
+                  type: string
+                  maxLength: 60
+                guestCount:
+                  type: integer
+                  minimum: 1
+                  maximum: 50
+      responses:
+        "201":
+          description: 已录入
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HostEntryReservation"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /public/host-entry/{token}/reservations/{reservationId}/cancel:
+    post:
+      tags:
+        - public-host-entry
+      operationId: cancelHostEntryReservation
+      summary: 房东取消自己录错的（只能取消经这个链接提交、还没有住客登记的；否则 422 INVALID_STATUS_TRANSITION）
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/HostEntryToken"
+        - $ref: "#/components/parameters/IdempotencyKeyOptional"
+        - name: reservationId
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/Id"
+      responses:
+        "200":
+          description: 已取消
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HostEntryReservation"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /public/p/{property}/match:
+    post:
+      tags:
+        - public-guest
+      operationId: matchReservation
+      summary: 住客对上预约，返回临时令牌。对同一预约连续输错 5 次锁住这个预约的链接，不自动解锁，运营方解除并重发（S20）；还没对上预约前按物件 + IP 限流
+      security: []
+      parameters:
+        - name: property
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - checkInDate
+              properties:
+                checkInDate:
+                  $ref: "#/components/schemas/LocalDate"
+                phoneLast4:
+                  type: string
+                  pattern: ^[0-9]{4}$
+                confirmationCode:
+                  type: string
+                  maxLength: 64
+                linkToken:
+                  type: string
+                  maxLength: 64
+                  description: 运营方重发的链接带的一次性参数（有它就直接定位到预约）
+                room:
+                  $ref: "#/components/schemas/RoomCode"
+                  description: 房间链接带的 room（1.1.0）：只在这个房间的预约里找
+                leadGuestName:
+                  type: string
+                  maxLength: 60
+                  description: 代表者姓名（去掉空格、全半角、大小写后比；1.1.0）
+              description: |
+                phoneLast4、confirmationCode、leadGuestName 至少一个。按“物件 + 房间（给了就限定）+ checkInDate”找没取消的预约，再用 phoneLast4 或 leadGuestName 筛：
+                正好 1 个 → 200；多个 → 422 GUEST_MATCH_NEEDS_CODE（住客页再要确认码）；带了确认码仍不是 1 个 → GUEST_MATCH_NOT_FOUND。
+                只有“定位到一个预约、但第二个条件不对”才计入该预约的 5 次
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GuestToken"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          description: GUEST_MATCH_NOT_FOUND（0 个，或带了确认码仍不是 1 个，提示联系运营方）、GUEST_MATCH_NEEDS_CODE（同房间同一天多个，再要确认码；1.1.0）、GUEST_LINK_LOCKED（这个预约的链接已锁，联系运营方重发）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          description: GUEST_MATCH_LOCKED（按物件 + IP 限流，params.retryAfterSeconds）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /public/guest/reservation:
+    get:
+      tags:
+        - public-guest
+      operationId: getGuestReservation
+      summary: 预约、入住须知（Wi-Fi 等只在对上预约后返回）、登记进度
+      security:
+        - guestAuth: []
+      parameters:
+        - $ref: "#/components/parameters/AcceptLanguage"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GuestReservation"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+    patch:
+      tags:
+        - public-guest
+      operationId: updateGuestReservation
+      summary: 主住客确认入住人数和语言；同意住客登记的同意书
+      security:
+        - guestAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                guestCount:
+                  type: integer
+                  minimum: 1
+                  maximum: 20
+                language:
+                  $ref: "#/components/schemas/Lang"
+                consentVersion:
+                  type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GuestReservation"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /public/guest/guests:
+    post:
+      tags:
+        - public-guest
+      operationId: addGuest
+      summary: 添加住客（不超过确认的入住人数）
+      security:
+        - guestAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                isPrimary:
+                  type: boolean
+                  default: false
+                residesInJapan:
+                  type: boolean
+                  description: 在日本有住址 → 驾照、个人编号卡正面或在留卡（图像比对后删除）；否则护照（存复印件）
+                terminalLanguage:
+                  $ref: "#/components/schemas/TerminalLanguage"
+      responses:
+        "201":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Guest"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          description: GUEST_LIMIT_REACHED、CONSENT_REQUIRED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /public/guest/guests/{guestId}:
+    put:
+      tags:
+        - public-guest
+      operationId: confirmGuestFields
+      summary: 住客确认（或手填）名簿字段；改过的字段会被标记
+      security:
+        - guestAuth: []
+      parameters:
+        - name: guestId
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/Id"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - $ref: "#/components/schemas/GuestRegistryFields"
+                - $ref: "#/components/schemas/RenterFields"
+              description: 预约 kind=ROOM（会议室租客）时用 RenterFields
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Guest"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /public/guest/guests/{guestId}/documents:
+    post:
+      tags:
+        - public-guest
+      operationId: createGuestDocumentUpload
+      summary: 取证件照片的上传地址（直传 S3：外国住客的护照放运营方的长期前缀，存复印件；日本证件放临时前缀，比对后删除）
+      security:
+        - guestAuth: []
+      parameters:
+        - name: guestId
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/Id"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - docType
+                - contentType
+              properties:
+                docType:
+                  $ref: "#/components/schemas/DocType"
+                contentType:
+                  type: string
+                  enum:
+                    - image/jpeg
+                    - image/png
+      responses:
+        "201":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - documentId
+                  - upload
+                properties:
+                  documentId:
+                    $ref: "#/components/schemas/Id"
+                  upload:
+                    $ref: "#/components/schemas/UploadTarget"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /public/guest/documents/{documentId}/analyze:
+    post:
+      tags:
+        - public-guest
+      operationId: analyzeGuestDocument
+      summary: 识别证件，返回字段和质量问题（个人编号卡背面立即删除并拒收）
+      security:
+        - guestAuth: []
+      parameters:
+        - name: documentId
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/Id"
+      responses:
+        "200":
+          description: OK（质量问题也是 200，看 issues 让住客重拍）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DocAnalysis"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          description: DOCUMENT_NOT_UPLOADED、DOCUMENT_MY_NUMBER_BACK_REJECTED、DOCUMENT_UNREADABLE（两路都读不出、没有可用字段，提示手填）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /public/guest/guests/{guestId}/liveness:
+    post:
+      tags:
+        - public-guest
+      operationId: startGuestLiveness
+      summary: 住客活体自拍：开会话
+      security:
+        - guestAuth: []
+      parameters:
+        - name: guestId
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/Id"
+      responses:
+        "201":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LivenessSession"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /public/guest/guests/{guestId}/liveness/{sessionId}/complete:
+    post:
+      tags:
+        - public-guest
+      operationId: completeGuestLiveness
+      summary: 取活体结果并和证件照比对：90 以上通过，低于 90 重拍，两次仍不过提示联系运营方。自拍不保存
+      security:
+        - guestAuth: []
+      parameters:
+        - name: guestId
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/Id"
+        - name: sessionId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GuestFaceMatchResult"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          description: FACE_LIVENESS_FAILED、FACE_QUALITY_NO_FACE、FACE_QUALITY_MULTIPLE_FACES、FACE_QUALITY_BLURRY、FACE_QUALITY_LIGHTING、FACE_QUALITY_POSE、FACE_QUALITY_OCCLUDED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /public/t/{tenant}/s/{store}/rooms:
+    get:
+      tags:
+        - public-coworking
+      operationId: listStoreRooms
+      summary: 共享办公：门店里可预约的会议室、个室和某天已被约的时段（不显示是谁约的）
+      x-unpaginated: true
+      x-max-items: 50
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/TenantSlug"
+        - name: store
+          in: path
+          required: true
+          schema:
+            type: string
+            description: 门店短 ID
+        - name: date
+          in: query
+          required: true
+          schema:
+            $ref: "#/components/schemas/LocalDate"
+        - $ref: "#/components/parameters/AcceptLanguage"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - timeZone
+                  - items
+                properties:
+                  timeZone:
+                    $ref: "#/components/schemas/TimeZone"
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required:
+                        - areaId
+                        - name
+                        - kind
+                        - minBookingMinutes
+                        - maxBookingMinutes
+                        - busy
+                      properties:
+                        areaId:
+                          $ref: "#/components/schemas/Id"
+                        name:
+                          type: string
+                        kind:
+                          $ref: "#/components/schemas/AreaKind"
+                        capacity:
+                          type:
+                            - integer
+                            - "null"
+                        minBookingMinutes:
+                          type: integer
+                        maxBookingMinutes:
+                          type: integer
+                        busy:
+                          type: array
+                          items:
+                            type: object
+                            required:
+                              - startAt
+                              - endAt
+                            properties:
+                              startAt:
+                                $ref: "#/components/schemas/Timestamp"
+                              endAt:
+                                $ref: "#/components/schemas/Timestamp"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /public/me/room-bookings:
+    get:
+      tags:
+        - public-coworking
+      operationId: listMyRoomBookings
+      summary: 我的会议室预约（今天以后的）
+      security:
+        - customerAuth: []
+      parameters:
+        - name: tenant
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/Slug"
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/PageInfo"
+                  - type: object
+                    required:
+                      - items
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/RoomBooking"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+    post:
+      tags:
+        - public-coworking
+      operationId: createMyRoomBooking
+      summary: 预约会议室、个室（CW2）：方案要允许预约，扣每月可用分钟数；时段重叠拒绝。只在预约时段放行那间的设备
+      security:
+        - customerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RoomBookingInput"
+      responses:
+        "201":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RoomBooking"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          description: ROOM_BOOKING_CONFLICT
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: ROOM_BOOKING_NOT_ALLOWED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /public/me/room-bookings/{bookingId}:
+    delete:
+      tags:
+        - public-coworking
+      operationId: cancelMyRoomBooking
+      summary: 取消自己的预约（开始前；分钟数退回）
+      security:
+        - customerAuth: []
+      parameters:
+        - name: bookingId
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/Id"
+      responses:
+        "204":
+          description: 已取消
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          description: INVALID_STATUS_TRANSITION
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /public/me/corporates:
+    get:
+      tags:
+        - public-coworking
+      operationId: listMyCorporates
+      summary: 我所属或我管理的法人（CW3）
+      x-unpaginated: true
+      x-max-items: 20
+      security:
+        - customerAuth: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - items
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required:
+                        - corporateId
+                        - tenant
+                        - name
+                        - manager
+                        - status
+                      properties:
+                        corporateId:
+                          $ref: "#/components/schemas/Id"
+                        tenant:
+                          $ref: "#/components/schemas/Slug"
+                        name:
+                          type: string
+                        manager:
+                          type: boolean
+                        status:
+                          type: string
+                          enum:
+                            - INVITED
+                            - ACTIVE
+                            - DISABLED
+                        seatLimit:
+                          type:
+                            - integer
+                            - "null"
+                        activeMembers:
+                          type:
+                            - integer
+                            - "null"
+                          description: 只给管理者
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /public/me/corporates/{corporateId}/members:
+    get:
+      tags:
+        - public-coworking
+      operationId: listMyCorporateMembers
+      summary: 法人管理者看成员
+      security:
+        - customerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/CorporateId"
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/PageInfo"
+                  - type: object
+                    required:
+                      - items
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/CorporateMember"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+    post:
+      tags:
+        - public-coworking
+      operationId: inviteCorporateMember
+      summary: 法人管理者邀请员工（邮箱或手机号，发邀请链接，7 天有效）；超过席位上限拒绝
+      description: 席位 = ACTIVE + 未过期的 INVITED，管理者也算；邀请时查一次、接受时再查一次
+      security:
+        - customerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/CorporateId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - displayName
+              properties:
+                displayName:
+                  type: string
+                  maxLength: 60
+                email:
+                  type: string
+                  format: email
+                phone:
+                  type: string
+                  maxLength: 20
+                language:
+                  $ref: "#/components/schemas/Lang"
+      responses:
+        "201":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CorporateMember"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          description: CORPORATE_SEAT_LIMIT
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /public/me/corporates/{corporateId}/members/{corporateMemberId}:
+    delete:
+      tags:
+        - public-coworking
+      operationId: disableCorporateMember
+      summary: 法人管理者停用成员（离职）：通行马上撤销；邀请中的作废。管理者不能停用自己或别的管理者（PERMISSION_DENIED，换管理者走后台）
+      security:
+        - customerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/CorporateId"
+        - name: corporateMemberId
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/Id"
+      responses:
+        "204":
+          description: 已停用
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /public/corporate-invites/{token}:
+    get:
+      tags:
+        - public-coworking
+      operationId: getCorporateInvite
+      summary: 邀请链接打开时：法人名、运营方（租户）、是否还有效
+      security: []
+      parameters:
+        - name: token
+          in: path
+          required: true
+          schema:
+            type: string
+            maxLength: 128
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - corporateName
+                  - tenant
+                  - tenantName
+                  - valid
+                properties:
+                  corporateName:
+                    type: string
+                  tenant:
+                    $ref: "#/components/schemas/Slug"
+                  tenantName:
+                    type: string
+                  valid:
+                    type: boolean
+                  expiresAt:
+                    $ref: "#/components/schemas/Timestamp"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /public/corporate-invites/{token}/accept:
+    post:
+      tags:
+        - public-coworking
+      operationId: acceptCorporateInvite
+      summary: 接受邀请：先同意该租户的同意书（POST /public/me/memberships），再接受；之后登记人脸就能进门
+      description: |
+        登录账号已验证的邮箱或手机号要和邀请时填的一致；同一个人在同一租户同时只属于一个法人。
+        原来在购买时做的检查在这里做：同意书（CONSENT_REQUIRED）、方案所含门店要本人确认的（KYC_REQUIRED）。
+        CORPORATE_INVITE_INVALID 的 params.reason：EXPIRED、USED、REVOKED、CONTACT_MISMATCH、ALREADY_IN_CORPORATE（文案一句通用，前端按 reason 选提示）。
+        账号注销、撤回该租户同意时成员自动停用、释放席位
+      security:
+        - customerAuth: []
+      parameters:
+        - name: token
+          in: path
+          required: true
+          schema:
+            type: string
+            maxLength: 128
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - corporateId
+                  - tenant
+                properties:
+                  corporateId:
+                    $ref: "#/components/schemas/Id"
+                  tenant:
+                    $ref: "#/components/schemas/Slug"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          description: CORPORATE_INVITE_INVALID（params.reason 见上面的说明）、CORPORATE_SEAT_LIMIT、CONSENT_REQUIRED、KYC_REQUIRED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+components:
+  securitySchemes:
+    customerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Cognito 顾客池的 ID 令牌（验证码登录）。清洁人员也在顾客池。
+    staffAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: |
+        Cognito 员工池的 ID 令牌（强制 MFA）。令牌里 custom:tenant_id 是当前租户，custom:role 是角色
+        （owner / admin / store_manager / staff / finance；平台员工为 platform_*）。切换租户时换令牌。
+        敏感操作要求 auth_time 在 5 分钟内，否则返回 REAUTH_REQUIRED。
+        **代租户操作（1.1.0，民宿第一步的内部运营后台）**：平台员工（platform_admin、platform_ops）调 /admin/*、/host/* 时带请求头
+        `X-Acting-Tenant: <tenantId>`，按该租户的 admin 角色判断权限（只限 owner 的操作除外），审计记 actorType = platform 和代的租户。
+        没带这个头的平台员工令牌调 /admin/* → 403 PERMISSION_DENIED。
+    connectAuth:
+      type: http
+      scheme: bearer
+      description: 标准预约接口（/connect）。合作方的 OAuth 访问令牌（授权码 + PKCE，1 小时），或运营方后台发的 API 密钥。令牌带租户、门店范围和权限范围（units.read、bookings.read、bookings.write、members.write、entitlements.write、webhooks.manage）
+    guestAuth:
+      type: http
+      scheme: bearer
+      description: 住客对上预约后发的临时令牌，只对该预约有效，退房后作废。
+    deviceSignature:
+      type: apiKey
+      in: header
+      name: X-Device-Signature
+      description: |
+        设备签名（Android Keystore 里的 ECDSA P-256 私钥，不可导出）。每个请求带三个头：
+        - X-Device-Id：报到时平台分配的设备 id
+        - X-Device-Timestamp：毫秒时间戳（十进制整数）
+        - X-Device-Signature：base64（标准字母表、带填充）的 **DER** 编码签名（Keystore 的 SHA256withECDSA 默认输出），算法 ECDSA-P256-SHA256
+        签名原文（UTF-8，行之间一个 \n，末尾没有换行）：
+        ```
+        METHOD            大写，如 POST
+        PATH_WITH_QUERY   请求行里的原样路径，含 /v1 前缀和原样的查询串（不排序、不解码），如 /v1/device/config?x=1
+        TIMESTAMP         和 X-Device-Timestamp 一样
+        BODY_SHA256       请求体原始字节的 SHA-256，小写十六进制；没有请求体时是空串的 SHA-256（e3b0c442…b855）
+        ```
+        服务器的检查：
+        - |服务器时间 − TIMESTAMP| > 5 分钟 → DEVICE_CLOCK_SKEW（params.serverTime 是服务器的毫秒时间；设备用它校正后重签重发）。所有设备 API 响应（含 4xx、5xx）都带标准 Date 头
+        - 签名必须是 low-S（s ≤ n/2）；high-S 一律拒绝 → DEVICE_SIGNATURE_INVALID（防止把 (r, s) 换成 (r, n−s) 绕过去重）
+        - 去重按 **SHA-256(签名原文)**（不是签名字节）：同一台设备 10 分钟内出现相同原文 → DEVICE_REQUEST_REPLAYED（真的重复了，不要重发同一个签名；重新取时间戳重签）。去重记录至少保留 10 分钟
+        - 设备密钥被作废（转让、退货、重置）→ DEVICE_REVOKED
+  parameters:
+    HostEntryToken:
+      name: token
+      in: path
+      required: true
+      description: 房东录入链接的令牌（只存哈希；作废后 404）
+      schema:
+        type: string
+        minLength: 20
+        maxLength: 64
+    Cursor:
+      name: cursor
+      in: query
+      required: false
+      schema:
+        type: string
+      description: 上一页返回的 nextCursor。
+    Limit:
+      name: limit
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 200
+        default: 50
+    IdempotencyKeyOptional:
+      name: Idempotency-Key
+      in: header
+      required: false
+      schema:
+        type: string
+        minLength: 8
+        maxLength: 128
+      description: 可选（标准接口里按“接入方 + externalId”本来就幂等的写操作；门锁类对接一般不带）。带了就按 IdempotencyKey 的规则
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema:
+        type: string
+        minLength: 8
+        maxLength: 128
+      description: |
+        客户端生成（建议 UUID v4/v7），8–128 位 [A-Za-z0-9_-]，按登录主体隔离。保存 24 小时。
+        - 同一个键、同一个请求体：返回首次的结果（成功的正文，或首次的业务错误），响应头 Idempotent-Replayed: true。
+        - 键相同但请求体不同：409 IDEMPOTENCY_KEY_REUSED。
+        - 首次请求还在处理：立即返回 409 IDEMPOTENCY_IN_PROGRESS（不排队等待），客户端 1 秒后用同一个键重试。
+        - 首次请求失败在服务器一侧（5xx、超时）：键被释放，可以用同一个键重试。
+    AcceptLanguage:
+      name: Accept-Language
+      in: header
+      required: false
+      schema:
+        type: string
+        example: ja
+      description: ja / zh / en。只影响租户编辑的多语言文案的选择；错误信息永远只有错误码。
+    TenantSlug:
+      name: tenant
+      in: path
+      required: true
+      schema:
+        $ref: "#/components/schemas/Slug"
+    CorporateId:
+      name: corporateId
+      in: path
+      required: true
+      schema:
+        $ref: "#/components/schemas/Id"
+  responses:
+    NoContent:
+      description: 成功，无正文
+    BadRequest:
+      description: 参数错误（VALIDATION_FAILED 等）
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    Unauthorized:
+      description: 没有或无效的令牌、签名（AUTH_REQUIRED、AUTH_INVALID、DEVICE_SIGNATURE_INVALID）
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    NotFound:
+      description: 不存在或不在本租户（NOT_FOUND）
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    Conflict:
+      description: 状态冲突（CONFLICT、IDEMPOTENCY_KEY_REUSED 等）
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    UnprocessableEntity:
+      description: 业务规则不满足（具体错误码见 errors.yaml）
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    TooManyRequests:
+      description: 限流或锁定（RATE_LIMITED、GUEST_MATCH_LOCKED）。按 Retry-After 退避
+      headers:
+        Retry-After:
+          description: 秒
+          schema:
+            type: integer
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    ServiceUnavailable:
+      description: 暂时不可用（UPSTREAM_UNAVAILABLE：FaceSec 云、Stripe、Cognito、AWS 等上游不可用，或维护中）。按 Retry-After 退避后重试
+      headers:
+        Retry-After:
+          description: 秒
+          schema:
+            type: integer
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    InternalError:
+      description: 服务器错误（INTERNAL_ERROR），不含内部信息，带 requestId
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+  schemas:
+    PropertyCode:
+      type: string
+      pattern: ^[0-9]{2}$
+      description: 物件码，租户内 2 位数字，建物件时按顺序自动分配（01、02…），只读
+      example: "01"
+    RoomCode:
+      type: string
+      pattern: ^[A-Za-z0-9]{1,6}$
+      description: 房间码（房东用的房号），物件内唯一，最多 6 位字母或数字；同时是房门终端的位置码
+      example: "101"
+    ReservationKind:
+      type: string
+      enum:
+        - LODGING
+        - ROOM
+      description: LODGING = 民宿住宿；ROOM = 共享办公的会议室、个室预约（CW2）
+    AreaKind:
+      type: string
+      enum:
+        - SHARED
+        - PRIVATE_ROOM
+        - MEETING_ROOM
+        - OTHER
+      description: 共用区、个室、会议室、其他
+    RoomBookingInput:
+      type: object
+      required:
+        - areaId
+        - startAt
+        - endAt
+      properties:
+        areaId:
+          $ref: "#/components/schemas/Id"
+        startAt:
+          $ref: "#/components/schemas/Timestamp"
+        endAt:
+          $ref: "#/components/schemas/Timestamp"
+        title:
+          type:
+            - string
+            - "null"
+          maxLength: 60
+        participantMemberIds:
+          type: array
+          maxItems: 50
+          description: 一起进会议室的会员（同一租户）；预约人自己不用写
+          items:
+            $ref: "#/components/schemas/Id"
+    RenterFields:
+      type: object
+      description: 会议室租客的登记项目（只有名字和终端语言；不验证件、不做住宿名簿）
+      required:
+        - fullName
+      properties:
+        fullName:
+          type: string
+          maxLength: 100
+        terminalLanguage:
+          $ref: "#/components/schemas/TerminalLanguage"
+    RoomBooking:
+      type: object
+      required:
+        - id
+        - storeId
+        - areaId
+        - areaName
+        - startAt
+        - endAt
+        - status
+        - source
+        - createdAt
+      properties:
+        id:
+          $ref: "#/components/schemas/Id"
+        storeId:
+          $ref: "#/components/schemas/Id"
+        areaId:
+          $ref: "#/components/schemas/Id"
+        areaName:
+          type: string
+        startAt:
+          $ref: "#/components/schemas/Timestamp"
+        endAt:
+          $ref: "#/components/schemas/Timestamp"
+        title:
+          type:
+            - string
+            - "null"
+        status:
+          type: string
+          enum:
+            - CONFIRMED
+            - CANCELLED
+        source:
+          type: string
+          enum:
+            - MEMBER
+            - STAFF
+            - CONNECT
+          description: 会员自己约、运营方代约、经标准接口推进来
+        memberDisplayName:
+          type:
+            - string
+            - "null"
+          description: 预约人（会员页只看自己的，不返回别人的）
+        renterName:
+          type:
+            - string
+            - "null"
+          description: 非会员租客（貸し会議室）的名字；会员预约为 null。会员页不返回
+        registration:
+          type: string
+          enum:
+            - NOT_REQUIRED
+            - AWAITING
+            - REGISTERED
+          description: 非会员租客的人脸登记进度；会员预约 NOT_REQUIRED
+        accessStatus:
+          type:
+            - string
+            - "null"
+          enum:
+            - PENDING
+            - ACTIVE
+            - FAILED
+            - REVOKED
+            - null
+          description: 设备侧规则的状态（“现在能不能进”）；租客还没登记时为 null
+        participantCount:
+          type: integer
+          default: 0
+        createdAt:
+          $ref: "#/components/schemas/Timestamp"
+    CorporateMember:
+      type: object
+      required:
+        - id
+        - displayName
+        - status
+        - invitedAt
+      properties:
+        id:
+          $ref: "#/components/schemas/Id"
+        displayName:
+          type: string
+        contactHint:
+          type:
+            - string
+            - "null"
+          description: 邮箱或手机号的一部分（a***@example.com、***-1234）
+        status:
+          type: string
+          enum:
+            - INVITED
+            - ACTIVE
+            - DISABLED
+        manager:
+          type: boolean
+          default: false
+        faceRegistered:
+          type: boolean
+          default: false
+        invitedAt:
+          $ref: "#/components/schemas/Timestamp"
+        activeFrom:
+          type:
+            - string
+            - "null"
+          format: date-time
+        disabledAt:
+          type:
+            - string
+            - "null"
+          format: date-time
+    Id:
+      type: string
+      format: uuid
+      description: UUID v7，由应用生成。
+      example: 0193a6f2-7c3e-7b4a-9d10-3f5e2a1b9c00
+    Slug:
+      type: string
+      pattern: ^[a-z0-9][a-z0-9-]{1,30}[a-z0-9]$
+      example: blue-cafe
+    Yen:
+      type: integer
+      minimum: 0
+      description: 整数日元
+    Timestamp:
+      type: string
+      format: date-time
+      example: 2026-11-23T10:00:00+09:00
+    LocalDate:
+      type: string
+      format: date
+      example: 2026-11-23
+    LocalTime:
+      type: string
+      pattern: ^(([01][0-9]|2[0-3]):[0-5][0-9]|24:00)$
+      example: 07:00
+    TimeZone:
+      type: string
+      description: IANA 时区
+      example: Asia/Tokyo
+    Lang:
+      type: string
+      enum:
+        - ja
+        - zh
+        - en
+    ErrorResponse:
+      type: object
+      required:
+        - error
+      properties:
+        error:
+          type: object
+          required:
+            - code
+            - requestId
+          properties:
+            code:
+              type: string
+              description: 见 errors.yaml
+              example: ENTITLEMENT_EXPIRED
+            params:
+              type: object
+              additionalProperties: true
+              description: '文案里要用的参数，如 {"retryAfterSeconds": 900}'
+            fields:
+              type: array
+              description: VALIDATION_FAILED 时，出错的字段
+              items:
+                type: object
+                required:
+                  - path
+                  - code
+                properties:
+                  path:
+                    type: string
+                    example: body.priceYen
+                  code:
+                    type: string
+                    example: too_small
+            requestId:
+              type: string
+    PageInfo:
+      type: object
+      required:
+        - nextCursor
+      properties:
+        nextCursor:
+          type:
+            - string
+            - "null"
+    UploadTarget:
+      type: object
+      description: 直传 S3 的预签名地址。几分钟内有效，只能 PUT 一次。
+      required:
+        - url
+        - method
+        - headers
+        - expiresAt
+      properties:
+        url:
+          type: string
+          format: uri
+        method:
+          type: string
+          enum:
+            - PUT
+        headers:
+          type: object
+          additionalProperties:
+            type: string
+          description: PUT 时必须原样带上的头（Content-Type、x-amz-server-side-encryption 等）
+        expiresAt:
+          $ref: "#/components/schemas/Timestamp"
+    Address:
+      type: object
+      required:
+        - postalCode
+        - prefecture
+        - city
+        - line1
+      properties:
+        postalCode:
+          type: string
+          example: 150-0001
+        prefecture:
+          type: string
+          example: 東京都
+        city:
+          type: string
+          example: 渋谷区
+        line1:
+          type: string
+        line2:
+          type: string
+    OpeningHours:
+      type: array
+      description: 每周营业时间；closes 早于 opens 表示跨午夜。空数组表示 24 小时。星期是 ISO（1 = 周一）；CMP 是 1 = 周日，下发 CMP 时由 access 模块换算，不要透传。
+      items:
+        type: object
+        required:
+          - weekdays
+          - opens
+          - closes
+        properties:
+          weekdays:
+            type: array
+            items:
+              type: integer
+              minimum: 1
+              maximum: 7
+            description: ISO 星期，1=周一
+          opens:
+            $ref: "#/components/schemas/LocalTime"
+          closes:
+            $ref: "#/components/schemas/LocalTime"
+    BusinessType:
+      type: string
+      enum:
+        - CAFE
+        - NET_CAFE
+        - GYM
+        - LODGING
+        - COWORKING
+        - OFFICE
+        - OTHER
+      description: LODGING = 民宿物件；COWORKING = 共享办公（v1.8，可分区域）；OFFICE = 考勤场所
+    BrandTemplate:
+      type: string
+      description: 模板 key，首批 minimal / cafe-warm / gym-dark / netcafe-night
+      example: minimal
+    PlanKind:
+      type: string
+      enum:
+        - TIME_PACKAGE
+        - METERED
+        - PUNCH_CARD
+        - SUBSCRIPTION
+        - DRINK_MEMBERSHIP
+        - DRINK_PAY_PER_CUP
+        - DRINK_REFILL
+      description: |
+        TIME_PACKAGE 预付时长；METERED 后付实际时长；PUNCH_CARD 次卡；SUBSCRIPTION 月卡；
+        DRINK_MEMBERSHIP 月费会员每日限杯；DRINK_PAY_PER_CUP 按杯付款；DRINK_REFILL 付一次限时续杯。
+    OvertimePolicy:
+      type: string
+      enum:
+        - NEXT_VISIT
+        - DEPOSIT
+        - TENANT_SYSTEM
+      description: 下次结清 / 押金预授权 / 交给租户系统
+    SettlementMethod:
+      type: string
+      enum:
+        - STRIPE
+        - EXTERNAL
+        - NONE
+    PaymentKind:
+      type: string
+      enum:
+        - PURCHASE
+        - DEPOSIT_HOLD
+        - OVERTIME
+        - ARREARS_SETTLEMENT
+        - SUBSCRIPTION
+        - PER_CUP
+    EntitlementStatus:
+      type: string
+      enum:
+        - PENDING
+        - ACTIVE
+        - SUSPENDED
+        - EXPIRED
+        - CANCELLED
+    DocType:
+      type: string
+      enum:
+        - PASSPORT
+        - DRIVERS_LICENSE
+        - MY_NUMBER_FRONT
+        - RESIDENCE_CARD
+      description: 民宿：外国住客（在日本没有住址）用 PASSPORT，存复印件；日本居住者用另外三种之一，图像比对后删除（S6、S8）。网吧：四种都可以，图像比对后删除（M14）
+    TerminalLanguage:
+      type: string
+      pattern: ^[a-z]{2,3}(-[A-Z][a-z]{3})?(-[A-Z]{2})?$
+      description: 终端显示和播报用的语言（BCP 47，如 ja、en、zh-Hans、ko、th、vi）。住客默认按护照国籍，可以改；终端不支持的用英语（S22）。写进 FaceSec 人员 variable
+    VerificationStatus:
+      type: string
+      enum:
+        - NOT_STARTED
+        - IN_PROGRESS
+        - ONLINE_DONE
+        - ARRIVED
+        - MANUALLY_VERIFIED
+        - FAILED
+      description: v1.7 去掉了 NEEDS_HOST_REVIEW：运营方看不到证件图像和自拍，不做人工比对；比对不过就重拍，仍不过提示联系运营方
+    HostEntryReservation:
+      type: object
+      required:
+        - id
+        - propertyCode
+        - checkInDate
+        - checkOutDate
+        - status
+        - createdAt
+      properties:
+        id:
+          $ref: "#/components/schemas/Id"
+        propertyCode:
+          $ref: "#/components/schemas/PropertyCode"
+        areaId:
+          type:
+            - string
+            - "null"
+          format: uuid
+        areaName:
+          type:
+            - string
+            - "null"
+        checkInDate:
+          $ref: "#/components/schemas/LocalDate"
+        checkOutDate:
+          $ref: "#/components/schemas/LocalDate"
+        phoneLast4:
+          type:
+            - string
+            - "null"
+        leadGuestName:
+          type:
+            - string
+            - "null"
+        guestCount:
+          type:
+            - integer
+            - "null"
+        status:
+          type: string
+          enum:
+            - CONFIRMED
+            - CANCELLED
+            - CHECKED_IN
+            - CHECKED_OUT
+            - NEEDS_HOST_CONFIRMATION
+        createdAt:
+          $ref: "#/components/schemas/Timestamp"
+    TenantBrand:
+      type: object
+      required:
+        - slug
+        - name
+        - template
+        - primaryColor
+        - footer
+      properties:
+        slug:
+          $ref: "#/components/schemas/Slug"
+        name:
+          type: string
+        logoUrl:
+          type:
+            - string
+            - "null"
+          format: uri
+          description: 带版本号，换 Logo 立即生效
+        iconUrls:
+          type: object
+          description: 由 Logo 自动生成的正方形 PNG 图标
+          properties:
+            "180":
+              type: string
+              format: uri
+            "192":
+              type: string
+              format: uri
+            "512":
+              type: string
+              format: uri
+        template:
+          $ref: "#/components/schemas/BrandTemplate"
+        layoutVariant:
+          type: string
+          example: default
+        primaryColor:
+          type: string
+          pattern: ^#[0-9a-fA-F]{6}$
+        textOnPrimaryColor:
+          type: string
+          pattern: ^#[0-9a-fA-F]{6}$
+          description: 按对比度自动算好的文字色
+        welcome:
+          type: string
+          description: 已按 Accept-Language 选好语言
+        description:
+          type: string
+        legalInfo:
+          type: string
+          description: 法人信息（特定商取引法表示等），租户编辑
+        footer:
+          type: string
+          const: Tech service by FaceSec
+    PublicStore:
+      type: object
+      required:
+        - code
+        - name
+        - timeZone
+        - businessType
+        - openingHours
+      properties:
+        code:
+          type: string
+          description: 门店短 ID
+        name:
+          type: string
+        address:
+          $ref: "#/components/schemas/Address"
+        timeZone:
+          $ref: "#/components/schemas/TimeZone"
+        businessType:
+          $ref: "#/components/schemas/BusinessType"
+        openingHours:
+          $ref: "#/components/schemas/OpeningHours"
+        hasExitDevice:
+          type: boolean
+    PublicPlan:
+      type: object
+      required:
+        - id
+        - kind
+        - name
+        - priceYen
+      properties:
+        id:
+          $ref: "#/components/schemas/Id"
+        kind:
+          $ref: "#/components/schemas/PlanKind"
+        name:
+          type: string
+        description:
+          type: string
+        priceYen:
+          $ref: "#/components/schemas/Yen"
+        minutes:
+          type:
+            - integer
+            - "null"
+        punches:
+          type:
+            - integer
+            - "null"
+        validityDays:
+          type:
+            - integer
+            - "null"
+        dailyCups:
+          type:
+            - integer
+            - "null"
+        areas:
+          type: array
+          description: 共享办公：方案开放的区域（不含门店入口）。audience = CORPORATE 的方案不在门店页出现
+          items:
+            type: object
+            required:
+              - id
+              - name
+              - kind
+            properties:
+              id:
+                $ref: "#/components/schemas/Id"
+              name:
+                type: string
+              kind:
+                $ref: "#/components/schemas/AreaKind"
+        roomBooking:
+          type:
+            - object
+            - "null"
+          properties:
+            allowed:
+              type: boolean
+            monthlyMinutes:
+              type:
+                - integer
+                - "null"
+        overtime:
+          type:
+            - object
+            - "null"
+          properties:
+            policy:
+              $ref: "#/components/schemas/OvertimePolicy"
+            graceMinutes:
+              type: integer
+            unitMinutes:
+              type: integer
+            unitPriceYen:
+              $ref: "#/components/schemas/Yen"
+            capYen:
+              type:
+                - integer
+                - "null"
+            depositYen:
+              type:
+                - integer
+                - "null"
+    StorePage:
+      type: object
+      required:
+        - tenant
+        - store
+        - plans
+        - settlement
+      properties:
+        tenant:
+          $ref: "#/components/schemas/TenantBrand"
+        store:
+          $ref: "#/components/schemas/PublicStore"
+        plans:
+          type: array
+          items:
+            $ref: "#/components/schemas/PublicPlan"
+        settlement:
+          type: object
+          required:
+            - method
+          properties:
+            method:
+              $ref: "#/components/schemas/SettlementMethod"
+            stripePublishableKey:
+              type: string
+              description: 平台的 publishable key
+            stripeAccountId:
+              type: string
+              description: 租户的连接账户（direct charge）
+        requiresKyc:
+          type: boolean
+          description: 网吧：未通过本人确认前不能购买
+        remoteOpenNonce:
+          type: string
+          description: 远程开门兜底用的一次性值
+    WebManifest:
+      type: object
+      required:
+        - name
+        - short_name
+        - start_url
+        - display
+        - icons
+      properties:
+        name:
+          type: string
+        short_name:
+          type: string
+        start_url:
+          type: string
+        scope:
+          type: string
+        display:
+          type: string
+          const: standalone
+        theme_color:
+          type: string
+        background_color:
+          type: string
+        icons:
+          type: array
+          items:
+            type: object
+            required:
+              - src
+              - sizes
+              - type
+            properties:
+              src:
+                type: string
+              sizes:
+                type: string
+              type:
+                type: string
+              purpose:
+                type: string
+    ConsentDocument:
+      type: object
+      required:
+        - version
+        - effectiveDate
+        - title
+        - bodyMarkdown
+      properties:
+        version:
+          type: string
+        effectiveDate:
+          $ref: "#/components/schemas/LocalDate"
+        title:
+          type: string
+        bodyMarkdown:
+          type: string
+        platformTermsVersion:
+          type: string
+          description: 平台条款（FaceSec 名义）的版本
+    CustomerAccount:
+      type: object
+      required:
+        - id
+        - displayName
+      properties:
+        id:
+          $ref: "#/components/schemas/Id"
+        displayName:
+          type: string
+        email:
+          type:
+            - string
+            - "null"
+        phoneLast4:
+          type:
+            - string
+            - "null"
+        language:
+          $ref: "#/components/schemas/Lang"
+        createdAt:
+          $ref: "#/components/schemas/Timestamp"
+    MyMembership:
+      type: object
+      required:
+        - tenant
+        - tenantName
+        - consentVersion
+        - consentedAt
+        - faceRegistered
+        - kycStatus
+        - suspendedForArrears
+      properties:
+        tenant:
+          $ref: "#/components/schemas/Slug"
+        tenantName:
+          type: string
+        consentVersion:
+          type: string
+        consentedAt:
+          $ref: "#/components/schemas/Timestamp"
+        consentOutdated:
+          type: boolean
+          description: 租户发布了新版同意书，需要重新同意
+        faceRegistered:
+          type: boolean
+        kycStatus:
+          type: string
+          enum:
+            - NOT_REQUIRED
+            - NOT_SUBMITTED
+            - PENDING
+            - VERIFIED
+            - REJECTED
+        suspendedForArrears:
+          type: boolean
+    KycStatusView:
+      type: object
+      required:
+        - status
+      properties:
+        status:
+          type: string
+          enum:
+            - NOT_REQUIRED
+            - NOT_SUBMITTED
+            - VERIFIED
+            - FAILED
+          description: NOT_REQUIRED = 这家门店关闭了本人确认
+        attemptsLeft:
+          type: integer
+          description: 还能重拍几次。FAILED 后不会自动恢复，只有店铺重置（POST /admin/members/{memberId}/kyc/reset）能恢复
+        verifiedAt:
+          type:
+            - string
+            - "null"
+          format: date-time
+        retentionUntil:
+          type:
+            - string
+            - "null"
+          format: date
+          description: 最后一次利用后 3 年
+    DeletionReceipt:
+      type: object
+      required:
+        - requestId
+        - status
+      properties:
+        requestId:
+          $ref: "#/components/schemas/Id"
+        status:
+          type: string
+          enum:
+            - ACCEPTED
+            - IN_PROGRESS
+            - DONE
+    LivenessSession:
+      type: object
+      required:
+        - sessionId
+        - region
+      properties:
+        sessionId:
+          type: string
+        region:
+          type: string
+          example: ap-northeast-1
+        credentialsProvider:
+          type: string
+          description: 前端组件取临时凭证用的 Cognito Identity Pool id（只允许 StartFaceLivenessSession）
+    FaceStatus:
+      type: object
+      required:
+        - tenant
+        - status
+      properties:
+        tenant:
+          $ref: "#/components/schemas/Slug"
+        status:
+          type: string
+          enum:
+            - NOT_REGISTERED
+            - PENDING
+            - ACTIVE
+            - DELETING
+            - FAILED
+        registeredAt:
+          type:
+            - string
+            - "null"
+          format: date-time
+        failureCode:
+          type:
+            - string
+            - "null"
+          description: FAILED 时的错误码
+    CreateOrderRequest:
+      type: object
+      required:
+        - tenant
+        - store
+        - kind
+      properties:
+        tenant:
+          $ref: "#/components/schemas/Slug"
+        store:
+          type: string
+          description: 门店短 ID
+        kind:
+          type: string
+          enum:
+            - PLAN
+            - ARREARS
+        planId:
+          $ref: "#/components/schemas/Id"
+        arrearsIds:
+          type: array
+          items:
+            $ref: "#/components/schemas/Id"
+          description: kind=ARREARS 时；kind=PLAN 且有欠款时会自动合并结清（params 里返回）
+        returnUrl:
+          type: string
+          format: uri
+          description: 外部结算付完后的回跳地址
+        savePaymentMethod:
+          type: boolean
+          default: false
+          description: 保存卡以便之后自动扣（后付、超时、按杯）
+    PaymentAction:
+      type: object
+      required:
+        - type
+      properties:
+        type:
+          type: string
+          enum:
+            - STRIPE_PAYMENT_ELEMENT
+            - REDIRECT
+            - NONE
+        stripeClientSecret:
+          type: string
+        stripeAccountId:
+          type: string
+        redirectUrl:
+          type: string
+          format: uri
+    Order:
+      type: object
+      required:
+        - id
+        - status
+        - amountYen
+        - createdAt
+      properties:
+        id:
+          $ref: "#/components/schemas/Id"
+        status:
+          type: string
+          enum:
+            - AWAITING_PAYMENT
+            - PAID
+            - FULFILLED
+            - FAILED
+            - CANCELED
+            - REFUNDED
+        amountYen:
+          $ref: "#/components/schemas/Yen"
+        lines:
+          type: array
+          items:
+            type: object
+            required:
+              - kind
+              - amountYen
+            properties:
+              kind:
+                $ref: "#/components/schemas/PaymentKind"
+              description:
+                type: string
+              amountYen:
+                $ref: "#/components/schemas/Yen"
+        paymentAction:
+          $ref: "#/components/schemas/PaymentAction"
+        entitlementId:
+          type:
+            - string
+            - "null"
+          format: uuid
+        accessReady:
+          type: boolean
+          description: 通行规则已下发并回读确认，可以刷脸进门
+        failureCode:
+          type:
+            - string
+            - "null"
+        createdAt:
+          $ref: "#/components/schemas/Timestamp"
+    Entitlement:
+      type: object
+      required:
+        - id
+        - planId
+        - kind
+        - status
+        - validFrom
+        - source
+      properties:
+        id:
+          $ref: "#/components/schemas/Id"
+        planId:
+          $ref: "#/components/schemas/Id"
+        planName:
+          type: string
+        kind:
+          $ref: "#/components/schemas/PlanKind"
+        status:
+          $ref: "#/components/schemas/EntitlementStatus"
+        validFrom:
+          $ref: "#/components/schemas/Timestamp"
+        validTo:
+          type:
+            - string
+            - "null"
+          format: date-time
+        remainingMinutes:
+          type:
+            - integer
+            - "null"
+        remainingPunches:
+          type:
+            - integer
+            - "null"
+        cupsUsedToday:
+          type:
+            - integer
+            - "null"
+        dailyCups:
+          type:
+            - integer
+            - "null"
+        storeCodes:
+          type: array
+          items:
+            type: string
+        accessStatus:
+          type: string
+          enum:
+            - PENDING
+            - ACTIVE
+            - FAILED
+            - REVOKED
+          description: 设备侧规则的状态
+        renewsAt:
+          type:
+            - string
+            - "null"
+          format: date-time
+        source:
+          type: string
+          enum:
+            - PURCHASE
+            - GRANT
+            - CORPORATE
+            - CONNECT
+          description: 自己买的 / 运营方或租户系统授予 / 法人方案 / 标准接口开通
+        corporateId:
+          type:
+            - string
+            - "null"
+          format: uuid
+        roomBooking:
+          type:
+            - object
+            - "null"
+          description: 会议室分钟数（共享办公）。口径见 PlanInput.roomBooking
+          properties:
+            allowed:
+              type: boolean
+            monthlyMinutes:
+              type:
+                - integer
+                - "null"
+              description: null = 不限
+            usedMinutes:
+              type: integer
+              description: 本月已约（含未开始的）
+            periodStart:
+              $ref: "#/components/schemas/LocalDate"
+    Arrears:
+      type: object
+      required:
+        - id
+        - amountYen
+        - status
+        - createdAt
+      properties:
+        id:
+          $ref: "#/components/schemas/Id"
+        amountYen:
+          $ref: "#/components/schemas/Yen"
+        status:
+          type: string
+          enum:
+            - UNPAID
+            - PAID
+            - WAIVED
+        sessionId:
+          type:
+            - string
+            - "null"
+          format: uuid
+        reason:
+          type: string
+          enum:
+            - OVERTIME
+            - METERED_CHARGE_FAILED
+            - PER_CUP_CHARGE_FAILED
+            - MANUAL
+        createdAt:
+          $ref: "#/components/schemas/Timestamp"
+    Session:
+      type: object
+      required:
+        - id
+        - storeCode
+        - enteredAt
+        - status
+      properties:
+        id:
+          $ref: "#/components/schemas/Id"
+        storeCode:
+          type: string
+        entitlementId:
+          type:
+            - string
+            - "null"
+          format: uuid
+        enteredAt:
+          $ref: "#/components/schemas/Timestamp"
+        exitedAt:
+          type:
+            - string
+            - "null"
+          format: date-time
+        exitSource:
+          type:
+            - string
+            - "null"
+          enum:
+            - EXIT_DEVICE
+            - APP
+            - FALLBACK
+            - null
+        allowedUntil:
+          type:
+            - string
+            - "null"
+          format: date-time
+          description: 不超时可待到的时间
+        billedMinutes:
+          type:
+            - integer
+            - "null"
+        overtimeMinutes:
+          type:
+            - integer
+            - "null"
+        overtimeFeeYen:
+          type:
+            - integer
+            - "null"
+        status:
+          type: string
+          enum:
+            - OPEN
+            - CLOSED
+            - SETTLED
+    DispenseSession:
+      type: object
+      required:
+        - id
+        - unitName
+        - status
+        - mode
+        - expiresAt
+      properties:
+        id:
+          $ref: "#/components/schemas/Id"
+        unitName:
+          type: string
+        status:
+          type: string
+          enum:
+            - WAITING_SELECTION
+            - AUTHORIZING
+            - APPROVED
+            - DISPENSED
+            - DENIED
+            - FAILED_REFUNDED
+            - EXPIRED
+        mode:
+          type: string
+          enum:
+            - MEMBERSHIP
+            - PAY_PER_CUP
+            - REFILL
+        creditYen:
+          type:
+            - integer
+            - "null"
+        beverageName:
+          type:
+            - string
+            - "null"
+        amountYen:
+          type:
+            - integer
+            - "null"
+        denyCode:
+          type:
+            - string
+            - "null"
+        expiresAt:
+          $ref: "#/components/schemas/Timestamp"
+    PropertyPortal:
+      type: object
+      required:
+        - property
+        - tenant
+      properties:
+        tenant:
+          $ref: "#/components/schemas/TenantBrand"
+        property:
+          type: object
+          required:
+            - code
+            - name
+            - checkInTime
+            - checkOutTime
+            - timeZone
+          properties:
+            code:
+              type: string
+            name:
+              type: string
+            introduction:
+              type: string
+            houseRules:
+              type: string
+            address:
+              $ref: "#/components/schemas/Address"
+            checkInTime:
+              $ref: "#/components/schemas/LocalTime"
+            checkOutTime:
+              $ref: "#/components/schemas/LocalTime"
+            timeZone:
+              $ref: "#/components/schemas/TimeZone"
+            hasNoiseMonitor:
+              type: boolean
+              description: true 时页面必须写明有分贝监测设备
+            hasElectricLock:
+              type: boolean
+            photoUrls:
+              type: array
+              items:
+                type: string
+                format: uri
+            airbnbListingUrl:
+              type:
+                - string
+                - "null"
+              format: uri
+        consent:
+          $ref: "#/components/schemas/ConsentDocument"
+        portalUrl:
+          type: string
+          format: uri
+          description: 运营方门户（全部物件；登记完成页的「ほかの物件も見る」链到这里，S23）
+    GuestToken:
+      type: object
+      required:
+        - token
+        - expiresAt
+        - reservationId
+      properties:
+        token:
+          type: string
+        expiresAt:
+          $ref: "#/components/schemas/Timestamp"
+        reservationId:
+          $ref: "#/components/schemas/Id"
+    GuestReservation:
+      type: object
+      required:
+        - id
+        - kind
+        - propertyCode
+        - checkInDate
+        - checkOutDate
+        - verificationDeadline
+        - guests
+      description: |
+        登记链接打开后的预约。kind=ROOM（会议室的非会员租客，v1.8）时：只登记租客一个人（guests 最多 1 个），
+        documentRequired=false，不上传证件，PUT 用 RenterFields，活体检测完成后直接登记人脸（不比对证件）；证件相关接口返回 422 INVALID_STATUS_TRANSITION。
+        checkInDate、checkOutDate 为利用日，开始、结束时刻看 startAt、endAt。
+      properties:
+        id:
+          $ref: "#/components/schemas/Id"
+        kind:
+          $ref: "#/components/schemas/ReservationKind"
+        documentRequired:
+          type: boolean
+          default: true
+          description: false = 会议室租客，不验证件
+        startAt:
+          $ref: "#/components/schemas/Timestamp"
+        endAt:
+          $ref: "#/components/schemas/Timestamp"
+        areaName:
+          type:
+            - string
+            - "null"
+          description: 房间名（LODGING，按房间的预约）或会议室名（ROOM）
+        propertyCode:
+          type: string
+        checkInDate:
+          $ref: "#/components/schemas/LocalDate"
+        checkOutDate:
+          $ref: "#/components/schemas/LocalDate"
+        checkInTime:
+          $ref: "#/components/schemas/LocalTime"
+        checkOutTime:
+          $ref: "#/components/schemas/LocalTime"
+        verificationDeadline:
+          $ref: "#/components/schemas/Timestamp"
+        guestCount:
+          type:
+            - integer
+            - "null"
+        language:
+          $ref: "#/components/schemas/Lang"
+        consentRequired:
+          type: boolean
+        checkInGuide:
+          type: string
+          description: 入住须知（到场 Check-in 指引）
+        wifi:
+          type:
+            - object
+            - "null"
+          properties:
+            ssid:
+              type: string
+            password:
+              type: string
+        guests:
+          type: array
+          items:
+            $ref: "#/components/schemas/Guest"
+        overallStatus:
+          $ref: "#/components/schemas/VerificationStatus"
+    GuestRegistryFields:
+      type: object
+      required:
+        - fullName
+        - nationality
+        - birthDate
+        - docType
+        - docNumber
+      properties:
+        fullName:
+          type: string
+          maxLength: 100
+        nationality:
+          type: string
+          pattern: ^[A-Z]{3}$
+          description: ISO 3166-1 alpha-3
+        birthDate:
+          $ref: "#/components/schemas/LocalDate"
+        sex:
+          type: string
+          enum:
+            - M
+            - F
+            - X
+        address:
+          type:
+            - string
+            - "null"
+          maxLength: 200
+          description: 在日本有住址的住客必填
+        occupation:
+          type:
+            - string
+            - "null"
+        docType:
+          $ref: "#/components/schemas/DocType"
+        docNumber:
+          type:
+            - string
+            - "null"
+          maxLength: 40
+          description: 护照号等。个人编号卡不收番号（为 null）
+        docExpiryDate:
+          type:
+            - string
+            - "null"
+          format: date
+        terminalLanguage:
+          $ref: "#/components/schemas/TerminalLanguage"
+        previousStay:
+          type:
+            - string
+            - "null"
+          description: 前泊地
+        nextDestination:
+          type:
+            - string
+            - "null"
+          description: 行先地
+    Guest:
+      type: object
+      required:
+        - id
+        - isPrimary
+        - status
+      properties:
+        id:
+          $ref: "#/components/schemas/Id"
+        isPrimary:
+          type: boolean
+        status:
+          $ref: "#/components/schemas/VerificationStatus"
+        fields:
+          oneOf:
+            - $ref: "#/components/schemas/GuestRegistryFields"
+            - $ref: "#/components/schemas/RenterFields"
+          description: 民宿住客是 GuestRegistryFields；会议室租客是 RenterFields
+        editedFields:
+          type: array
+          items:
+            type: string
+          description: 住客改过识别结果的字段
+        documentAccepted:
+          type: boolean
+        faceMatch:
+          type:
+            - string
+            - "null"
+          enum:
+            - PASS
+            - RETRY
+            - FAILED
+            - null
+          description: 不到 90 重拍；两次仍不过 FAILED，提示联系运营方（运营方看不到图像，不做人工比对）
+        residesInJapan:
+          type: boolean
+        terminalLanguage:
+          $ref: "#/components/schemas/TerminalLanguage"
+        arrivedAt:
+          type:
+            - string
+            - "null"
+          format: date-time
+    DocAnalysis:
+      type: object
+      required:
+        - documentId
+        - docType
+        - issues
+        - fields
+        - agreement
+      properties:
+        documentId:
+          $ref: "#/components/schemas/Id"
+        docType:
+          $ref: "#/components/schemas/DocType"
+        issues:
+          type: array
+          description: 质量问题，非空时让住客重拍
+          items:
+            type: string
+            enum:
+              - GLARE
+              - BLUR
+              - CUT_OFF
+              - SCREEN_PHOTO
+              - NO_FACE
+              - WRONG_SIDE
+              - WRONG_TYPE
+              - LOW_RESOLUTION
+        fields:
+          $ref: "#/components/schemas/GuestRegistryFields"
+        agreement:
+          type: string
+          enum:
+            - ALL_MATCH
+            - PARTIAL
+            - UNREADABLE
+          description: Textract 和 Claude 两路是否一致
+        uncertainFields:
+          type: array
+          items:
+            type: string
+        mrzValid:
+          type:
+            - boolean
+            - "null"
+          description: 护照机读区校验位
+    GuestFaceMatchResult:
+      type: object
+      required:
+        - result
+      properties:
+        result:
+          type: string
+          enum:
+            - PASS
+            - RETRY
+            - FAILED
+          description: 90 以上 PASS；低于 90 RETRY（重拍）；两次都低于 90 FAILED（提示联系运营方，之后这位住客的活体接口回 422，运营方用 manual-verify 兜底）
+        attemptsLeft:
+          type: integer
+          minimum: 0
+        similarity:
+          type: number
+          minimum: 0
+          maximum: 100
+        guest:
+          $ref: "#/components/schemas/Guest"
+    TenantPortal:
+      type: object
+      required:
+        - tenant
+        - properties
+        - stores
+      properties:
+        tenant:
+          $ref: "#/components/schemas/TenantBrand"
+        legalEntity:
+          type: object
+          additionalProperties: true
+          description: 公开的法人信息（名称、地址、联系方式）
+        properties:
+          type: array
+          maxItems: 200
+          items:
+            type: object
+            required:
+              - code
+              - name
+              - url
+            properties:
+              code:
+                type: string
+              name:
+                type: string
+              photoUrl:
+                type:
+                  - string
+                  - "null"
+                format: uri
+              url:
+                type: string
+                format: uri
+                description: 物件门户
+              airbnbListingUrl:
+                type:
+                  - string
+                  - "null"
+                format: uri
+        stores:
+          type: array
+          maxItems: 200
+          items:
+            type: object
+            required:
+              - code
+              - name
+              - businessType
+              - url
+            properties:
+              code:
+                type: string
+              name:
+                type: string
+              businessType:
+                type: string
+              url:
+                type: string
+                format: uri
+        legalNotice:
+          type:
+            - object
+            - "null"
+          additionalProperties: true
+          description: 特商法表记（运营方发布了才有，字段同管理 API 的 LegalNotice，按请求语言取值）

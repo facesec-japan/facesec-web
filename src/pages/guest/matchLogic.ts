@@ -1,0 +1,93 @@
+import type { ApiResult, Schemas } from "../../lib/api";
+
+type GuestToken = Schemas["GuestToken"];
+
+export type IdMethod = "phone" | "name";
+
+export interface MatchForm {
+  checkInDate: string;
+  method: IdMethod;
+  phoneLast4: string;
+  leadGuestName: string;
+  confirmationCode: string;
+}
+
+export interface MatchContext {
+  room?: string;
+  linkToken?: string;
+}
+
+export type MatchBody = {
+  checkInDate: string;
+  phoneLast4?: string;
+  leadGuestName?: string;
+  confirmationCode?: string;
+  room?: string;
+  linkToken?: string;
+};
+
+const ROOM_CODE = /^[A-Za-z0-9]{1,6}$/;
+
+/** 房间链接里的 room：不合法就当没有（整栋） */
+export function parseRoom(v: string | null): string | undefined {
+  return v && ROOM_CODE.test(v) ? v : undefined;
+}
+
+/** 运营方重发的链接带的 t（一次性参数） */
+export function parseLinkToken(v: string | null): string | undefined {
+  return v && v.length <= 64 && /^[A-Za-z0-9_-]+$/.test(v) ? v : undefined;
+}
+
+export function normalizePhone(v: string): string {
+  // 全角数字也接受
+  return v.replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0)).replace(/\D/g, "");
+}
+
+export type FormProblem = "checkInDate" | "phoneLast4" | "leadGuestName" | "confirmationCode";
+
+export function validateMatch(form: MatchForm, needsCode: boolean): FormProblem[] {
+  const p: FormProblem[] = [];
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(form.checkInDate)) p.push("checkInDate");
+  if (form.method === "phone" && !/^\d{4}$/.test(normalizePhone(form.phoneLast4))) p.push("phoneLast4");
+  if (form.method === "name" && !form.leadGuestName.trim()) p.push("leadGuestName");
+  if (needsCode && !form.confirmationCode.trim()) p.push("confirmationCode");
+  return p;
+}
+
+export function buildMatchBody(form: MatchForm, ctx: MatchContext, needsCode: boolean): MatchBody {
+  const body: MatchBody = { checkInDate: form.checkInDate };
+  if (form.method === "phone") body.phoneLast4 = normalizePhone(form.phoneLast4);
+  else body.leadGuestName = form.leadGuestName.trim().slice(0, 60);
+  if (needsCode && form.confirmationCode.trim()) body.confirmationCode = form.confirmationCode.trim().slice(0, 64);
+  if (ctx.room) body.room = ctx.room;
+  if (ctx.linkToken) body.linkToken = ctx.linkToken;
+  return body;
+}
+
+export type MatchOutcome =
+  | { kind: "matched"; token: GuestToken }
+  | { kind: "needsCode" }
+  | { kind: "notFound" }
+  | { kind: "linkLocked" }
+  | { kind: "rateLimited"; retryAfterMinutes: number | undefined }
+  | { kind: "error"; code: string; params: Record<string, unknown> };
+
+/** 对预约的结果 → 页面要做什么（契约 1.1.0 matchReservation） */
+export function interpretMatch(res: ApiResult<GuestToken>): MatchOutcome {
+  if (res.ok) return { kind: "matched", token: res.data };
+  switch (res.code) {
+    case "GUEST_MATCH_NEEDS_CODE":
+      return { kind: "needsCode" };
+    case "GUEST_MATCH_NOT_FOUND":
+      return { kind: "notFound" };
+    case "GUEST_LINK_LOCKED":
+      return { kind: "linkLocked" };
+    case "GUEST_MATCH_LOCKED":
+    case "RATE_LIMITED": {
+      const s = Number(res.params.retryAfterSeconds);
+      return { kind: "rateLimited", retryAfterMinutes: Number.isFinite(s) && s > 0 ? Math.ceil(s / 60) : undefined };
+    }
+    default:
+      return { kind: "error", code: res.code, params: res.params };
+  }
+}

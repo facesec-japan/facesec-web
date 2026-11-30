@@ -1,0 +1,24 @@
+{
+  "name": "@facesec/sdk",
+  "version": "1.1.0",
+  "private": true,
+  "description": "临时本地副本：@facesec/sdk 1.1.0 发到 npm 之前用。来源和替换方法见 spec/SOURCE.md。",
+  "license": "MIT",
+  "type": "module",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./errors": "./src/errors.ts"
+  },
+  "scripts": {
+    "generate": "openapi-typescript spec/public.openapi.yaml --default-non-nullable false -o src/generated/public.ts && node scripts/gen-errors.mjs"
+  },
+  "dependencies": {
+    "openapi-fetch": "^0.14.0"
+  },
+  "devDependencies": {
+    "openapi-typescript": "^7.8.0",
+    "yaml": "^2.8.0"
+  }
+}

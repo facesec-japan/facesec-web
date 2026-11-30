@@ -1,0 +1,480 @@
+// 住客页和房东录入页用的模拟服务器（契约 1.1.0 的 /public/p、/public/guest、/public/host-entry）。
+// 有状态：对预约 → 人数和同意 → 添加住客 → 证件 → 字段 → 自拍，房东录入的预约住客也能对上。
+// 数据全是假的（见 mock/README.md 的场景表）。照片的字节读完就丢，不存。
+//   node mock/server.mjs           # http://localhost:4020/v1/...
+import { createServer } from "node:http";
+import { randomUUID, createHash } from "node:crypto";
+
+const TZ = "Asia/Tokyo";
+export const HOST_ENTRY_TOKEN = "demo-host-entry-token-0001";
+const PROPERTY = "demo";
+const CONSENT_VERSION = "2026-11-30";
+
+function today(offset = 0) {
+  const d = new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+  const [y, m, dd] = d.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, dd) + offset * 86_400_000).toISOString().slice(0, 10);
+}
+
+const ROOMS = {
+  "101": { areaId: "11111111-1111-4111-8111-111111111101", code: "101", name: "101 号室" },
+  "102": { areaId: "11111111-1111-4111-8111-111111111102", code: "102", name: "102 号室" },
+};
+
+const TEXT = {
+  welcome: { ja: "ようこそ。到着前にオンライン登録をお願いします。", en: "Welcome. Please register online before you arrive.", zh: "欢迎！请在到达前完成线上登记。" },
+  intro: {
+    ja: "浅草駅から徒歩 8 分の**デモ用**の物件です。\n\n- 2 部屋（101、102）\n- 入口とお部屋のドアに顔認証端末",
+    en: "A **demo** property 8 minutes' walk from Asakusa Station.\n\n- 2 rooms (101, 102)\n- Face terminals at the entrance and room doors",
+    zh: "距浅草站步行 8 分钟的**演示用**物件。\n\n- 2 个房间（101、102）\n- 入口和房门装有人脸终端",
+  },
+  rules: { ja: "- 22 時以降はお静かに\n- 室内禁煙", en: "- Quiet hours after 22:00\n- No smoking indoors", zh: "- 22 点以后请保持安静\n- 室内禁烟" },
+  guide: {
+    ja: "入口の端末に顔を向けてください。お部屋のドアも同じように開きます。",
+    en: "Face the terminal at the entrance. Your room door opens the same way.",
+    zh: "请面向入口的终端，房门也用同样方式打开。",
+  },
+  consentTitle: { ja: "宿泊者登録に関する同意書（見本）", en: "Guest registration consent (sample)", zh: "住客登记同意书（样本）" },
+  consentBody: {
+    ja: "## 利用目的\n宿泊者名簿の作成と本人確認のために、本人確認書類と顔写真を利用します。\n\n## 保存\n- パスポートの写し: 3 年間\n- 日本の身分証の画像: 照合後に削除\n- 顔写真: 保存しません",
+    en: "## Purpose\nWe use your ID document and face photo to create the guest register and verify your identity.\n\n## Retention\n- Passport copy: 3 years\n- Japanese ID images: deleted after the check\n- Face photo: not stored",
+    zh: "## 目的\n为制作住宿名簿和确认本人身份，使用您的身份证件和人脸照片。\n\n## 保存\n- 护照复印件：3 年\n- 日本证件图像：比对后删除\n- 人脸照片：不保存",
+  },
+};
+
+const pick = (o, lang) => o[lang] ?? o.ja;
+const langOf = (req) => {
+  const h = String(req.headers["accept-language"] ?? "ja").toLowerCase();
+  return h.startsWith("zh") ? "zh" : h.startsWith("en") ? "en" : "ja";
+};
+
+function brand(lang) {
+  return {
+    slug: "demo",
+    name: "DEMO STAY",
+    logoUrl: null,
+    template: "minimal",
+    primaryColor: "#0f766e",
+    textOnPrimaryColor: "#ffffff",
+    welcome: pick(TEXT.welcome, lang),
+    legalInfo: "DEMO STAY（見本）\n住宅宿泊事業 届出番号 M000000000（見本）",
+    footer: "Tech service by FaceSec",
+  };
+}
+
+function newState() {
+  const res = (o) => ({
+    id: randomUUID(),
+    property: PROPERTY,
+    propertyCode: "01",
+    guestCount: null,
+    language: "ja",
+    consentVersion: null,
+    guests: [],
+    status: "CONFIRMED",
+    failedAttempts: 0,
+    via: null,
+    createdAt: new Date().toISOString(),
+    leadGuestName: null,
+    confirmationCode: null,
+    phoneLast4: null,
+    ...o,
+  });
+  return {
+    reservations: [
+      res({ room: "101", checkInDate: today(), checkOutDate: today(2), phoneLast4: "1234", leadGuestName: "SAMPLE TARO", confirmationCode: "HMAAA11111" }),
+      res({ room: "102", checkInDate: today(), checkOutDate: today(1), phoneLast4: "5678", confirmationCode: "HMBBB22222", scenario: "retake" }),
+      res({ room: "102", checkInDate: today(), checkOutDate: today(3), phoneLast4: "5678", confirmationCode: "HMCCC33333" }),
+      res({ room: "101", checkInDate: today(), checkOutDate: today(1), phoneLast4: "0000", confirmationCode: "HMDDD44444", locked: true }),
+      res({ room: null, propertyCode: "01", checkInDate: today(), checkOutDate: today(1), phoneLast4: "4321", confirmationCode: "HMEEE55555" }),
+    ],
+    tokens: new Map(), // token → reservationId
+    documents: new Map(), // documentId → { guestId, docType, uploaded }
+    sessions: new Map(), // liveness sessionId → guestId
+    idem: new Map(), // key → { hash, status, body }
+  };
+}
+
+let state = newState();
+
+function send(res, status, body, headers = {}) {
+  res.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", ...headers });
+  res.end(body === undefined ? "" : JSON.stringify(body));
+}
+const err = (res, status, code, params = {}, fields) =>
+  send(res, status, { error: { code, params, ...(fields ? { fields } : {}), requestId: randomUUID() } });
+
+async function readBody(req, max = 1_000_000) {
+  const chunks = [];
+  let n = 0;
+  for await (const c of req) {
+    n += c.length;
+    if (n > max) throw new Error("too large");
+    chunks.push(c);
+  }
+  return Buffer.concat(chunks);
+}
+async function readJson(req) {
+  const b = await readBody(req);
+  if (!b.length) return {};
+  return JSON.parse(b.toString("utf8"));
+}
+
+const norm = (s) =>
+  String(s ?? "")
+    .normalize("NFKC")
+    .replace(/\s+/g, "")
+    .toLowerCase();
+
+const DONE = new Set(["ONLINE_DONE", "ARRIVED", "MANUALLY_VERIFIED"]);
+
+function guestReservation(r, lang) {
+  const guests = r.guests.map(publicGuest);
+  const count = r.guestCount ?? 0;
+  const allDone = count > 0 && guests.length >= count && guests.every((g) => DONE.has(g.status));
+  return {
+    id: r.id,
+    kind: "LODGING",
+    documentRequired: true,
+    areaName: r.room ? ROOMS[r.room].name : null,
+    propertyCode: r.propertyCode,
+    checkInDate: r.checkInDate,
+    checkOutDate: r.checkOutDate,
+    checkInTime: "15:00",
+    checkOutTime: "10:00",
+    verificationDeadline: `${r.checkInDate}T23:59:00+09:00`,
+    guestCount: r.guestCount,
+    language: r.language,
+    consentRequired: r.consentVersion !== CONSENT_VERSION,
+    checkInGuide: pick(TEXT.guide, lang),
+    wifi: { ssid: "DEMO-STAY-GUEST", password: "demo-password" },
+    guests,
+    overallStatus: allDone ? "ONLINE_DONE" : guests.length ? "IN_PROGRESS" : "NOT_STARTED",
+  };
+}
+
+// 模拟服务器内部用的字段不出现在响应里
+const INTERNAL = new Set(["scenario", "analyzed", "attempts", "docType", "faceTries"]);
+function publicGuest(g) {
+  return Object.fromEntries(Object.entries(g).filter(([k]) => !INTERNAL.has(k)));
+}
+
+function hostEntryView(r) {
+  return {
+    id: r.id,
+    propertyCode: r.propertyCode,
+    areaId: r.room ? ROOMS[r.room].areaId : null,
+    areaName: r.room ? ROOMS[r.room].name : null,
+    checkInDate: r.checkInDate,
+    checkOutDate: r.checkOutDate,
+    phoneLast4: r.phoneLast4,
+    leadGuestName: r.leadGuestName,
+    guestCount: r.guestCount,
+    status: r.status,
+    createdAt: r.createdAt,
+  };
+}
+
+function guestAuth(req, res) {
+  const h = String(req.headers.authorization ?? "");
+  const tok = h.startsWith("Bearer ") ? h.slice(7) : "";
+  const id = state.tokens.get(tok);
+  const r = id && state.reservations.find((x) => x.id === id && x.status !== "CANCELLED");
+  if (!r) {
+    err(res, 401, tok ? "GUEST_TOKEN_EXPIRED" : "AUTH_REQUIRED");
+    return null;
+  }
+  return r;
+}
+
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+function analyzeFor(docType, n) {
+  const base = { birthDate: "1990-01-01", docExpiryDate: "2030-12-31", terminalLanguage: undefined };
+  switch (docType) {
+    case "PASSPORT":
+      return { fields: { ...base, fullName: `SAMPLE GUEST ${n}`, nationality: "USA", sex: "F", docType, docNumber: "XX0000000" }, agreement: "ALL_MATCH", uncertainFields: [], mrzValid: true };
+    case "DRIVERS_LICENSE":
+      return {
+        fields: { ...base, fullName: "見本 花子", nationality: "JPN", birthDate: "1985-04-01", address: "東京都千代田区千代田1-1（見本）", docType, docNumber: "000000000000" },
+        agreement: "PARTIAL",
+        uncertainFields: ["address"],
+        mrzValid: null,
+      };
+    case "MY_NUMBER_FRONT":
+      return {
+        fields: { ...base, fullName: "見本 太郎", nationality: "JPN", birthDate: "1980-01-01", address: "大阪府大阪市北区1-1（見本）", docType, docNumber: null },
+        agreement: "ALL_MATCH",
+        uncertainFields: [],
+        mrzValid: null,
+      };
+    default:
+      return null; // 在留卡：模拟“读不出”，走手填
+  }
+}
+
+async function handle(req, res) {
+  const url = new URL(req.url, "http://localhost");
+  const p = url.pathname;
+  const m = (re) => re.exec(p);
+  const lang = langOf(req);
+  let mm;
+
+  if (req.method === "OPTIONS") return send(res, 204);
+  if (p === "/__reset" && req.method === "POST") {
+    state = newState();
+    return send(res, 204);
+  }
+  if ((mm = m(/^\/mock-upload\/([\w-]+)$/)) && req.method === "PUT") {
+    const doc = state.documents.get(mm[1]);
+    const bytes = await readBody(req, 15_000_000);
+    if (!doc) return send(res, 404, undefined);
+    doc.uploaded = bytes.length > 0; // 字节不保存
+    return send(res, 200, undefined);
+  }
+
+  // ---------- 物件门户、对预约 ----------
+  if ((mm = m(/^\/v1\/public\/p\/([\w-]+)$/)) && req.method === "GET") {
+    if (mm[1] !== PROPERTY) return err(res, 404, "NOT_FOUND");
+    return send(res, 200, {
+      tenant: brand(lang),
+      property: {
+        code: "01",
+        name: "デモハウス浅草",
+        introduction: pick(TEXT.intro, lang),
+        houseRules: pick(TEXT.rules, lang),
+        checkInTime: "15:00",
+        checkOutTime: "10:00",
+        timeZone: TZ,
+        hasNoiseMonitor: true,
+        hasElectricLock: true,
+        photoUrls: [],
+        airbnbListingUrl: null,
+      },
+      consent: { version: CONSENT_VERSION, effectiveDate: "2026-11-30", title: pick(TEXT.consentTitle, lang), bodyMarkdown: pick(TEXT.consentBody, lang) },
+      portalUrl: "https://example.com/t/demo/portal",
+    });
+  }
+  if ((mm = m(/^\/v1\/public\/p\/([\w-]+)\/match$/)) && req.method === "POST") {
+    if (mm[1] !== PROPERTY) return err(res, 404, "NOT_FOUND");
+    const b = await readJson(req);
+    if (!DATE.test(b.checkInDate ?? "")) return err(res, 400, "VALIDATION_FAILED", {}, [{ path: "body.checkInDate", code: "invalid" }]);
+    if (!b.phoneLast4 && !b.confirmationCode && !b.leadGuestName) return err(res, 400, "VALIDATION_FAILED", {}, [{ path: "body.phoneLast4", code: "required" }]);
+    if (b.phoneLast4 === "9999") return err(res, 429, "GUEST_MATCH_LOCKED", { retryAfterSeconds: 900 });
+    let found = state.reservations.filter(
+      (r) => r.property === PROPERTY && r.status !== "CANCELLED" && r.checkInDate === b.checkInDate && (!b.room || r.room === b.room),
+    );
+    if (b.phoneLast4) found = found.filter((r) => r.phoneLast4 === b.phoneLast4);
+    else if (b.leadGuestName) found = found.filter((r) => r.leadGuestName && norm(r.leadGuestName) === norm(b.leadGuestName));
+    if (b.confirmationCode) found = found.filter((r) => norm(r.confirmationCode) === norm(b.confirmationCode));
+    if (found.length > 1 && !b.confirmationCode) return err(res, 422, "GUEST_MATCH_NEEDS_CODE", { need: "confirmationCode" });
+    if (found.length !== 1) return err(res, 422, "GUEST_MATCH_NOT_FOUND");
+    const r = found[0];
+    if (r.locked) return err(res, 422, "GUEST_LINK_LOCKED");
+    const token = randomUUID().replaceAll("-", "");
+    state.tokens.set(token, r.id);
+    return send(res, 200, { token, expiresAt: `${r.checkOutDate}T23:59:59+09:00`, reservationId: r.id });
+  }
+
+  // ---------- 住客（要临时令牌） ----------
+  if (p.startsWith("/v1/public/guest/")) {
+    const r = guestAuth(req, res);
+    if (!r) return;
+    if (p === "/v1/public/guest/reservation" && req.method === "GET") return send(res, 200, guestReservation(r, lang));
+    if (p === "/v1/public/guest/reservation" && req.method === "PATCH") {
+      const b = await readJson(req);
+      if (b.guestCount !== undefined) {
+        if (!Number.isInteger(b.guestCount) || b.guestCount < Math.max(1, r.guests.length) || b.guestCount > 20)
+          return err(res, 422, "VALIDATION_FAILED", {}, [{ path: "body.guestCount", code: "out_of_range" }]);
+        r.guestCount = b.guestCount;
+      }
+      if (b.language) r.language = b.language;
+      if (b.consentVersion !== undefined) {
+        if (b.consentVersion !== CONSENT_VERSION) return err(res, 422, "CONSENT_REQUIRED", { version: CONSENT_VERSION });
+        r.consentVersion = b.consentVersion;
+      }
+      return send(res, 200, guestReservation(r, lang));
+    }
+    if (p === "/v1/public/guest/guests" && req.method === "POST") {
+      const b = await readJson(req);
+      if (r.consentVersion !== CONSENT_VERSION) return err(res, 422, "CONSENT_REQUIRED", { version: CONSENT_VERSION });
+      if (r.guestCount == null || r.guests.length >= r.guestCount) return err(res, 422, "GUEST_LIMIT_REACHED", { guestCount: r.guestCount ?? 0 });
+      const g = {
+        id: randomUUID(),
+        isPrimary: Boolean(b.isPrimary) && !r.guests.some((x) => x.isPrimary),
+        status: "NOT_STARTED",
+        editedFields: [],
+        documentAccepted: false,
+        faceMatch: null,
+        residesInJapan: Boolean(b.residesInJapan),
+        terminalLanguage: b.terminalLanguage ?? "en",
+        arrivedAt: null,
+        scenario: r.scenario && r.guests.length === 0 ? r.scenario : null,
+        attempts: 0,
+      };
+      r.guests.push(g);
+      return send(res, 201, publicGuest(g));
+    }
+    let g;
+    const guestOf = (id) => r.guests.find((x) => x.id === id);
+    if ((mm = m(/^\/v1\/public\/guest\/guests\/([\w-]+)$/)) && req.method === "PUT") {
+      if (!(g = guestOf(mm[1]))) return err(res, 404, "NOT_FOUND");
+      const b = await readJson(req);
+      const bad = [];
+      if (!b.fullName || String(b.fullName).length > 100) bad.push({ path: "body.fullName", code: "required" });
+      if (!/^[A-Z]{3}$/.test(b.nationality ?? "")) bad.push({ path: "body.nationality", code: "invalid" });
+      if (!DATE.test(b.birthDate ?? "")) bad.push({ path: "body.birthDate", code: "invalid" });
+      if (!b.docType) bad.push({ path: "body.docType", code: "required" });
+      if (!("docNumber" in b)) bad.push({ path: "body.docNumber", code: "required" });
+      if (g.residesInJapan && !b.address) bad.push({ path: "body.address", code: "required" });
+      if (bad.length) return err(res, 400, "VALIDATION_FAILED", {}, bad);
+      const before = g.analyzed ?? {};
+      g.editedFields = Object.keys(b).filter((k) => g.analyzed && before[k] !== undefined && before[k] !== b[k]);
+      g.fields = b;
+      if (b.terminalLanguage) g.terminalLanguage = b.terminalLanguage;
+      g.status = "IN_PROGRESS";
+      return send(res, 200, publicGuest(g));
+    }
+    if ((mm = m(/^\/v1\/public\/guest\/guests\/([\w-]+)\/documents$/)) && req.method === "POST") {
+      if (!(g = guestOf(mm[1]))) return err(res, 404, "NOT_FOUND");
+      const b = await readJson(req);
+      const allowed = g.residesInJapan ? ["DRIVERS_LICENSE", "MY_NUMBER_FRONT", "RESIDENCE_CARD"] : ["PASSPORT"];
+      if (!allowed.includes(b.docType)) return err(res, 400, "VALIDATION_FAILED", {}, [{ path: "body.docType", code: "invalid" }]);
+      if (!["image/jpeg", "image/png"].includes(b.contentType)) return err(res, 400, "VALIDATION_FAILED", {}, [{ path: "body.contentType", code: "invalid" }]);
+      const documentId = randomUUID();
+      state.documents.set(documentId, { guestId: g.id, docType: b.docType, uploaded: false });
+      const origin = req.headers.origin ?? `http://${req.headers.host}`;
+      g.status = "IN_PROGRESS";
+      return send(res, 201, {
+        documentId,
+        upload: { url: `${origin}/mock-upload/${documentId}`, method: "PUT", headers: { "Content-Type": b.contentType }, expiresAt: new Date(Date.now() + 300_000).toISOString() },
+      });
+    }
+    if ((mm = m(/^\/v1\/public\/guest\/documents\/([\w-]+)\/analyze$/)) && req.method === "POST") {
+      const doc = state.documents.get(mm[1]);
+      if (!doc || !(g = guestOf(doc.guestId))) return err(res, 404, "NOT_FOUND");
+      if (!doc.uploaded) return err(res, 422, "DOCUMENT_NOT_UPLOADED");
+      g.attempts += 1;
+      g.docType = doc.docType;
+      if (g.scenario === "retake" && g.attempts === 1) {
+        return send(res, 200, { documentId: mm[1], docType: doc.docType, issues: ["GLARE", "CUT_OFF"], fields: { fullName: "", nationality: "USA", birthDate: "1990-01-01", docType: doc.docType, docNumber: null }, agreement: "PARTIAL", uncertainFields: [] });
+      }
+      const a = analyzeFor(doc.docType, r.guests.indexOf(g) + 1);
+      if (!a) return err(res, 422, "DOCUMENT_UNREADABLE");
+      g.documentAccepted = true;
+      g.analyzed = a.fields;
+      return send(res, 200, { documentId: mm[1], docType: doc.docType, issues: [], ...a });
+    }
+    if ((mm = m(/^\/v1\/public\/guest\/guests\/([\w-]+)\/liveness$/)) && req.method === "POST") {
+      if (!(g = guestOf(mm[1]))) return err(res, 404, "NOT_FOUND");
+      if (!g.fields) return err(res, 422, "INVALID_STATUS_TRANSITION");
+      if (g.faceMatch === "FAILED") return err(res, 422, "INVALID_STATUS_TRANSITION");
+      const sessionId = randomUUID();
+      state.sessions.set(sessionId, g.id);
+      return send(res, 201, { sessionId, region: "ap-northeast-1" });
+    }
+    if ((mm = m(/^\/v1\/public\/guest\/guests\/([\w-]+)\/liveness\/([\w-]+)\/complete$/)) && req.method === "POST") {
+      if (!(g = guestOf(mm[1])) || state.sessions.get(mm[2]) !== g.id) return err(res, 404, "NOT_FOUND");
+      state.sessions.delete(mm[2]);
+      const name = String(g.fields?.fullName ?? "").toUpperCase();
+      g.faceTries = (g.faceTries ?? 0) + 1;
+      let result = "PASS";
+      if (name.includes("RETRY") && g.faceTries === 1) result = "RETRY";
+      if (name.includes("FAIL")) result = g.faceTries >= 2 ? "FAILED" : "RETRY";
+      g.faceMatch = result;
+      if (result === "PASS") g.status = "ONLINE_DONE";
+      if (result === "FAILED") g.status = "FAILED";
+      return send(res, 200, { result, attemptsLeft: result === "RETRY" ? 2 - g.faceTries : 0, similarity: result === "PASS" ? 97.5 : 72.1, guest: publicGuest(g) });
+    }
+    return err(res, 404, "NOT_FOUND");
+  }
+
+  // ---------- 房东录入链接 ----------
+  if ((mm = m(/^\/v1\/public\/host-entry\/([\w-]+)(\/.*)?$/))) {
+    if (mm[1] !== HOST_ENTRY_TOKEN) return err(res, 404, "NOT_FOUND");
+    const rest = mm[2] ?? "";
+    if (rest === "" && req.method === "GET") {
+      return send(res, 200, {
+        tenant: brand(lang),
+        properties: [
+          { code: "01", name: "デモハウス浅草", rooms: Object.values(ROOMS) },
+          { code: "02", name: "デモ一棟貸し 鎌倉", rooms: [] },
+        ],
+      });
+    }
+    const mine = () => state.reservations.filter((r) => r.via === HOST_ENTRY_TOKEN);
+    if (rest === "/reservations" && req.method === "GET") {
+      const from = url.searchParams.get("from") ?? today();
+      return send(res, 200, { items: mine().filter((r) => r.checkOutDate >= from).map(hostEntryView) });
+    }
+    if (rest === "/reservations" && req.method === "POST") {
+      const key = req.headers["idempotency-key"];
+      if (!key || String(key).length < 8) return err(res, 400, "VALIDATION_FAILED", {}, [{ path: "header.Idempotency-Key", code: "required" }]);
+      const raw = (await readBody(req)).toString("utf8");
+      const hash = createHash("sha256").update(raw).digest("hex");
+      const prev = state.idem.get(key);
+      if (prev) {
+        if (prev.hash !== hash) return err(res, 409, "IDEMPOTENCY_KEY_REUSED");
+        return send(res, prev.status, prev.body, { "Idempotent-Replayed": "true" });
+      }
+      const b = raw ? JSON.parse(raw) : {};
+      const bad = [];
+      const prop = ["01", "02"].includes(b.propertyCode) ? b.propertyCode : null;
+      if (!prop) bad.push({ path: "body.propertyCode", code: "invalid" });
+      const room = b.areaId ? Object.values(ROOMS).find((x) => x.areaId === b.areaId) : null;
+      if (b.areaId && (!room || prop !== "01")) bad.push({ path: "body.areaId", code: "invalid" });
+      if (!DATE.test(b.checkInDate ?? "")) bad.push({ path: "body.checkInDate", code: "invalid" });
+      if (!DATE.test(b.checkOutDate ?? "") || b.checkOutDate <= b.checkInDate) bad.push({ path: "body.checkOutDate", code: "invalid" });
+      if (!b.phoneLast4 && !b.leadGuestName) bad.push({ path: "body.phoneLast4", code: "required" });
+      if (b.phoneLast4 && !/^\d{4}$/.test(b.phoneLast4)) bad.push({ path: "body.phoneLast4", code: "invalid" });
+      if (bad.length) return err(res, 400, "VALIDATION_FAILED", {}, bad);
+      const r = {
+        id: randomUUID(),
+        property: PROPERTY,
+        propertyCode: prop,
+        room: room ? room.code : null,
+        checkInDate: b.checkInDate,
+        checkOutDate: b.checkOutDate,
+        phoneLast4: b.phoneLast4 ?? null,
+        leadGuestName: b.leadGuestName ?? null,
+        confirmationCode: null,
+        guestCount: b.guestCount ?? null,
+        language: "ja",
+        consentVersion: null,
+        guests: [],
+        status: "CONFIRMED",
+        via: HOST_ENTRY_TOKEN,
+        createdAt: new Date().toISOString(),
+      };
+      state.reservations.push(r);
+      const body = hostEntryView(r);
+      state.idem.set(key, { hash, status: 201, body });
+      return send(res, 201, body);
+    }
+    if ((mm = /^\/reservations\/([\w-]+)\/cancel$/.exec(rest)) && req.method === "POST") {
+      const r = mine().find((x) => x.id === mm[1]);
+      if (!r) return err(res, 404, "NOT_FOUND");
+      if (r.status !== "CONFIRMED" || r.guests.length > 0) return err(res, 422, "INVALID_STATUS_TRANSITION");
+      r.status = "CANCELLED";
+      return send(res, 200, hostEntryView(r));
+    }
+  }
+  return err(res, 404, "NOT_FOUND");
+}
+
+export function createMockServer() {
+  return createServer((req, res) => {
+    res.setHeader("Access-Control-Allow-Origin", "*");
+    res.setHeader("Access-Control-Allow-Headers", "Authorization, Content-Type, Accept-Language, Idempotency-Key");
+    res.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
+    handle(req, res).catch(() => {
+      if (!res.headersSent) err(res, 400, "VALIDATION_FAILED");
+      else res.end();
+    });
+  });
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  const port = Number(process.env.PORT ?? 4020);
+  createMockServer().listen(port, () => console.log(`mock API on http://localhost:${port}/v1 (host-entry token: ${HOST_ENTRY_TOKEN})`));
+}

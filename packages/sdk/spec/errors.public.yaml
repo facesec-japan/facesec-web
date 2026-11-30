@@ -1,0 +1,398 @@
+# 生成文件，不要手改。来源：facesec-platform packages/contracts/errors.yaml（契约 1.1.0），只保留公开 API 用到的错误码。
+# 重新生成：node packages/sdk/scripts/trim-errors.mjs <errors.yaml>
+VALIDATION_FAILED:
+  http: 400
+  params: []
+  ja: 入力内容に誤りがあります。
+  zh: 输入内容有误。
+  en: Some fields are invalid.
+AUTH_REQUIRED:
+  http: 401
+  params: []
+  ja: ログインしてください。
+  zh: 请先登录。
+  en: Please sign in.
+AUTH_INVALID:
+  http: 401
+  params: []
+  ja: ログインの有効期限が切れました。もう一度ログインしてください。
+  zh: 登录已失效，请重新登录。
+  en: Your session has expired. Please sign in again.
+REAUTH_REQUIRED:
+  http: 403
+  params: []
+  ja: この操作には再認証が必要です。
+  zh: 此操作需要重新验证身份。
+  en: Please verify your identity again to continue.
+PERMISSION_DENIED:
+  http: 403
+  params:
+    - permission
+    - scope
+  ja: この操作を行う権限がありません。
+  zh: 没有执行此操作的权限。
+  en: You do not have permission to do this.
+MODULE_DISABLED:
+  http: 403
+  params:
+    - module
+  ja: この機能はご契約のプランでは利用できません。
+  zh: 当前账户等级未开通此功能。
+  en: This feature is not included in your plan.
+TENANT_READ_ONLY:
+  http: 403
+  params:
+    - graceEndedAt
+  ja: ご利用料金の未払いのため、管理画面は閲覧のみとなっています。
+  zh: 因账户服务费逾期，后台目前为只读。
+  en: Your account is read-only because of an unpaid service fee.
+TENANT_SUSPENDED:
+  http: 403
+  params: []
+  ja: このアカウントは停止されています。
+  zh: 该账户已停用。
+  en: This account has been suspended.
+NOT_FOUND:
+  http: 404
+  params: []
+  ja: 見つかりません。
+  zh: 找不到相应内容。
+  en: Not found.
+CONFLICT:
+  http: 409
+  params: []
+  ja: ほかの操作と競合しました。画面を更新してやり直してください。
+  zh: 与其他操作冲突，请刷新后重试。
+  en: This conflicts with another change. Please refresh and try again.
+IDEMPOTENCY_KEY_REUSED:
+  http: 409
+  params: []
+  ja: 同じリクエストキーが別の内容で使われました。
+  zh: 同一个请求键被用于不同的内容。
+  en: This request key was already used for a different request.
+IDEMPOTENCY_IN_PROGRESS:
+  http: 409
+  params: []
+  ja: 同じ処理を実行中です。しばらくお待ちください。
+  zh: 相同的请求正在处理中，请稍候。
+  en: The same request is still being processed.
+RATE_LIMITED:
+  http: 429
+  params:
+    - retryAfterSeconds
+  ja: しばらく時間をおいてからお試しください。
+  zh: 请求过于频繁，请稍后再试。
+  en: Too many requests. Please try again later.
+INTERNAL_ERROR:
+  http: 500
+  params: []
+  ja: システムエラーが発生しました。時間をおいてお試しください。
+  zh: 系统出错，请稍后再试。
+  en: Something went wrong. Please try again later.
+UPSTREAM_UNAVAILABLE:
+  http: 503
+  params:
+    - service
+  ja: 外部サービスに接続できません。時間をおいてお試しください。
+  zh: 暂时无法连接外部服务，请稍后再试。
+  en: An external service is unavailable. Please try again later.
+INVALID_STATUS_TRANSITION:
+  http: 422
+  params:
+    - from
+    - to
+  ja: 現在の状態ではこの操作はできません。
+  zh: 当前状态下不能执行此操作。
+  en: This action is not allowed in the current state.
+STAFF_DISABLED:
+  http: 403
+  params: []
+  ja: このアカウントは無効になっています。
+  zh: 该员工账号已停用。
+  en: This staff account has been disabled.
+DEVICE_SIGNATURE_INVALID:
+  http: 401
+  params: []
+  ja: 端末の署名が無効です。
+  zh: 设备签名无效。
+  en: Invalid device signature.
+DEVICE_CLOCK_SKEW:
+  http: 401
+  params:
+    - serverTime
+  ja: 端末の時刻がずれています。
+  zh: 设备时间偏差过大。
+  en: The device clock is out of sync.
+DEVICE_REQUEST_REPLAYED:
+  http: 401
+  params: []
+  ja: 重複したリクエストです。
+  zh: 重复的请求。
+  en: Duplicated request.
+DEVICE_REVOKED:
+  http: 401
+  params: []
+  ja: 端末の鍵は無効化されています。
+  zh: 设备密钥已作废。
+  en: The device key has been revoked.
+CONSENT_REQUIRED:
+  http: 422
+  params:
+    - version
+  ja: 利用規約・同意書への同意が必要です。
+  zh: 需要先同意同意书。
+  en: Please accept the consent terms first.
+KYC_REQUIRED:
+  http: 422
+  params: []
+  ja: ご利用前に本人確認が必要です。
+  zh: 使用前需要完成本人确认。
+  en: Identity verification is required before use.
+KYC_RETAKE:
+  http: 422
+  params:
+    - attemptsLeft
+  ja: 本人確認ができませんでした。明るい場所で、もう一度撮影してください。
+  zh: 本人确认没有通过，请在明亮的地方重新拍摄。
+  en: We could not verify your identity. Please retake the photos in a well-lit
+    place.
+KYC_FAILED:
+  http: 422
+  params: []
+  ja: オンラインで本人確認ができませんでした。店舗にお問い合わせいただくか、スタッフのいる時間帯にお越しください。
+  zh: 无法在线完成本人确认。请联系店铺，或在有工作人员的时段到店办理。
+  en: We could not verify your identity online. Please contact the store or visit
+    when staff are present.
+FACE_NOT_REGISTERED:
+  http: 422
+  params: []
+  ja: 顔の登録が必要です。
+  zh: 需要先登记人脸。
+  en: Please register your face first.
+FACE_ALREADY_REGISTERED:
+  http: 422
+  params: []
+  ja: 顔はすでに登録されています。
+  zh: 人脸已登记。
+  en: Your face is already registered.
+FACE_LIVENESS_FAILED:
+  http: 422
+  params: []
+  ja: 本人確認（ライブネス）に失敗しました。明るい場所でもう一度お試しください。
+  zh: 活体检测未通过，请在光线充足的地方重试。
+  en: Liveness check failed. Please try again in good lighting.
+FACE_QUALITY_NO_FACE:
+  http: 422
+  params: []
+  ja: 顔が検出できませんでした。
+  zh: 没有检测到人脸。
+  en: No face was detected.
+FACE_QUALITY_MULTIPLE_FACES:
+  http: 422
+  params: []
+  ja: 複数の顔が写っています。お一人で撮影してください。
+  zh: 画面里有多张脸，请单人拍摄。
+  en: More than one face was detected. Please take the photo alone.
+FACE_QUALITY_BLURRY:
+  http: 422
+  params: []
+  ja: 画像がぼやけています。
+  zh: 照片模糊。
+  en: The photo is blurry.
+FACE_QUALITY_LIGHTING:
+  http: 422
+  params: []
+  ja: 明るさが足りないか、明るすぎます。
+  zh: 光线太暗或太亮。
+  en: The lighting is too dark or too bright.
+FACE_QUALITY_POSE:
+  http: 422
+  params: []
+  ja: 正面を向いてください。
+  zh: 请正对镜头。
+  en: Please face the camera directly.
+FACE_QUALITY_OCCLUDED:
+  http: 422
+  params: []
+  ja: サングラス・マスクなどを外し、目を開けてください。
+  zh: 请摘下墨镜、口罩等遮挡物并睁开眼睛。
+  en: Please remove sunglasses or masks and keep your eyes open.
+FACESEC_REJECTED_PHOTO:
+  http: 422
+  params:
+    - reason
+  ja: 顔画像を登録できませんでした。もう一度撮影してください。
+  zh: 人脸照片登记失败，请重新拍摄。
+  en: The face photo could not be registered. Please retake it.
+PLAN_NOT_AVAILABLE:
+  http: 422
+  params:
+    - planId
+  ja: このプランは現在購入できません。
+  zh: 该方案目前不能购买。
+  en: This plan is not available right now.
+ARREARS_OUTSTANDING:
+  http: 422
+  params:
+    - amountYen
+  ja: 未精算の料金があります（{amountYen} 円）。
+  zh: 有未结清的费用（{amountYen} 日元）。
+  en: You have an unpaid balance of ¥{amountYen}.
+SETTLEMENT_UNAVAILABLE:
+  http: 422
+  params: []
+  ja: 現在お支払いを受け付けられません。店舗にお問い合わせください。
+  zh: 目前无法付款，请联系店铺。
+  en: Payments are not available right now. Please contact the store.
+PAYMENT_METHOD_REQUIRED:
+  http: 422
+  params: []
+  ja: お支払い方法の登録が必要です。
+  zh: 需要先绑定付款方式。
+  en: Please add a payment method first.
+PAYMENT_FAILED:
+  http: 422
+  params:
+    - reason
+  ja: お支払いに失敗しました。
+  zh: 付款失败。
+  en: The payment failed.
+ENTITLEMENT_EXPIRED:
+  http: 422
+  params: []
+  ja: ご利用期間が終了しています。
+  zh: 权益已过期。
+  en: Your pass has expired.
+ENTITLEMENT_EXHAUSTED:
+  http: 422
+  params: []
+  ja: 残り回数・時間がありません。
+  zh: 剩余次数或时长已用完。
+  en: You have no remaining uses or time.
+MEMBERSHIP_SUSPENDED:
+  http: 422
+  params: []
+  ja: 未精算の料金があるため、ご利用を一時停止しています。
+  zh: 因有未结清的费用，暂停使用。
+  en: Access is paused because of an unpaid balance.
+REMOTE_OPEN_NOT_ALLOWED:
+  http: 422
+  params:
+    - reason
+  ja: リモート解錠の条件を満たしていません。入口の QR コードを読み取ってからお試しください。
+  zh: 不满足远程开门条件，请先扫门口的二维码再试。
+  en: Remote unlock is not available. Scan the QR code at the entrance and try
+    again.
+ACCESS_NOT_READY:
+  http: 422
+  params: []
+  ja: 入室設定を反映中です。しばらくお待ちください。
+  zh: 通行权限正在下发，请稍候。
+  en: Your access is being set up. Please wait a moment.
+DISPENSE_UNIT_OFFLINE:
+  http: 422
+  params: []
+  ja: コーヒーマシンがオフラインです。
+  zh: 咖啡机离线。
+  en: The coffee machine is offline.
+DISPENSE_DAILY_LIMIT_REACHED:
+  http: 422
+  params:
+    - dailyCups
+  ja: 本日の利用杯数の上限（{dailyCups} 杯）に達しました。
+  zh: 已达到今日杯数上限（{dailyCups} 杯）。
+  en: You have reached today's limit of {dailyCups} cups.
+DISPENSE_SESSION_EXPIRED:
+  http: 422
+  params: []
+  ja: 時間切れです。もう一度読み取ってください。
+  zh: 已超时，请重新扫码。
+  en: Time is up. Please scan again.
+GUEST_MATCH_NOT_FOUND:
+  http: 422
+  params: []
+  ja: 予約が見つかりませんでした。ホストにお問い合わせください。
+  zh: 找不到预约，请联系房东。
+  en: We could not find your reservation. Please contact your host.
+GUEST_MATCH_NEEDS_CODE:
+  http: 422
+  params:
+    - need
+  ja: 同じ日のご予約が複数あります。予約確認コードを入力してください。
+  zh: 同一天有多个预约，请输入预约确认码。
+  en: There is more than one reservation on this date. Please enter your
+    confirmation code.
+GUEST_LINK_LOCKED:
+  http: 422
+  params: []
+  ja: 入力の誤りが続いたため、このご予約のリンクをロックしました。運営者にご連絡ください。新しいリンクが届きます。
+  zh: 输错次数过多，这个预约的链接已锁定。请联系运营方，他们会重新发送链接。
+  en: This booking link has been locked after too many failed attempts. Please
+    contact the host to get a new link.
+GUEST_MATCH_LOCKED:
+  http: 429
+  params:
+    - retryAfterSeconds
+  ja: 入力の誤りが続いたため、しばらくロックしています。
+  zh: 输错次数过多，已暂时锁定。
+  en: Too many failed attempts. Please wait and try again.
+GUEST_LIMIT_REACHED:
+  http: 422
+  params:
+    - guestCount
+  ja: 宿泊人数（{guestCount} 名）を超えて登録できません。
+  zh: 不能超过入住人数（{guestCount} 人）。
+  en: You cannot add more than {guestCount} guests.
+GUEST_TOKEN_EXPIRED:
+  http: 401
+  params: []
+  ja: このリンクの有効期限が切れています。
+  zh: 此链接已失效。
+  en: This link has expired.
+DOCUMENT_NOT_UPLOADED:
+  http: 422
+  params: []
+  ja: 書類の画像がアップロードされていません。
+  zh: 证件照片还没有上传。
+  en: The document image has not been uploaded.
+DOCUMENT_MY_NUMBER_BACK_REJECTED:
+  http: 422
+  params: []
+  ja: マイナンバーカードの裏面は受け付けていません。表面を撮影してください（画像は削除しました）。
+  zh: 不接受个人编号卡背面，请拍正面（照片已删除）。
+  en: The back of the My Number card is not accepted. Please photograph the front
+    (the image was deleted).
+DOCUMENT_UNREADABLE:
+  http: 422
+  params: []
+  ja: 書類を読み取れませんでした。撮り直すか、手入力してください。
+  zh: 无法识别证件，请重拍或手动填写。
+  en: We could not read the document. Retake the photo or enter the details
+    manually.
+ROOM_BOOKING_CONFLICT:
+  http: 409
+  params: []
+  ja: その時間帯はすでに予約されています。
+  zh: 这个时段已经有人预约了。
+  en: This time slot is already booked.
+ROOM_BOOKING_NOT_ALLOWED:
+  http: 422
+  params:
+    - reason
+  ja: このプランでは予約できません（{reason}）。
+  zh: 你的方案不能预约（{reason}）。
+  en: Your plan does not allow this booking ({reason}).
+CORPORATE_SEAT_LIMIT:
+  http: 422
+  params:
+    - seatLimit
+  ja: 法人契約の上限人数（{seatLimit} 名）に達しています。
+  zh: 已达到法人合同的人数上限（{seatLimit} 人）。
+  en: The company plan is full ({seatLimit} members).
+CORPORATE_INVITE_INVALID:
+  http: 422
+  params:
+    - reason
+  ja: 招待リンクの有効期限が切れているか、すでに使われています。
+  zh: 邀请链接已过期或已经用过。
+  en: This invitation has expired or was already used.

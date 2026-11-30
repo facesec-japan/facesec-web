@@ -1,0 +1,14 @@
+# gitleaks 配置：默认规则 + 本仓库的例外。这个仓库是公开的，任何密钥都不能进来。
+[extend]
+useDefault = true
+
+[allowlist]
+description = "锁文件、契约规格副本和模拟服务器的假数据"
+paths = [
+  '''(^|/)pnpm-lock\.yaml$''',
+  '''(^|/)\.env\.example$''',
+]
+regexes = [
+  '''demo-host-entry-token-0001''',
+  '''demo-password''',
+]

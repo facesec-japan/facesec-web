@@ -1,0 +1,75 @@
+import { useEffect, useMemo, useState } from "react";
+import { useParams, useSearchParams } from "react-router";
+import { BrandFrame } from "../../components/BrandFrame";
+import { ErrorNotice, Loading } from "../../components/Notice";
+import { makeClient, run, type Schemas } from "../../lib/api";
+import { useI18n } from "../../i18n";
+import { MatchForm } from "./MatchForm";
+import { PortalIntro } from "./PortalIntro";
+import { ReservationFlow } from "./ReservationFlow";
+import { parseLinkToken, parseRoom } from "./matchLogic";
+import { useGuestSession } from "./session";
+
+type Portal = Schemas["PropertyPortal"];
+type PortalState = { kind: "loading" } | { kind: "error"; code: string } | { kind: "ok"; portal: Portal };
+
+/** 住客页：房间链接 /p/{物件短 ID}?room={房间码}（整栋不带 room；运营方重发的带 t） */
+export function GuestApp() {
+  const { property = "" } = useParams();
+  const [search] = useSearchParams();
+  const room = parseRoom(search.get("room"));
+  const linkToken = parseLinkToken(search.get("t"));
+  const { lang, t, tError } = useI18n();
+  const session = useGuestSession(property, room);
+
+  // 物件页不带令牌；对上预约以后的接口带住客令牌。令牌或语言变了就换一个客户端
+  const publicClient = useMemo(() => makeClient({ getLang: () => lang }), [lang]);
+  const token = session.token?.token;
+  const client = useMemo(() => makeClient({ getToken: () => token, getLang: () => lang }), [token, lang]);
+
+  const [portal, setPortal] = useState<PortalState>({ kind: "loading" });
+  useEffect(() => {
+    let alive = true;
+    void run<Portal>(publicClient.GET("/public/p/{property}", { params: { path: { property } } })).then((r) => {
+      if (!alive) return;
+      setPortal(r.ok ? { kind: "ok", portal: r.data } : { kind: "error", code: r.code });
+    });
+    return () => {
+      alive = false;
+    };
+    // 语言变了重新取（publicClient 跟着 lang 换）：租户编辑的文案按 Accept-Language 选
+  }, [publicClient, property]);
+
+  useEffect(() => {
+    if (portal.kind === "ok") document.title = portal.portal.property.name;
+  }, [portal]);
+
+  if (portal.kind === "loading") {
+    return (
+      <BrandFrame>
+        <Loading label={t("common.loading")} />
+      </BrandFrame>
+    );
+  }
+  if (portal.kind === "error") {
+    return (
+      <BrandFrame>
+        <ErrorNotice>{portal.code === "NOT_FOUND" ? t("guest.portal.notFound") : tError(portal.code)}</ErrorNotice>
+      </BrandFrame>
+    );
+  }
+
+  const p = portal.portal;
+  return (
+    <BrandFrame brand={p.tenant}>
+      {session.token ? (
+        <ReservationFlow client={client} portal={p} onTokenInvalid={session.clear} />
+      ) : (
+        <>
+          <PortalIntro portal={p} room={room} />
+          <MatchForm client={publicClient} property={property} portal={p} room={room} linkToken={linkToken} onMatched={session.save} />
+        </>
+      )}
+    </BrandFrame>
+  );
+}

@@ -1,0 +1,11 @@
+/// <reference types="vite/client" />
+
+interface ImportMetaEnv {
+  /** 平台 API 的地址（含 /v1），如 https://api.example.com/v1。不设就用同源的 /v1（本地开发转给模拟服务器） */
+  readonly VITE_API_BASE_URL?: string;
+  /** 1 = 活体自拍用模拟组件（本地和模拟服务器用；上线构建不要设） */
+  readonly VITE_MOCK_LIVENESS?: string;
+}
+interface ImportMeta {
+  readonly env: ImportMetaEnv;
+}
