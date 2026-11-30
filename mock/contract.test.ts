@@ -12,7 +12,7 @@ import { createMockServer, HOST_ENTRY_TOKEN } from "./server.mjs";
 
 type Json = Record<string, unknown>;
 const spec = YAML.parse(readFileSync(new URL("../packages/sdk/spec/public.openapi.yaml", import.meta.url), "utf8")) as Json;
-// 契约 1.1.0 的已知问题（CR-20261130-1330-T7）：Guest.fields 和 confirmGuestFields 的请求体是
+// 契约 1.1.0 的已知问题（CR-20261130-1315-T7）：Guest.fields 和 confirmGuestFields 的请求体是
 // oneOf [GuestRegistryFields, RenterFields]，RenterFields 只要求 fullName、不限制多余字段，民宿住客的字段两个都符合，
 // oneOf 永远不成立。契约改成 anyOf 之前，这里先按 anyOf 校验；改了以后删掉这段。
 for (const s of [((spec.components as Json).schemas as Json).Guest as Json]) {
