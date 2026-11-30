@@ -28,9 +28,9 @@ export type MatchBody = {
 
 const ROOM_CODE = /^[A-Za-z0-9]{1,6}$/;
 
-/** 房间链接里的 room：不合法就当没有（整栋） */
+/** 房间链接里的 room：不合法就当没有（整栋）。房间码不区分大小写，平台存大写（契约 1.1.1），这里也转成大写 */
 export function parseRoom(v: string | null): string | undefined {
-  return v && ROOM_CODE.test(v) ? v : undefined;
+  return v && ROOM_CODE.test(v) ? v.toUpperCase() : undefined;
 }
 
 /** 运营方重发的链接带的 t（一次性参数） */
@@ -72,7 +72,7 @@ export type MatchOutcome =
   | { kind: "rateLimited"; retryAfterMinutes: number | undefined }
   | { kind: "error"; code: string; params: Record<string, unknown> };
 
-/** 对预约的结果 → 页面要做什么（契约 1.1.0 matchReservation） */
+/** 对预约的结果 → 页面要做什么（契约 1.1.1 matchReservation） */
 export function interpretMatch(res: ApiResult<GuestToken>): MatchOutcome {
   if (res.ok) return { kind: "matched", token: res.data };
   switch (res.code) {

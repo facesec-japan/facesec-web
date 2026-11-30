@@ -1,6 +1,6 @@
 # 模拟服务器
 
-住客页和房东录入页的接口（契约 1.1.0：`/public/p/*`、`/public/guest/*`、`/public/host-entry/*`），有状态，数据都是假的。
+住客页和房东录入页的接口（契约 1.1.1：`/public/p/*`、`/public/guest/*`、`/public/host-entry/*`），有状态，数据都是假的。
 `pnpm mock` 起在 http://localhost:4020，`pnpm dev:mock` 连 Vite 一起起。`mock/contract.test.ts` 按契约逐个校验它的响应。
 
 照片：`/mock-upload/{id}` 只数字节，不保存。

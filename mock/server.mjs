@@ -1,4 +1,4 @@
-// 住客页和房东录入页用的模拟服务器（契约 1.1.0 的 /public/p、/public/guest、/public/host-entry）。
+// 住客页和房东录入页用的模拟服务器（契约 1.1.1 的 /public/p、/public/guest、/public/host-entry）。
 // 有状态：对预约 → 人数和同意 → 添加住客 → 证件 → 字段 → 自拍，房东录入的预约住客也能对上。
 // 数据全是假的（见 mock/README.md 的场景表）。照片的字节读完就丢，不存。
 //   node mock/server.mjs           # http://localhost:4020/v1/...
@@ -262,7 +262,7 @@ async function handle(req, res) {
     if (!b.phoneLast4 && !b.confirmationCode && !b.leadGuestName) return err(res, 400, "VALIDATION_FAILED", {}, [{ path: "body.phoneLast4", code: "required" }]);
     if (b.phoneLast4 === "9999") return err(res, 429, "GUEST_MATCH_LOCKED", { retryAfterSeconds: 900 });
     let found = state.reservations.filter(
-      (r) => r.property === PROPERTY && r.status !== "CANCELLED" && r.checkInDate === b.checkInDate && (!b.room || r.room === b.room),
+      (r) => r.property === PROPERTY && r.status !== "CANCELLED" && r.checkInDate === b.checkInDate && (!b.room || r.room === String(b.room).toUpperCase()),
     );
     if (b.phoneLast4) found = found.filter((r) => r.phoneLast4 === b.phoneLast4);
     else if (b.leadGuestName) found = found.filter((r) => r.leadGuestName && norm(r.leadGuestName) === norm(b.leadGuestName));

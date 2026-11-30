@@ -2,7 +2,7 @@
 openapi: 3.1.0
 info:
   title: FaceSec Platform API
-  version: 1.1.0
+  version: 1.1.1
   summary: 无人值守门店与民宿平台的全部接口（公开、B 端、管理、平台、设备、回调）。
   description: |
     契约正本。分组文件（public / host / admin / platform / device / webhooks）由 scripts/bundle.mjs 合并成 dist/openapi.yaml。
@@ -1437,7 +1437,7 @@ paths:
         content:
           application/json:
             schema:
-              oneOf:
+              anyOf:
                 - $ref: "#/components/schemas/GuestRegistryFields"
                 - $ref: "#/components/schemas/RenterFields"
               description: 预约 kind=ROOM（会议室租客）时用 RenterFields
@@ -2137,6 +2137,7 @@ components:
         **代租户操作（1.1.0，民宿第一步的内部运营后台）**：平台员工（platform_admin、platform_ops）调 /admin/*、/host/* 时带请求头
         `X-Acting-Tenant: <tenantId>`，按该租户的 admin 角色判断权限（只限 owner 的操作除外），审计记 actorType = platform 和代的租户。
         没带这个头的平台员工令牌调 /admin/* → 403 PERMISSION_DENIED。
+        1.1.1：platform_admin 代租户时**另有 guest.document.view**（看、导出护照复印件；第一步我们代管名簿），仍要再验证（auth_time 5 分钟内），审计记 platform 和代的租户；platform_ops 没有。
     connectAuth:
       type: http
       scheme: bearer
@@ -2305,7 +2306,9 @@ components:
     RoomCode:
       type: string
       pattern: ^[A-Za-z0-9]{1,6}$
-      description: 房间码（房东用的房号），物件内唯一，最多 6 位字母或数字；同时是房门终端的位置码
+      description: |
+        房间码（房东用的房号），最多 6 位字母或数字；同时是房门终端的位置码。
+        1.1.1：**不区分大小写**（物件内唯一按大写比较，保存成大写）；ENT、ENT1、ENT2…（^ENT[0-9]*$，不分大小写）留给公共入口，用了回 422 VALIDATION_FAILED（code reserved）
       example: "101"
     ReservationKind:
       type: string
@@ -3676,7 +3679,7 @@ components:
         status:
           $ref: "#/components/schemas/VerificationStatus"
         fields:
-          oneOf:
+          anyOf:
             - $ref: "#/components/schemas/GuestRegistryFields"
             - $ref: "#/components/schemas/RenterFields"
           description: 民宿住客是 GuestRegistryFields；会议室租客是 RenterFields
