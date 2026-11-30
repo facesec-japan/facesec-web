@@ -18,6 +18,7 @@ describe("对预约", () => {
   it("房间码和重发参数：不合法就忽略", () => {
     expect(parseRoom("101")).toBe("101");
     expect(parseRoom("2F")).toBe("2F");
+    expect(parseRoom("a1")).toBe("A1");
     expect(parseRoom("1234567")).toBeUndefined();
     expect(parseRoom("../x")).toBeUndefined();
     expect(parseLinkToken("abc_DEF-123")).toBe("abc_DEF-123");

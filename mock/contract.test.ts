@@ -1,5 +1,5 @@
 // @vitest-environment node
-// 模拟服务器 = 契约：按 1.1.0 的公开规格逐个校验模拟服务器的响应（状态码要在规格里声明，正文要符合 schema）。
+// 模拟服务器 = 契约：按 1.1.1 的公开规格逐个校验模拟服务器的响应（状态码要在规格里声明，正文要符合 schema）。
 // 这样页面对着模拟服务器开发，接 T4 的真接口时不会因为模拟数据的形状不对而出问题。
 import { readFileSync } from "node:fs";
 import type { AddressInfo } from "node:net";
@@ -12,16 +12,6 @@ import { createMockServer, HOST_ENTRY_TOKEN } from "./server.mjs";
 
 type Json = Record<string, unknown>;
 const spec = YAML.parse(readFileSync(new URL("../packages/sdk/spec/public.openapi.yaml", import.meta.url), "utf8")) as Json;
-// 契约 1.1.0 的已知问题（CR-20261130-1315-T7）：Guest.fields 和 confirmGuestFields 的请求体是
-// oneOf [GuestRegistryFields, RenterFields]，RenterFields 只要求 fullName、不限制多余字段，民宿住客的字段两个都符合，
-// oneOf 永远不成立。契约改成 anyOf 之前，这里先按 anyOf 校验；改了以后删掉这段。
-for (const s of [((spec.components as Json).schemas as Json).Guest as Json]) {
-  const f = (s.properties as Json).fields as Json;
-  if (f.oneOf) {
-    f.anyOf = f.oneOf;
-    delete f.oneOf;
-  }
-}
 const ajv = new Ajv2020({ strict: false, allErrors: true });
 addFormats(ajv);
 ajv.addSchema(spec, "spec");
@@ -75,7 +65,7 @@ async function call(method: string, specPath: string, url: string, opts: { body?
 
 const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Tokyo", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
 
-describe("模拟服务器符合契约 1.1.0", () => {
+describe("模拟服务器符合契约 1.1.1", () => {
   it("物件门户", async () => {
     const r = await call("get", "/public/p/{property}", "/public/p/demo");
     expect(r.status).toBe(200);

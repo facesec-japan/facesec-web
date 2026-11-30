@@ -36,7 +36,7 @@ pnpm build            # 上线构建：VITE_API_BASE_URL 指向平台 API
 
 ## SDK
 
-公开 API 的类型和客户端来自 `@facesec/sdk`（由平台的 OpenAPI 规格生成）。正式包发到 npm 之前，`packages/sdk/` 放一份同名的临时副本（契约 1.1.0），来源和替换方法见 [packages/sdk/spec/SOURCE.md](packages/sdk/spec/SOURCE.md)。
+公开 API 的类型和客户端来自 `@facesec/sdk`（由平台的 OpenAPI 规格生成）。正式包发到 npm 之前，`packages/sdk/` 放一份同名的临时副本（契约 1.1.1），来源和替换方法见 [packages/sdk/spec/SOURCE.md](packages/sdk/spec/SOURCE.md)。
 
 ## 许可
 

@@ -17,7 +17,7 @@ for (const [code, v] of Object.entries(all)) {
   out[code] = { http: v.http, params: v.params ?? [], ja: v.ja, zh: v.zh, en: v.en };
 }
 const header =
-  "# 生成文件，不要手改。来源：facesec-platform packages/contracts/errors.yaml（契约 1.1.0），只保留公开 API 用到的错误码。\n" +
+  "# 生成文件，不要手改。来源：facesec-platform packages/contracts/errors.yaml（契约 1.1.1），只保留公开 API 用到的错误码。\n" +
   "# 重新生成：node packages/sdk/scripts/trim-errors.mjs <errors.yaml>\n";
 writeFileSync(join(here, "../spec/errors.public.yaml"), header + YAML.stringify(out));
 console.log(`kept ${Object.keys(out).length} of ${Object.keys(all).length} codes`);
