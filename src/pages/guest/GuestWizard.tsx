@@ -7,6 +7,7 @@ import { DocumentStep } from "./DocumentStep";
 import { FieldsStep } from "./FieldsStep";
 import { SelfieStep } from "./SelfieStep";
 import { TOKEN_INVALID_CODES } from "./session";
+import { addUnreadable, unreadableCount, UNREADABLE_LIMIT } from "./unreadable";
 
 type Reservation = Schemas["GuestReservation"];
 type Guest = Schemas["Guest"];
@@ -17,7 +18,8 @@ type Step =
   | { kind: "residency" }
   | { kind: "document"; guest: Guest; reason?: string }
   | { kind: "fields"; guest: Guest; docType: DocType; analysis: DocAnalysis | null }
-  | { kind: "selfie"; guest: Guest };
+  | { kind: "selfie"; guest: Guest }
+  | { kind: "contact" };
 
 /** 一位住客的登记：在日本有没有住址 → 证件 → 确认字段（含终端语言）→ 活体自拍比对 */
 export function GuestWizard({
@@ -70,7 +72,7 @@ export function GuestWizard({
         </button>
         <span className="muted">{title}</span>
       </div>
-      <StepDots step={step.kind} />
+      {step.kind !== "contact" ? <StepDots step={step.kind} /> : null}
       {error ? <ErrorNotice>{tError(error)}</ErrorNotice> : null}
 
       {step.kind === "residency" ? (
@@ -96,6 +98,7 @@ export function GuestWizard({
           client={client}
           guest={step.guest}
           reason={step.reason}
+          onUnreadableLimit={() => setStep({ kind: "contact" })}
           onAnalyzed={(docType, analysis) => setStep({ kind: "fields", guest: step.guest, docType, analysis })}
           onTokenInvalid={onTokenInvalid}
         />
@@ -113,12 +116,26 @@ export function GuestWizard({
         />
       ) : null}
 
+      {step.kind === "contact" ? (
+        <div>
+          <h2>{t("guest.doc.contactTitle")}</h2>
+          <ErrorNotice>{t("guest.doc.contactBody")}</ErrorNotice>
+          <button className="secondary" type="button" onClick={onClose}>
+            {t("guest.wizard.back")}
+          </button>
+        </div>
+      ) : null}
+
       {step.kind === "selfie" ? (
         <SelfieStep
           client={client}
           guest={step.guest}
           onFinished={onClose}
-          onRetakeDocument={(code) => setStep({ kind: "document", guest: step.guest, reason: code })}
+          onRetakeDocument={(code) => {
+            // 证件上没找到人脸也算一次“读不出”
+            if (code === "DOCUMENT_UNREADABLE" && addUnreadable(step.guest.id) >= UNREADABLE_LIMIT) setStep({ kind: "contact" });
+            else setStep({ kind: "document", guest: step.guest, reason: code });
+          }}
           onTokenInvalid={onTokenInvalid}
         />
       ) : null}
@@ -129,13 +146,14 @@ export function GuestWizard({
 /** 接着上次的地方：已确认字段且证件已被接受 → 自拍；否则 → 重拍证件 */
 function resumeStep(g: Guest | null): Step {
   if (!g) return { kind: "residency" };
+  if (unreadableCount(g.id) >= UNREADABLE_LIMIT) return { kind: "contact" };
   if (g.fields && "docType" in g.fields && g.documentAccepted !== false) return { kind: "selfie", guest: g };
   return { kind: "document", guest: g };
 }
 
-const ORDER: Step["kind"][] = ["residency", "document", "fields", "selfie"];
+const ORDER: Exclude<Step["kind"], "contact">[] = ["residency", "document", "fields", "selfie"];
 
-function StepDots({ step }: { step: Step["kind"] }) {
+function StepDots({ step }: { step: Exclude<Step["kind"], "contact"> }) {
   const { t } = useI18n();
   const i = ORDER.indexOf(step);
   return (

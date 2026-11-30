@@ -4,6 +4,7 @@ import { run, type ApiClient, type Schemas } from "../../lib/api";
 import { toUploadJpeg } from "../../lib/image";
 import { useI18n, type MessageKey } from "../../i18n";
 import { TOKEN_INVALID_CODES } from "./session";
+import { addUnreadable, resetUnreadable, UNREADABLE_LIMIT } from "./unreadable";
 
 type Guest = Schemas["Guest"];
 type DocType = Schemas["DocType"];
@@ -40,11 +41,14 @@ export function DocumentStep({
   client,
   guest,
   onAnalyzed,
+  onUnreadableLimit,
   onTokenInvalid,
   reason,
 }: {
   client: ApiClient;
   guest: Guest;
+  /** 连续读不出到了上限：改成请联系运营方 */
+  onUnreadableLimit: () => void;
   /** 从自拍那一步退回来的原因（错误码） */
   reason?: string;
   onAnalyzed: (docType: DocType, analysis: DocAnalysis | null) => void;
@@ -117,8 +121,13 @@ export function DocumentStep({
     );
     if (!analyzed.ok) {
       if (analyzed.code === "DOCUMENT_UNREADABLE") {
-        // 两路都读不出：直接手填（会被标记，等房东确认）
-        onAnalyzed(type, null);
+        // 两路都读不出：再拍一次；连续到上限就请住客联系运营方（服务端这时不接受证件，手填也走不完）
+        if (addUnreadable(guest.id) >= UNREADABLE_LIMIT) {
+          onUnreadableLimit();
+          return;
+        }
+        setError("DOCUMENT_UNREADABLE_RETAKE");
+        retake();
         return;
       }
       return failed(analyzed.code, analyzed.status);
@@ -129,6 +138,7 @@ export function DocumentStep({
       retake();
       return;
     }
+    resetUnreadable(guest.id);
     onAnalyzed(type, analyzed.data);
   }
 
