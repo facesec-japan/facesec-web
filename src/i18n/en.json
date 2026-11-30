@@ -101,6 +101,8 @@
   "guest.doc.uploading": "Sending…",
   "guest.doc.analyzing": "Reading your document…",
   "guest.doc.retakeNeeded": "We could not read it well. Please retake the photo.",
+  "guest.doc.retakeForFace": "We could not read the photo on your document. Please photograph the document again so that the photo is clear (this does not count as a failed attempt).",
+  "guest.doc.retakeAgain": "Please photograph your document again.",
   "guest.doc.issue.GLARE": "There is glare. Change the angle and try again.",
   "guest.doc.issue.BLUR": "The photo is blurry. Hold your phone steady.",
   "guest.doc.issue.CUT_OFF": "Part of the document is cut off. Include all four corners.",

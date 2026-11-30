@@ -15,7 +15,7 @@ type DocType = Schemas["DocType"];
 
 type Step =
   | { kind: "residency" }
-  | { kind: "document"; guest: Guest }
+  | { kind: "document"; guest: Guest; reason?: string }
   | { kind: "fields"; guest: Guest; docType: DocType; analysis: DocAnalysis | null }
   | { kind: "selfie"; guest: Guest };
 
@@ -92,8 +92,10 @@ export function GuestWizard({
 
       {step.kind === "document" ? (
         <DocumentStep
+          key={step.reason ?? "first"}
           client={client}
           guest={step.guest}
+          reason={step.reason}
           onAnalyzed={(docType, analysis) => setStep({ kind: "fields", guest: step.guest, docType, analysis })}
           onTokenInvalid={onTokenInvalid}
         />
@@ -111,15 +113,23 @@ export function GuestWizard({
         />
       ) : null}
 
-      {step.kind === "selfie" ? <SelfieStep client={client} guest={step.guest} onFinished={onClose} onTokenInvalid={onTokenInvalid} /> : null}
+      {step.kind === "selfie" ? (
+        <SelfieStep
+          client={client}
+          guest={step.guest}
+          onFinished={onClose}
+          onRetakeDocument={(code) => setStep({ kind: "document", guest: step.guest, reason: code })}
+          onTokenInvalid={onTokenInvalid}
+        />
+      ) : null}
     </section>
   );
 }
 
-/** 接着上次的地方：已确认字段 → 自拍；已添加但没确认 → 重拍证件 */
+/** 接着上次的地方：已确认字段且证件已被接受 → 自拍；否则 → 重拍证件 */
 function resumeStep(g: Guest | null): Step {
   if (!g) return { kind: "residency" };
-  if (g.fields && "docType" in g.fields) return { kind: "selfie", guest: g };
+  if (g.fields && "docType" in g.fields && g.documentAccepted !== false) return { kind: "selfie", guest: g };
   return { kind: "document", guest: g };
 }
 

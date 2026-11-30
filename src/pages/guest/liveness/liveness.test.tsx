@@ -39,21 +39,26 @@ describe("身份池和错误", () => {
 
 const ok = (data: unknown, status = 200) => Promise.resolve({ data, response: new Response(null, { status }) });
 
-function fakeClient(session: Partial<Schemas["LivenessSession"]>, results: Schemas["GuestFaceMatchResult"]["result"][]) {
+const fail = (code: string, status = 422) =>
+  Promise.resolve({ error: { error: { code, params: {}, requestId: "r" } }, response: new Response(null, { status }) });
+
+function fakeClient(session: Partial<Schemas["LivenessSession"]>, results: (Schemas["GuestFaceMatchResult"]["result"] | `ERR:${string}`)[]) {
   let n = 0;
   const POST = vi.fn((path: string) => {
     if (path.endsWith("/liveness")) return ok({ sessionId: `s${++n}`, region: "ap-northeast-1", ...session }, 201);
-    return ok({ result: results.shift() ?? "PASS", attemptsLeft: 1 });
+    const r = results.shift() ?? "PASS";
+    if (r.startsWith("ERR:")) return fail(r.slice(4));
+    return ok({ result: r, attemptsLeft: 1 });
   });
   return { client: { POST } as unknown as ApiClient, POST };
 }
 
 const guest = { id: "g1", isPrimary: true, status: "IN_PROGRESS" } as Schemas["Guest"];
 
-function renderStep(client: ApiClient, onFinished = vi.fn()) {
+function renderStep(client: ApiClient, onFinished = vi.fn(), onRetakeDocument = vi.fn()) {
   render(
     <I18nProvider initial="ja">
-      <SelfieStep client={client} guest={guest} onFinished={onFinished} onTokenInvalid={vi.fn()} />
+      <SelfieStep client={client} guest={guest} onFinished={onFinished} onRetakeDocument={onRetakeDocument} onTokenInvalid={vi.fn()} />
     </I18nProvider>,
   );
   return onFinished;
@@ -92,6 +97,16 @@ describe("自拍一步接真活体组件", () => {
     await screen.findByTestId("detector");
     await act(async () => fireEvent.click(screen.getByText("fake-complete")));
     expect(await screen.findByRole("button", { name: ja["guest.selfie.again"] })).toBeTruthy();
+  });
+
+  it("比对时说证件上没找到人脸（DOCUMENT_UNREADABLE）→ 回到拍证件", async () => {
+    const { client } = fakeClient({ credentialsProvider: "ap-northeast-1:pool" }, ["ERR:DOCUMENT_UNREADABLE"]);
+    const retake = vi.fn();
+    renderStep(client, vi.fn(), retake);
+    fireEvent.click(screen.getByRole("button", { name: ja["guest.selfie.start"] }));
+    await screen.findByTestId("detector");
+    await act(async () => fireEvent.click(screen.getByText("fake-complete")));
+    await waitFor(() => expect(retake).toHaveBeenCalledWith("DOCUMENT_UNREADABLE"));
   });
 
   it("没有身份池、也没开模拟 → 不启动，提示稍后再试", async () => {

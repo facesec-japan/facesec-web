@@ -41,9 +41,12 @@ export function DocumentStep({
   guest,
   onAnalyzed,
   onTokenInvalid,
+  reason,
 }: {
   client: ApiClient;
   guest: Guest;
+  /** 从自拍那一步退回来的原因（错误码） */
+  reason?: string;
   onAnalyzed: (docType: DocType, analysis: DocAnalysis | null) => void;
   onTokenInvalid: () => void;
 }) {
@@ -168,6 +171,9 @@ export function DocumentStep({
         </ErrorNotice>
       ) : null}
       {error ? <ErrorNotice>{tError(error)}</ErrorNotice> : null}
+      {reason && !error && issues.length === 0 && phase.kind === "pick" ? (
+        <ErrorNotice>{reason === "DOCUMENT_UNREADABLE" ? t("guest.doc.retakeForFace") : t("guest.doc.retakeAgain")}</ErrorNotice>
+      ) : null}
 
       {phase.kind === "working" ? <Loading label={t(phase.label)} /> : null}
 

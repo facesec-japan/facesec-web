@@ -154,7 +154,7 @@ function guestReservation(r, lang) {
 }
 
 // 模拟服务器内部用的字段不出现在响应里
-const INTERNAL = new Set(["scenario", "analyzed", "attempts", "docType", "faceTries"]);
+const INTERNAL = new Set(["scenario", "analyzed", "attempts", "docType", "faceTries", "noFaceDone"]);
 function publicGuest(g) {
   return Object.fromEntries(Object.entries(g).filter(([k]) => !INTERNAL.has(k)));
 }
@@ -380,6 +380,12 @@ async function handle(req, res) {
       state.sessions.delete(mm[2]);
       const name = String(g.fields?.fullName ?? "").toUpperCase();
       g.faceTries = (g.faceTries ?? 0) + 1;
+      // 姓名里有 NOFACE：第一次比对时说证件上没找到人脸（422 DOCUMENT_UNREADABLE，不扣次数），页面要回到拍证件
+      if (name.includes("NOFACE") && !g.noFaceDone && g.faceTries === 1) {
+        g.faceTries = 0;
+        g.noFaceDone = true;
+        return err(res, 422, "DOCUMENT_UNREADABLE");
+      }
       let result = "PASS";
       if (name.includes("RETRY") && g.faceTries === 1) result = "RETRY";
       if (name.includes("FAIL")) result = g.faceTries >= 2 ? "FAILED" : "RETRY";
