@@ -371,7 +371,9 @@ async function handle(req, res) {
       if (g.faceMatch === "FAILED") return err(res, 422, "INVALID_STATUS_TRANSITION");
       const sessionId = randomUUID();
       state.sessions.set(sessionId, g.id);
-      return send(res, 201, { sessionId, region: "ap-northeast-1" });
+      // 姓名里有 REAL：返回一个假的身份池 id，让页面加载真的活体组件（端到端测试拦掉发往 AWS 的请求，测出错的处理）
+      const real = String(g.fields?.fullName ?? "").toUpperCase().includes("REAL");
+      return send(res, 201, { sessionId, region: "ap-northeast-1", ...(real ? { credentialsProvider: "ap-northeast-1:00000000-0000-4000-8000-000000000000" } : {}) });
     }
     if ((mm = m(/^\/v1\/public\/guest\/guests\/([\w-]+)\/liveness\/([\w-]+)\/complete$/)) && req.method === "POST") {
       if (!(g = guestOf(mm[1])) || state.sessions.get(mm[2]) !== g.id) return err(res, 404, "NOT_FOUND");

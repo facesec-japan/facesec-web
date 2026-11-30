@@ -1,8 +1,10 @@
-import { useState } from "react";
+import { useState, type ComponentType } from "react";
 import { ErrorNotice, InfoNotice, Loading } from "../../components/Notice";
 import { run, type ApiClient, type Schemas } from "../../lib/api";
 import { useI18n } from "../../i18n";
 import { MockLiveness } from "./MockLiveness";
+import { livenessErrorCode } from "./liveness/credentials";
+import type { AmplifyLivenessProps } from "./liveness/AmplifyLiveness";
 import { TOKEN_INVALID_CODES } from "./session";
 
 type Guest = Schemas["Guest"];
@@ -11,10 +13,24 @@ type MatchResult = Schemas["GuestFaceMatchResult"];
 
 const MOCK = import.meta.env.VITE_MOCK_LIVENESS === "1";
 
+type LivenessComponent = ComponentType<AmplifyLivenessProps>;
+let loader: Promise<LivenessComponent> | null = null;
+/** 活体组件的分块按需加载；加载失败下次重新加载 */
+function loadLiveness(): Promise<LivenessComponent> {
+  loader ??= import("./liveness/AmplifyLiveness").then(
+    (m) => m.default,
+    (e: unknown) => {
+      loader = null;
+      throw e;
+    },
+  );
+  return loader;
+}
+
 type Phase =
   | { kind: "intro" }
   | { kind: "starting" }
-  | { kind: "capture"; session: LivenessSession }
+  | { kind: "capture"; session: LivenessSession; real: { Detector: LivenessComponent; identityPoolId: string } | null }
   | { kind: "checking" }
   | { kind: "retry"; attemptsLeft: number | undefined }
   | { kind: "failed" };
@@ -31,7 +47,7 @@ export function SelfieStep({
   onFinished: () => void;
   onTokenInvalid: () => void;
 }) {
-  const { t, tError } = useI18n();
+  const { t, tError, lang } = useI18n();
   const [phase, setPhase] = useState<Phase>(guest.faceMatch === "FAILED" ? { kind: "failed" } : { kind: "intro" });
   const [error, setError] = useState<string | null>(null);
 
@@ -44,10 +60,22 @@ export function SelfieStep({
   async function start() {
     setError(null);
     setPhase({ kind: "starting" });
-    const r = await run<LivenessSession>(client.POST("/public/guest/guests/{guestId}/liveness", { params: { path: { guestId: guest.id } } }));
+    // 会话 3 分钟内要开始：先建会话，同时下载活体组件
+    const [r, Detector] = await Promise.all([
+      run<LivenessSession>(client.POST("/public/guest/guests/{guestId}/liveness", { params: { path: { guestId: guest.id } } })),
+      MOCK ? Promise.resolve(null) : loadLiveness().catch(() => null),
+    ]);
     if (!r.ok) return fail(r.code, r.status, { kind: "intro" });
-    if (!MOCK && !r.data.credentialsProvider) return fail("LIVENESS_UNAVAILABLE", 0, { kind: "intro" });
-    setPhase({ kind: "capture", session: r.data });
+    const pool = r.data.credentialsProvider;
+    if (pool) {
+      const D = Detector ?? (await loadLiveness().catch(() => null));
+      if (!D) return fail("LIVENESS_UNAVAILABLE", 0, { kind: "intro" });
+      setPhase({ kind: "capture", session: r.data, real: { Detector: D, identityPoolId: pool } });
+    } else if (MOCK) {
+      setPhase({ kind: "capture", session: r.data, real: null });
+    } else {
+      fail("LIVENESS_UNAVAILABLE", 0, { kind: "intro" });
+    }
   }
 
   async function complete(sessionId: string) {
@@ -94,11 +122,21 @@ export function SelfieStep({
         <Loading label={t(phase.kind === "starting" ? "common.loading" : "guest.selfie.checking")} />
       ) : null}
       {phase.kind === "capture" ? (
-        MOCK ? (
-          <MockLiveness onComplete={() => void complete(phase.session.sessionId)} onCancel={() => setPhase({ kind: "intro" })} />
+        phase.real ? (
+          <div className="liveness">
+            <phase.real.Detector
+              sessionId={phase.session.sessionId}
+              region={phase.session.region}
+              identityPoolId={phase.real.identityPoolId}
+              lang={lang}
+              onComplete={() => void complete(phase.session.sessionId)}
+              onCancel={() => setPhase({ kind: "intro" })}
+              // 出错后这个会话不能再用：回到开始，重新建会话
+              onError={(state) => fail(livenessErrorCode(state), 0, { kind: "intro" })}
+            />
+          </div>
         ) : (
-          // 真正的活体组件（Amplify FaceLivenessDetector）下一步接入；接入前不会走到这里（见 start()）
-          <ErrorNotice>{tError("LIVENESS_UNAVAILABLE")}</ErrorNotice>
+          <MockLiveness onComplete={() => void complete(phase.session.sessionId)} onCancel={() => setPhase({ kind: "intro" })} />
         )
       ) : null}
       {phase.kind === "intro" || phase.kind === "retry" ? (

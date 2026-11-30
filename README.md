@@ -14,7 +14,9 @@ FaceSec 平台的 C 端页面（PWA，MIT 许可）。The customer-facing PWA of
 | `/host-entry/{令牌}` | 房东“录入预约”页（令牌链接，不登录）：录入 Airbnb 以外的预约、看已录的、取消录错的 | 第一步 |
 | 门店页、咖啡扫码页、运营方门户 | | 以后 |
 
-证件照片在手机上缩小、重新编码成 JPEG（去掉拍摄地点等 EXIF）后直传，不存在手机里；Service Worker 只缓存页面本身，不缓存接口和照片。
+证件照片在手机上缩小、重新编码成 JPEG（去掉拍摄地点等 EXIF）后直传，不存在手机里；Service Worker 只预缓存首屏，不缓存接口和照片。
+
+**活体自拍**用 Amazon Rekognition Face Liveness 的前端组件（`@aws-amplify/ui-react-liveness`）。组件约 1 MB，只在住客点“开始拍摄”时按需加载（`pnpm build` 会检查首屏里没有它、首屏 JS gzip 不超过 150 KB）。临时凭证用开活体会话时平台返回的 Cognito 身份池 id（`credentialsProvider`）去换，页面里不写死任何 id；组件的人脸检测模型从 AWS 的 CDN（`cdn.liveness.rekognition.amazonaws.com`）取。本地和模拟服务器用 `VITE_MOCK_LIVENESS=1` 换成模拟组件。
 
 ## 开发
 
