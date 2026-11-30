@@ -1,0 +1,114 @@
+import { useCallback, useEffect, useState } from "react";
+import { ErrorNotice, Loading } from "../../components/Notice";
+import { run, type ApiClient, type ApiResult, type Schemas } from "../../lib/api";
+import { useI18n } from "../../i18n";
+import { DonePage } from "./DonePage";
+import { GuestList } from "./GuestList";
+import { GuestWizard } from "./GuestWizard";
+import { SetupStep } from "./SetupStep";
+import { TOKEN_INVALID_CODES } from "./session";
+import { isAllDone, needsSetup } from "./progress";
+
+type Reservation = Schemas["GuestReservation"];
+
+type View = { kind: "auto" } | { kind: "setup" } | { kind: "list" } | { kind: "wizard"; guestId: string | null; index: number };
+
+interface Props {
+  client: ApiClient;
+  portal: Schemas["PropertyPortal"];
+  onTokenInvalid: () => void;
+}
+
+/** 对上预约以后：人数和同意 → 住客列表 → 每位住客登记 → 完成 */
+export function ReservationFlow({ client, portal, onTokenInvalid }: Props) {
+  const { t, tError } = useI18n();
+  const [reservation, setReservation] = useState<Reservation | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [view, setView] = useState<View>({ kind: "auto" });
+
+  const apply = useCallback(
+    (r: ApiResult<Reservation>) => {
+      if (r.ok) {
+        setReservation(r.data);
+        setLoadError(null);
+      } else if (TOKEN_INVALID_CODES.has(r.code) || r.status === 401) {
+        onTokenInvalid();
+      } else {
+        setLoadError(r.code);
+      }
+    },
+    [onTokenInvalid],
+  );
+  const fetchReservation = useCallback(() => run<Reservation>(client.GET("/public/guest/reservation", {})), [client]);
+  const reload = useCallback(() => fetchReservation().then(apply), [fetchReservation, apply]);
+
+  // client 跟着语言换，语言变了会重新取（入住须知等按 Accept-Language）
+  useEffect(() => {
+    let alive = true;
+    void fetchReservation().then((r) => {
+      if (alive) apply(r);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [fetchReservation, apply]);
+
+  if (loadError && !reservation) {
+    return (
+      <section className="card">
+        <ErrorNotice>{tError(loadError)}</ErrorNotice>
+        <button className="secondary" type="button" onClick={() => void reload()}>
+          {t("common.retry")}
+        </button>
+      </section>
+    );
+  }
+  if (!reservation) return <Loading label={t("common.loading")} />;
+
+  const tz = portal.property.timeZone;
+  const effective: View = view.kind !== "auto" ? view : needsSetup(reservation) ? { kind: "setup" } : { kind: "list" };
+
+  if (effective.kind === "setup") {
+    return (
+      <SetupStep
+        client={client}
+        portal={portal}
+        reservation={reservation}
+        onDone={(r) => {
+          setReservation(r);
+          setView({ kind: "list" });
+        }}
+      />
+    );
+  }
+
+  if (effective.kind === "wizard") {
+    return (
+      <GuestWizard
+        client={client}
+        reservation={reservation}
+        guestId={effective.guestId}
+        index={effective.index}
+        onClose={() => {
+          setView({ kind: "list" });
+          void reload();
+        }}
+        onTokenInvalid={onTokenInvalid}
+      />
+    );
+  }
+
+  if (isAllDone(reservation)) {
+    return <DonePage portal={portal} reservation={reservation} timeZone={tz} />;
+  }
+
+  return (
+    <GuestList
+      reservation={reservation}
+      timeZone={tz}
+      onOpenGuest={(guestId, index) => setView({ kind: "wizard", guestId, index })}
+      onEditSetup={() => setView({ kind: "setup" })}
+      onRefresh={() => void reload()}
+    />
+  );
+}

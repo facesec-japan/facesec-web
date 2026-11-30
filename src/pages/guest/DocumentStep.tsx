@@ -1,0 +1,216 @@
+import { useEffect, useRef, useState } from "react";
+import { ErrorNotice, InfoNotice, Loading } from "../../components/Notice";
+import { run, type ApiClient, type Schemas } from "../../lib/api";
+import { toUploadJpeg } from "../../lib/image";
+import { useI18n, type MessageKey } from "../../i18n";
+import { TOKEN_INVALID_CODES } from "./session";
+
+type Guest = Schemas["Guest"];
+type DocType = Schemas["DocType"];
+type DocAnalysis = Schemas["DocAnalysis"];
+type Issue = DocAnalysis["issues"][number];
+
+const JAPAN_DOCS: DocType[] = ["DRIVERS_LICENSE", "MY_NUMBER_FRONT", "RESIDENCE_CARD"];
+
+export const DOC_LABEL: Record<DocType, MessageKey> = {
+  PASSPORT: "guest.doc.PASSPORT",
+  DRIVERS_LICENSE: "guest.doc.DRIVERS_LICENSE",
+  MY_NUMBER_FRONT: "guest.doc.MY_NUMBER_FRONT",
+  RESIDENCE_CARD: "guest.doc.RESIDENCE_CARD",
+};
+
+const ISSUE_KEY: Record<Issue, MessageKey> = {
+  GLARE: "guest.doc.issue.GLARE",
+  BLUR: "guest.doc.issue.BLUR",
+  CUT_OFF: "guest.doc.issue.CUT_OFF",
+  SCREEN_PHOTO: "guest.doc.issue.SCREEN_PHOTO",
+  NO_FACE: "guest.doc.issue.NO_FACE",
+  WRONG_SIDE: "guest.doc.issue.WRONG_SIDE",
+  WRONG_TYPE: "guest.doc.issue.WRONG_TYPE",
+  LOW_RESOLUTION: "guest.doc.issue.LOW_RESOLUTION",
+};
+
+/** 两次拍不好以后，给“手动填写”的选项 */
+const MANUAL_AFTER = 2;
+
+type Phase = { kind: "pick" } | { kind: "preview"; file: File; url: string } | { kind: "working"; label: MessageKey };
+
+/** 拍证件 → 直传 → 识别。照片只在内存里，处理完就丢掉 */
+export function DocumentStep({
+  client,
+  guest,
+  onAnalyzed,
+  onTokenInvalid,
+}: {
+  client: ApiClient;
+  guest: Guest;
+  onAnalyzed: (docType: DocType, analysis: DocAnalysis | null) => void;
+  onTokenInvalid: () => void;
+}) {
+  const { t, tError } = useI18n();
+  const resident = guest.residesInJapan === true;
+  const [docType, setDocType] = useState<DocType | null>(resident ? null : "PASSPORT");
+  const [phase, setPhase] = useState<Phase>({ kind: "pick" });
+  const [issues, setIssues] = useState<Issue[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [attempts, setAttempts] = useState(0);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  // 预览用的地址用完就释放
+  useEffect(() => {
+    return () => {
+      if (phase.kind === "preview") URL.revokeObjectURL(phase.url);
+    };
+  }, [phase]);
+
+  function pickFile(f: File | undefined) {
+    if (!f) return;
+    setIssues([]);
+    setError(null);
+    setPhase({ kind: "preview", file: f, url: URL.createObjectURL(f) });
+  }
+
+  function retake() {
+    setPhase({ kind: "pick" });
+    if (inputRef.current) inputRef.current.value = "";
+  }
+
+  function failed(code: string, status: number) {
+    if (TOKEN_INVALID_CODES.has(code) || status === 401) {
+      onTokenInvalid();
+      return;
+    }
+    setError(code);
+    setAttempts((a) => a + 1);
+    retake();
+  }
+
+  async function send(file: File, type: DocType) {
+    setPhase({ kind: "working", label: "guest.doc.uploading" });
+    let jpeg: Blob;
+    try {
+      jpeg = await toUploadJpeg(file);
+    } catch {
+      failed("IMAGE_UNSUPPORTED", 0);
+      return;
+    }
+    const created = await run<{ documentId: string; upload: Schemas["UploadTarget"] }>(
+      client.POST("/public/guest/guests/{guestId}/documents", {
+        params: { path: { guestId: guest.id } },
+        body: { docType: type, contentType: "image/jpeg" },
+      }),
+    );
+    if (!created.ok) return failed(created.code, created.status);
+    const { documentId, upload } = created.data;
+    try {
+      const put = await fetch(upload.url, { method: upload.method, headers: upload.headers, body: jpeg });
+      if (!put.ok) return failed("UPLOAD_FAILED", 0);
+    } catch {
+      return failed("NETWORK_ERROR", 0);
+    }
+    setPhase({ kind: "working", label: "guest.doc.analyzing" });
+    const analyzed = await run<DocAnalysis>(
+      client.POST("/public/guest/documents/{documentId}/analyze", { params: { path: { documentId } } }),
+    );
+    if (!analyzed.ok) {
+      if (analyzed.code === "DOCUMENT_UNREADABLE") {
+        // 两路都读不出：直接手填（会被标记，等房东确认）
+        onAnalyzed(type, null);
+        return;
+      }
+      return failed(analyzed.code, analyzed.status);
+    }
+    if (analyzed.data.issues.length > 0) {
+      setIssues(analyzed.data.issues);
+      setAttempts((a) => a + 1);
+      retake();
+      return;
+    }
+    onAnalyzed(type, analyzed.data);
+  }
+
+  if (resident && !docType) {
+    return (
+      <div>
+        <h2>{t("guest.doc.chooseTitle")}</h2>
+        <div className="choice-list">
+          {JAPAN_DOCS.map((d) => (
+            <button key={d} className="choice" type="button" onClick={() => setDocType(d)}>
+              <strong>{t(DOC_LABEL[d])}</strong>
+              <span>{t(d === "MY_NUMBER_FRONT" ? "guest.doc.MY_NUMBER_FRONT.hint" : "guest.doc.japanese.hint")}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+    );
+  }
+  const type = docType ?? "PASSPORT";
+
+  return (
+    <div>
+      <h2>{t("guest.doc.title", { doc: t(DOC_LABEL[type]) })}</h2>
+      <ul className="tips">
+        <li>{t(type === "PASSPORT" ? "guest.doc.tip.passport" : "guest.doc.tip.card")}</li>
+        <li>{t("guest.doc.tip.light")}</li>
+        <li>{t("guest.doc.tip.corners")}</li>
+      </ul>
+      {type === "MY_NUMBER_FRONT" ? <InfoNotice>{t("guest.doc.myNumberWarning")}</InfoNotice> : null}
+      <p className="muted small">{t(type === "PASSPORT" ? "guest.privacy.passport" : "guest.privacy.japaneseId")}</p>
+
+      {issues.length > 0 ? (
+        <ErrorNotice>
+          <p>{t("guest.doc.retakeNeeded")}</p>
+          <ul>
+            {issues.map((i) => (
+              <li key={i}>{t(ISSUE_KEY[i])}</li>
+            ))}
+          </ul>
+        </ErrorNotice>
+      ) : null}
+      {error ? <ErrorNotice>{tError(error)}</ErrorNotice> : null}
+
+      {phase.kind === "working" ? <Loading label={t(phase.label)} /> : null}
+
+      {phase.kind === "preview" ? (
+        <div className="preview">
+          <img src={phase.url} alt={t("guest.doc.previewAlt")} />
+          <div className="row">
+            <button className="secondary" type="button" onClick={retake}>
+              {t("guest.doc.retake")}
+            </button>
+            <button className="primary" type="button" onClick={() => void send(phase.file, type)}>
+              {t("guest.doc.use")}
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      {phase.kind === "pick" ? (
+        <>
+          <label className="primary button-like capture">
+            {t("guest.doc.capture")}
+            <input
+              ref={inputRef}
+              className="visually-hidden"
+              type="file"
+              accept="image/jpeg,image/png,image/*"
+              capture="environment"
+              onChange={(e) => pickFile(e.target.files?.[0])}
+              data-testid="doc-input"
+            />
+          </label>
+          {resident ? (
+            <button className="link" type="button" onClick={() => setDocType(null)}>
+              {t("guest.doc.changeType")}
+            </button>
+          ) : null}
+          {attempts >= MANUAL_AFTER ? (
+            <button className="link" type="button" onClick={() => onAnalyzed(type, null)}>
+              {t("guest.doc.manual")}
+            </button>
+          ) : null}
+        </>
+      ) : null}
+    </div>
+  );
+}

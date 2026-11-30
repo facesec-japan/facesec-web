@@ -1,0 +1,138 @@
+import { useState } from "react";
+import { ErrorNotice } from "../../components/Notice";
+import { run, type ApiClient, type Schemas } from "../../lib/api";
+import { terminalLanguageForPage } from "../../lib/languages";
+import { useI18n } from "../../i18n";
+import { DocumentStep } from "./DocumentStep";
+import { FieldsStep } from "./FieldsStep";
+import { SelfieStep } from "./SelfieStep";
+import { TOKEN_INVALID_CODES } from "./session";
+
+type Reservation = Schemas["GuestReservation"];
+type Guest = Schemas["Guest"];
+type DocAnalysis = Schemas["DocAnalysis"];
+type DocType = Schemas["DocType"];
+
+type Step =
+  | { kind: "residency" }
+  | { kind: "document"; guest: Guest }
+  | { kind: "fields"; guest: Guest; docType: DocType; analysis: DocAnalysis | null }
+  | { kind: "selfie"; guest: Guest };
+
+/** 一位住客的登记：在日本有没有住址 → 证件 → 确认字段（含终端语言）→ 活体自拍比对 */
+export function GuestWizard({
+  client,
+  reservation,
+  guestId,
+  index,
+  onClose,
+  onTokenInvalid,
+}: {
+  client: ApiClient;
+  reservation: Reservation;
+  guestId: string | null;
+  index: number;
+  onClose: () => void;
+  onTokenInvalid: () => void;
+}) {
+  const { t, tError, lang } = useI18n();
+  const existing = guestId ? reservation.guests.find((g) => g.id === guestId) ?? null : null;
+  const [step, setStep] = useState<Step>(() => resumeStep(existing));
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const fail = (code: string, status: number) => {
+    if (TOKEN_INVALID_CODES.has(code) || status === 401) onTokenInvalid();
+    else setError(code);
+  };
+
+  async function chooseResidency(residesInJapan: boolean) {
+    setBusy(true);
+    setError(null);
+    const isPrimary = index === 0 && !reservation.guests.some((g) => g.isPrimary);
+    const r = await run<Guest>(
+      client.POST("/public/guest/guests", {
+        body: { isPrimary, residesInJapan, terminalLanguage: terminalLanguageForPage(lang) },
+      }),
+    );
+    setBusy(false);
+    if (r.ok) setStep({ kind: "document", guest: r.data });
+    else fail(r.code, r.status);
+  }
+
+  const title = index === 0 ? t("guest.list.primary", { n: index + 1 }) : t("guest.list.guestN", { n: index + 1 });
+
+  return (
+    <section className="card wizard">
+      <div className="wizard-head">
+        <button className="link" type="button" onClick={onClose}>
+          ← {t("guest.wizard.back")}
+        </button>
+        <span className="muted">{title}</span>
+      </div>
+      <StepDots step={step.kind} />
+      {error ? <ErrorNotice>{tError(error)}</ErrorNotice> : null}
+
+      {step.kind === "residency" ? (
+        <div>
+          <h2>{t("guest.residency.title")}</h2>
+          <p>{t("guest.residency.body")}</p>
+          <div className="choice-list">
+            <button className="choice" type="button" disabled={busy} onClick={() => void chooseResidency(false)}>
+              <strong>{t("guest.residency.no")}</strong>
+              <span>{t("guest.residency.no.hint")}</span>
+            </button>
+            <button className="choice" type="button" disabled={busy} onClick={() => void chooseResidency(true)}>
+              <strong>{t("guest.residency.yes")}</strong>
+              <span>{t("guest.residency.yes.hint")}</span>
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      {step.kind === "document" ? (
+        <DocumentStep
+          client={client}
+          guest={step.guest}
+          onAnalyzed={(docType, analysis) => setStep({ kind: "fields", guest: step.guest, docType, analysis })}
+          onTokenInvalid={onTokenInvalid}
+        />
+      ) : null}
+
+      {step.kind === "fields" ? (
+        <FieldsStep
+          client={client}
+          guest={step.guest}
+          docType={step.docType}
+          analysis={step.analysis}
+          onSaved={(g) => setStep({ kind: "selfie", guest: g })}
+          onRetake={() => setStep({ kind: "document", guest: step.guest })}
+          onTokenInvalid={onTokenInvalid}
+        />
+      ) : null}
+
+      {step.kind === "selfie" ? <SelfieStep client={client} guest={step.guest} onFinished={onClose} onTokenInvalid={onTokenInvalid} /> : null}
+    </section>
+  );
+}
+
+/** 接着上次的地方：已确认字段 → 自拍；已添加但没确认 → 重拍证件 */
+function resumeStep(g: Guest | null): Step {
+  if (!g) return { kind: "residency" };
+  if (g.fields && "docType" in g.fields) return { kind: "selfie", guest: g };
+  return { kind: "document", guest: g };
+}
+
+const ORDER: Step["kind"][] = ["residency", "document", "fields", "selfie"];
+
+function StepDots({ step }: { step: Step["kind"] }) {
+  const { t } = useI18n();
+  const i = ORDER.indexOf(step);
+  return (
+    <ol className="step-dots" aria-label={t("guest.wizard.steps", { n: i + 1, total: ORDER.length })}>
+      {ORDER.map((s, j) => (
+        <li key={s} className={j < i ? "past" : j === i ? "current" : ""} aria-current={j === i ? "step" : undefined} />
+      ))}
+    </ol>
+  );
+}

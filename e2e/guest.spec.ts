@@ -1,0 +1,155 @@
+import { readFileSync } from "node:fs";
+import { expect, test, type Page } from "@playwright/test";
+
+type Dict = Record<string, string>;
+const dict = (l: string): Dict => JSON.parse(readFileSync(new URL(`../src/i18n/${l}.json`, import.meta.url), "utf8"));
+const LANGS = [
+  { lang: "ja", locale: "ja-JP", d: dict("ja") },
+  { lang: "en", locale: "en-US", d: dict("en") },
+  { lang: "zh", locale: "zh-CN", d: dict("zh") },
+] as const;
+const fill = (s: string, p: Record<string, string | number>) => s.replace(/\{(\w+)\}/g, (_, k: string) => String(p[k]));
+const DOC = new URL("./fixtures/sample-document.jpg", import.meta.url).pathname;
+const shot = (page: Page, name: string) => page.screenshot({ path: `test-results/screens/${name}.png`, fullPage: true });
+
+test.beforeEach(async ({ request }) => {
+  await request.post("http://localhost:4020/__reset");
+});
+
+for (const { lang, locale, d } of LANGS) {
+  test.describe(`住客页（${lang}）`, () => {
+    test.use({ locale });
+
+    test("房间链接 → 对上预约 → 人数和同意 → 护照 → 确认 → 自拍 → 完成", async ({ page }) => {
+      await page.goto("/p/demo?room=101");
+      await expect(page.getByRole("heading", { name: "デモハウス浅草" })).toBeVisible();
+      await expect(page.getByText(fill(d["guest.portal.room"]!, { room: "101" }))).toBeVisible();
+      await expect(page.getByText("Tech service by FaceSec")).toBeVisible();
+      await shot(page, `${lang}-1-portal`);
+
+      await page.getByLabel(d["guest.match.phoneLast4"]!, { exact: true }).fill("1234");
+      await page.getByRole("button", { name: d["guest.match.submit"] }).click();
+
+      await expect(page.getByRole("heading", { name: d["guest.setup.title"] })).toBeVisible();
+      await expect(page.getByText(d["guest.privacy.passport"]!)).toBeVisible();
+      await page.getByLabel(d["guest.setup.guestCount"]!).selectOption("1");
+      await page.getByLabel(d["guest.setup.consent.agree"]!).check();
+      await shot(page, `${lang}-2-setup`);
+      await page.getByRole("button", { name: d["guest.setup.submit"] }).click();
+
+      await expect(page.getByRole("heading", { name: d["guest.list.title"] })).toBeVisible();
+      await expect(page.getByText(fill(d["guest.list.progress"]!, { done: 0, total: 1 }))).toBeVisible();
+      await page.getByRole("button", { name: d["guest.list.start"] }).click();
+
+      await page.getByRole("button", { name: d["guest.residency.no"] }).click();
+      await expect(page.getByRole("heading", { name: fill(d["guest.doc.title"]!, { doc: d["guest.doc.PASSPORT"]! }) })).toBeVisible();
+      await page.getByTestId("doc-input").setInputFiles(DOC);
+      await page.getByRole("button", { name: d["guest.doc.use"] }).click();
+
+      await expect(page.getByRole("heading", { name: d["guest.fields.title"] })).toBeVisible();
+      await expect(page.getByLabel(d["guest.fields.fullName"]!)).toHaveValue("SAMPLE GUEST 1");
+      await expect(page.getByLabel(d["guest.fields.terminalLanguage"]!)).toHaveValue("en");
+      await shot(page, `${lang}-3-fields`);
+      await page.getByRole("button", { name: d["guest.fields.submit"] }).click();
+
+      await expect(page.getByRole("heading", { name: d["guest.selfie.title"] })).toBeVisible();
+      await page.getByRole("button", { name: d["guest.selfie.start"] }).click();
+      await page.getByRole("button", { name: d["guest.selfie.mockDone"] }).click();
+
+      await expect(page.getByRole("heading", { name: d["guest.done.title"] })).toBeVisible();
+      await expect(page.getByRole("link", { name: d["guest.done.otherProperties"] })).toBeVisible();
+      await shot(page, `${lang}-4-done`);
+
+      // 关掉再打开：令牌还在，直接回到完成页
+      await page.reload();
+      await expect(page.getByRole("heading", { name: d["guest.done.title"] })).toBeVisible();
+    });
+  });
+}
+
+test.describe("住客页的分支（ja）", () => {
+  test.use({ locale: "ja-JP" });
+  const d = dict("ja");
+
+  test("同房间同一天多个 → 再要确认码", async ({ page }) => {
+    await page.goto("/p/demo?room=102");
+    await page.getByLabel(d["guest.match.phoneLast4"]!, { exact: true }).fill("5678");
+    await page.getByRole("button", { name: d["guest.match.submit"] }).click();
+    await expect(page.getByLabel(d["guest.match.confirmationCode"]!)).toBeVisible();
+    await shot(page, "ja-needs-code");
+    await page.getByLabel(d["guest.match.confirmationCode"]!).fill("hmccc33333");
+    await page.getByRole("button", { name: d["guest.match.submit"] }).click();
+    await expect(page.getByRole("heading", { name: d["guest.setup.title"] })).toBeVisible();
+  });
+
+  test("找不到、锁定、限流", async ({ page }) => {
+    await page.goto("/p/demo?room=101");
+    const phone = page.getByLabel(d["guest.match.phoneLast4"]!, { exact: true });
+    const submit = page.getByRole("button", { name: d["guest.match.submit"] });
+    await phone.fill("1111");
+    await submit.click();
+    await expect(page.getByRole("alert")).toContainText("予約が見つかりませんでした");
+    await phone.fill("9999");
+    await submit.click();
+    await expect(page.getByRole("alert")).toContainText(fill(d["guest.match.rateLimited"]!, { minutes: 15 }));
+    await phone.fill("0000");
+    await submit.click();
+    await expect(page.getByRole("alert")).toContainText("ロックしました");
+    await expect(page.getByText(d["guest.contactOperator"]!)).toBeVisible();
+  });
+
+  test("日本居住者：在留卡读不出 → 手填（住址必填）；证件第一次要重拍", async ({ page }) => {
+    await page.goto("/p/demo?room=102");
+    await page.getByLabel(d["guest.match.phoneLast4"]!, { exact: true }).fill("5678");
+    await page.getByRole("button", { name: d["guest.match.submit"] }).click();
+    await page.getByLabel(d["guest.match.confirmationCode"]!).fill("HMBBB22222");
+    await page.getByRole("button", { name: d["guest.match.submit"] }).click();
+    await page.getByLabel(d["guest.setup.guestCount"]!).selectOption("2");
+    await page.getByLabel(d["guest.setup.consent.agree"]!).check();
+    await page.getByRole("button", { name: d["guest.setup.submit"] }).click();
+
+    // 第 1 位：护照，第一次识别有反光 → 重拍
+    await page.getByRole("button", { name: d["guest.list.start"] }).first().click();
+    await page.getByRole("button", { name: d["guest.residency.no"] }).click();
+    await page.getByTestId("doc-input").setInputFiles(DOC);
+    await page.getByRole("button", { name: d["guest.doc.use"] }).click();
+    await expect(page.getByText(d["guest.doc.issue.GLARE"]!)).toBeVisible();
+    await shot(page, "ja-retake");
+    await page.getByTestId("doc-input").setInputFiles(DOC);
+    await page.getByRole("button", { name: d["guest.doc.use"] }).click();
+    await expect(page.getByRole("heading", { name: d["guest.fields.title"] })).toBeVisible();
+    await page.getByRole("button", { name: d["guest.fields.submit"] }).click();
+    await page.getByRole("button", { name: d["guest.selfie.start"] }).click();
+    await page.getByRole("button", { name: d["guest.selfie.mockDone"] }).click();
+
+    // 第 2 位：在留卡
+    await expect(page.getByText(fill(d["guest.list.progress"]!, { done: 1, total: 2 }))).toBeVisible();
+    await page.getByRole("button", { name: d["guest.list.start"] }).click();
+    await page.getByRole("button", { name: d["guest.residency.yes"] }).click();
+    await page.getByRole("button", { name: d["guest.doc.RESIDENCE_CARD"] }).click();
+    await page.getByTestId("doc-input").setInputFiles(DOC);
+    await page.getByRole("button", { name: d["guest.doc.use"] }).click();
+    await expect(page.getByText(d["guest.fields.manual"]!)).toBeVisible();
+    await page.getByLabel(d["guest.fields.fullName"]!).fill("SAMPLE RESIDENT");
+    await page.getByLabel(d["guest.fields.nationality"]!).fill("vnm");
+    await expect(page.getByLabel(d["guest.fields.terminalLanguage"]!)).toHaveValue("vi");
+    await page.getByLabel(d["guest.fields.birthDate"]!).fill("1995-05-05");
+    await page.getByLabel(d["guest.fields.docNumber"]!).fill("AB00000000CD");
+    await page.getByRole("button", { name: d["guest.fields.submit"] }).click();
+    await expect(page.getByText(d["guest.fields.invalid"]!)).toBeVisible();
+    await page.getByLabel(d["guest.fields.address"]!).fill("東京都台東区1-1（見本）");
+    await page.getByRole("button", { name: d["guest.fields.submit"] }).click();
+    await page.getByRole("button", { name: d["guest.selfie.start"] }).click();
+    await page.getByRole("button", { name: d["guest.selfie.mockDone"] }).click();
+    await expect(page.getByRole("heading", { name: d["guest.done.title"] })).toBeVisible();
+  });
+
+  test("切换语言：页面马上换，已填的不丢", async ({ page }) => {
+    await page.goto("/p/demo?room=101");
+    await page.getByLabel(d["guest.match.phoneLast4"]!, { exact: true }).fill("12");
+    await page.getByLabel(d["common.language"]!).selectOption("en");
+    await expect(page.getByRole("heading", { name: dict("en")["guest.match.title"] })).toBeVisible();
+    await expect(page.getByLabel(dict("en")["guest.match.phoneLast4"]!, { exact: true })).toHaveValue("12");
+    await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  });
+});
