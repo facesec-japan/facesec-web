@@ -12,6 +12,7 @@ type LivenessSession = Schemas["LivenessSession"];
 type MatchResult = Schemas["GuestFaceMatchResult"];
 
 const MOCK = import.meta.env.VITE_MOCK_LIVENESS === "1";
+const DOCUMENT_PROBLEMS = new Set(["DOCUMENT_UNREADABLE", "DOCUMENT_NOT_UPLOADED"]);
 
 type LivenessComponent = ComponentType<AmplifyLivenessProps>;
 let loader: Promise<LivenessComponent> | null = null;
@@ -40,11 +41,14 @@ export function SelfieStep({
   client,
   guest,
   onFinished,
+  onRetakeDocument,
   onTokenInvalid,
 }: {
   client: ApiClient;
   guest: Guest;
   onFinished: () => void;
+  /** 证件那边的问题（证件上找不到人脸、证件没被接受）：回到拍证件这一步 */
+  onRetakeDocument: (code: string) => void;
   onTokenInvalid: () => void;
 }) {
   const { t, tError, lang } = useI18n();
@@ -53,6 +57,8 @@ export function SelfieStep({
 
   const fail = (code: string, status: number, back: Phase) => {
     if (TOKEN_INVALID_CODES.has(code) || status === 401) return onTokenInvalid();
+    // 开会话或比对时说证件有问题（契约：DOCUMENT_UNREADABLE = 证件上没找到人脸，不扣次数；DOCUMENT_NOT_UPLOADED = 证件没被接受）
+    if (DOCUMENT_PROBLEMS.has(code)) return onRetakeDocument(code);
     setError(code);
     setPhase(back);
   };

@@ -101,6 +101,8 @@
   "guest.doc.uploading": "送信しています…",
   "guest.doc.analyzing": "書類を読み取っています…",
   "guest.doc.retakeNeeded": "うまく読み取れませんでした。撮り直してください。",
+  "guest.doc.retakeForFace": "書類の顔写真を読み取れませんでした。顔写真の部分がはっきり写るように、書類をもう一度撮影してください（照合の回数には数えません）。",
+  "guest.doc.retakeAgain": "書類の写真をもう一度撮影してください。",
   "guest.doc.issue.GLARE": "光が反射しています。角度を変えて撮影してください。",
   "guest.doc.issue.BLUR": "ぼやけています。スマートフォンを固定して撮影してください。",
   "guest.doc.issue.CUT_OFF": "書類の一部が写っていません。四隅まで入れてください。",
