@@ -98,7 +98,7 @@ test.describe("住客页的分支（ja）", () => {
     await expect(page.getByText(d["guest.contactOperator"]!)).toBeVisible();
   });
 
-  test("日本居住者：在留卡读不出 → 手填（住址必填）；证件第一次要重拍", async ({ page }) => {
+  test("证件第一次要重拍；在留卡连续 2 次读不出 → 请联系运营方", async ({ page }) => {
     await page.goto("/p/demo?room=102");
     await page.getByLabel(d["guest.match.phoneLast4"]!, { exact: true }).fill("5678");
     await page.getByRole("button", { name: d["guest.match.submit"] }).click();
@@ -122,19 +122,40 @@ test.describe("住客页的分支（ja）", () => {
     await page.getByRole("button", { name: d["guest.selfie.start"] }).click();
     await page.getByRole("button", { name: d["guest.selfie.mockDone"] }).click();
 
-    // 第 2 位：在留卡
+    // 第 2 位：在留卡（模拟服务器一直读不出）
     await expect(page.getByText(fill(d["guest.list.progress"]!, { done: 1, total: 2 }))).toBeVisible();
     await page.getByRole("button", { name: d["guest.list.start"] }).click();
     await page.getByRole("button", { name: d["guest.residency.yes"] }).click();
     await page.getByRole("button", { name: d["guest.doc.RESIDENCE_CARD"] }).click();
     await page.getByTestId("doc-input").setInputFiles(DOC);
     await page.getByRole("button", { name: d["guest.doc.use"] }).click();
-    await expect(page.getByText(d["guest.fields.manual"]!)).toBeVisible();
-    await page.getByLabel(d["guest.fields.fullName"]!).fill("SAMPLE RESIDENT");
-    await page.getByLabel(d["guest.fields.nationality"]!).fill("vnm");
-    await expect(page.getByLabel(d["guest.fields.terminalLanguage"]!)).toHaveValue("vi");
-    await page.getByLabel(d["guest.fields.birthDate"]!).fill("1995-05-05");
-    await page.getByLabel(d["guest.fields.docNumber"]!).fill("AB00000000CD");
+    await expect(page.getByText(d["error.DOCUMENT_UNREADABLE_RETAKE"]!)).toBeVisible();
+    await page.getByTestId("doc-input").setInputFiles(DOC);
+    await page.getByRole("button", { name: d["guest.doc.use"] }).click();
+    await expect(page.getByRole("heading", { name: d["guest.doc.contactTitle"] })).toBeVisible();
+    await shot(page, "ja-unreadable-contact");
+    // 回列表再进来，还是请联系运营方（次数存在手机上）
+    await page.getByRole("button", { name: d["guest.wizard.back"], exact: true }).click();
+    await page.getByRole("button", { name: d["guest.list.continue"] }).click();
+    await expect(page.getByRole("heading", { name: d["guest.doc.contactTitle"] })).toBeVisible();
+  });
+
+  test("日本居住者：运転免許証，住址必填", async ({ page }) => {
+    await page.goto("/p/demo?room=101");
+    await page.getByLabel(d["guest.match.phoneLast4"]!, { exact: true }).fill("1234");
+    await page.getByRole("button", { name: d["guest.match.submit"] }).click();
+    await page.getByLabel(d["guest.setup.guestCount"]!).selectOption("1");
+    await page.getByLabel(d["guest.setup.consent.agree"]!).check();
+    await page.getByRole("button", { name: d["guest.setup.submit"] }).click();
+    await page.getByRole("button", { name: d["guest.list.start"] }).click();
+    await page.getByRole("button", { name: d["guest.residency.yes"] }).click();
+    await page.getByRole("button", { name: d["guest.doc.DRIVERS_LICENSE"] }).click();
+    await page.getByTestId("doc-input").setInputFiles(DOC);
+    await page.getByRole("button", { name: d["guest.doc.use"] }).click();
+    // 住址没把握 → 标出来
+    await expect(page.getByText(d["guest.fields.checkThis"]!)).toBeVisible();
+    await expect(page.getByLabel(d["guest.fields.terminalLanguage"]!)).toHaveValue("ja");
+    await page.getByLabel(d["guest.fields.address"]!).fill("");
     await page.getByRole("button", { name: d["guest.fields.submit"] }).click();
     await expect(page.getByText(d["guest.fields.invalid"]!)).toBeVisible();
     await page.getByLabel(d["guest.fields.address"]!).fill("東京都台東区1-1（見本）");

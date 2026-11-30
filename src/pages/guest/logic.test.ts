@@ -3,6 +3,7 @@ import { buildMatchBody, interpretMatch, normalizePhone, parseLinkToken, parseRo
 import { guestSlots, isAllDone, needsSetup } from "./progress";
 import { initialForm, toFields, validateFields } from "./FieldsStep";
 import { loadToken, sessionKey } from "./session";
+import { addUnreadable, resetUnreadable, unreadableCount, UNREADABLE_LIMIT } from "./unreadable";
 import type { Schemas } from "../../lib/api";
 
 const form = (o: Partial<MatchForm> = {}): MatchForm => ({
@@ -127,5 +128,16 @@ describe("住客令牌", () => {
     expect(localStorage.getItem(key)).toBeNull();
     localStorage.setItem(key, JSON.stringify({ token: "y", expiresAt: "2999-01-01T00:00:00Z", reservationId: "r" }));
     expect(loadToken(key)?.token).toBe("y");
+  });
+});
+
+describe("证件读不出的次数", () => {
+  it("按住客累计，读出来清零", () => {
+    expect(unreadableCount("g9")).toBe(0);
+    expect(addUnreadable("g9")).toBe(1);
+    expect(addUnreadable("g9")).toBe(UNREADABLE_LIMIT);
+    expect(unreadableCount("g8")).toBe(0);
+    resetUnreadable("g9");
+    expect(unreadableCount("g9")).toBe(0);
   });
 });
