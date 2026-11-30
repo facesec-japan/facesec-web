@@ -1,0 +1,13 @@
+node_modules/
+dist/
+dev-dist/
+coverage/
+test-results/
+playwright-report/
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
+packages/sdk/src/generated/
+src/i18n/generated/
