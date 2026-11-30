@@ -19,6 +19,15 @@ for (const l of ["en", "zh"]) {
 }
 for (const [k, v] of Object.entries(base)) if (!String(v).trim()) problems.push(`ja: ${k} 是空的`);
 
+// 活体组件（Amplify）的文案：三种语言 key 一样、不能为空
+const lv = (l) => JSON.parse(readFileSync(new URL(`liveness/${l}.json`, dir), "utf8"));
+const lvBase = lv("ja");
+for (const l of ["en", "zh"]) {
+  const d = lv(l);
+  for (const k of Object.keys(lvBase)) if (!String(d[k] ?? "").trim()) problems.push(`liveness/${l}: 缺 ${k}`);
+  for (const k of Object.keys(d)) if (!(k in lvBase)) problems.push(`liveness/${l}: 多出 ${k}`);
+}
+
 function walk(p, out = []) {
   for (const f of readdirSync(p)) {
     const q = join(p, f);
