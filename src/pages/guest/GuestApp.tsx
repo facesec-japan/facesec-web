@@ -28,6 +28,8 @@ export function GuestApp() {
   const client = useMemo(() => makeClient({ getToken: () => token, getLang: () => lang }), [token, lang]);
 
   const [portal, setPortal] = useState<PortalState>({ kind: "loading" });
+  // 同意书过期（CONSENT_REQUIRED）时重新取门户，拿现行版本的同意书
+  const [portalRev, setPortalRev] = useState(0);
   useEffect(() => {
     let alive = true;
     void run<Portal>(publicClient.GET("/public/p/{property}", { params: { path: { property } } })).then((r) => {
@@ -38,7 +40,7 @@ export function GuestApp() {
       alive = false;
     };
     // 语言变了重新取（publicClient 跟着 lang 换）：租户编辑的文案按 Accept-Language 选
-  }, [publicClient, property]);
+  }, [publicClient, property, portalRev]);
 
   useEffect(() => {
     if (portal.kind === "ok") document.title = portal.portal.property.name;
@@ -63,7 +65,7 @@ export function GuestApp() {
   return (
     <BrandFrame brand={p.tenant}>
       {session.token ? (
-        <ReservationFlow client={client} portal={p} onTokenInvalid={session.clear} />
+        <ReservationFlow client={client} portal={p} onTokenInvalid={session.clear} onConsentOutdated={() => setPortalRev((n) => n + 1)} />
       ) : (
         <>
           <PortalIntro portal={p} room={room} />

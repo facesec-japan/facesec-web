@@ -98,7 +98,7 @@ test.describe("住客页的分支（ja）", () => {
     await expect(page.getByText(d["guest.contactOperator"]!)).toBeVisible();
   });
 
-  test("证件第一次要重拍；在留卡连续 2 次读不出 → 请联系运营方", async ({ page }) => {
+  test("证件有反光可以就用这张；在留卡连续 2 次读不出 → 请联系运营方", async ({ page }) => {
     await page.goto("/p/demo?room=102");
     await page.getByLabel(d["guest.match.phoneLast4"]!, { exact: true }).fill("5678");
     await page.getByRole("button", { name: d["guest.match.submit"] }).click();
@@ -108,16 +108,16 @@ test.describe("住客页的分支（ja）", () => {
     await page.getByLabel(d["guest.setup.consent.agree"]!).check();
     await page.getByRole("button", { name: d["guest.setup.submit"] }).click();
 
-    // 第 1 位：护照，第一次识别有反光 → 重拍
+    // 第 1 位：护照，第一次识别有反光（轻微问题，平台照样接受）→ 就用这张
     await page.getByRole("button", { name: d["guest.list.start"] }).first().click();
     await page.getByRole("button", { name: d["guest.residency.no"] }).click();
     await page.getByTestId("doc-input").setInputFiles(DOC);
     await page.getByRole("button", { name: d["guest.doc.use"] }).click();
     await expect(page.getByText(d["guest.doc.issue.GLARE"]!)).toBeVisible();
-    await shot(page, "ja-retake");
-    await page.getByTestId("doc-input").setInputFiles(DOC);
-    await page.getByRole("button", { name: d["guest.doc.use"] }).click();
+    await shot(page, "ja-soft-issue");
+    await page.getByRole("button", { name: d["guest.doc.useAnyway"] }).click();
     await expect(page.getByRole("heading", { name: d["guest.fields.title"] })).toBeVisible();
+    await expect(page.getByLabel(d["guest.fields.fullName"]!)).toHaveValue("SAMPLE GUEST 1");
     await page.getByRole("button", { name: d["guest.fields.submit"] }).click();
     await page.getByRole("button", { name: d["guest.selfie.start"] }).click();
     await page.getByRole("button", { name: d["guest.selfie.mockDone"] }).click();
@@ -163,6 +163,22 @@ test.describe("住客页的分支（ja）", () => {
     await page.getByRole("button", { name: d["guest.selfie.start"] }).click();
     await page.getByRole("button", { name: d["guest.selfie.mockDone"] }).click();
     await expect(page.getByRole("heading", { name: d["guest.done.title"] })).toBeVisible();
+  });
+
+  test("同意书在页面打开期间更新了 → 提示重新同意，换成新版本", async ({ page, request }) => {
+    await page.goto("/p/demo?room=101");
+    await page.getByLabel(d["guest.match.phoneLast4"]!, { exact: true }).fill("1234");
+    await page.getByRole("button", { name: d["guest.match.submit"] }).click();
+    await expect(page.getByRole("heading", { name: "宿泊者登録に関する同意書（見本）" })).toBeVisible();
+    await request.post("http://localhost:4020/__consent-version", { data: { version: "2026-12-01" } });
+    await page.getByLabel(d["guest.setup.guestCount"]!).selectOption("1");
+    await page.getByLabel(d["guest.setup.consent.agree"]!).check();
+    await page.getByRole("button", { name: d["guest.setup.submit"] }).click();
+    await expect(page.getByText(d["guest.setup.consent.updated"]!)).toBeVisible();
+    await expect(page.getByLabel(d["guest.setup.consent.agree"]!)).not.toBeChecked();
+    await page.getByLabel(d["guest.setup.consent.agree"]!).check();
+    await page.getByRole("button", { name: d["guest.setup.submit"] }).click();
+    await expect(page.getByRole("heading", { name: d["guest.list.title"] })).toBeVisible();
   });
 
   test("比对时说证件上没找到人脸 → 回到拍证件，重拍后完成", async ({ page }) => {

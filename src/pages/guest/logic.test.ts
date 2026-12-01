@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildMatchBody, interpretMatch, normalizePhone, parseLinkToken, parseRoom, validateMatch, type MatchForm } from "./matchLogic";
 import { guestSlots, isAllDone, needsSetup } from "./progress";
-import { initialForm, toFields, validateFields } from "./FieldsStep";
+import { initialForm, nationalityDefaulted, toFields, validateFields } from "./FieldsStep";
 import { loadToken, sessionKey } from "./session";
 import { addUnreadable, resetUnreadable, unreadableCount, UNREADABLE_LIMIT } from "./unreadable";
 import type { Schemas } from "../../lib/api";
@@ -111,6 +111,15 @@ describe("名簿字段", () => {
     const g = guest({ residesInJapan: false, terminalLanguage: "ja" });
     const analysis = { documentId: "d", docType: "PASSPORT", issues: [], agreement: "ALL_MATCH", fields: { fullName: "A", nationality: "KOR", birthDate: "1990-01-01", docType: "PASSPORT", docNumber: "M1" } } as Schemas["DocAnalysis"];
     expect(initialForm(g, "PASSPORT", analysis).terminalLanguage).toBe("ko");
+  });
+
+  it("日本的证件识别没给国籍：先填 JPN 但标出来请确认", () => {
+    const g = guest({ residesInJapan: true });
+    expect(nationalityDefaulted(null, "MY_NUMBER_FRONT")).toBe(true);
+    const withNat = { documentId: "d", docType: "DRIVERS_LICENSE", issues: [], agreement: "ALL_MATCH", fields: { fullName: "A", nationality: "VNM", birthDate: "1990-01-01", docType: "DRIVERS_LICENSE", docNumber: "1" } } as Schemas["DocAnalysis"];
+    expect(nationalityDefaulted(withNat, "DRIVERS_LICENSE")).toBe(false);
+    expect(nationalityDefaulted(null, "PASSPORT")).toBe(false);
+    expect(initialForm(g, "DRIVERS_LICENSE", withNat).nationality).toBe("VNM");
   });
 
   it("护照号必填、国籍 3 个大写字母", () => {

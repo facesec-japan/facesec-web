@@ -28,6 +28,7 @@ export function GuestWizard({
   guestId,
   index,
   onClose,
+  onConsentOutdated,
   onTokenInvalid,
 }: {
   client: ApiClient;
@@ -35,6 +36,8 @@ export function GuestWizard({
   guestId: string | null;
   index: number;
   onClose: () => void;
+  /** 添加住客时回 CONSENT_REQUIRED（同意书换了版本）：回到人数和同意 */
+  onConsentOutdated: () => void;
   onTokenInvalid: () => void;
 }) {
   const { t, tError, lang } = useI18n();
@@ -45,6 +48,7 @@ export function GuestWizard({
 
   const fail = (code: string, status: number) => {
     if (TOKEN_INVALID_CODES.has(code) || status === 401) onTokenInvalid();
+    else if (code === "CONSENT_REQUIRED") onConsentOutdated();
     else setError(code);
   };
 
