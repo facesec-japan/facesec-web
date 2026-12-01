@@ -57,7 +57,8 @@ for (const { lang, locale, d } of LANGS) {
       await page.getByRole("button", { name: d["guest.selfie.mockDone"] }).click();
 
       await expect(page.getByRole("heading", { name: d["guest.done.title"] })).toBeVisible();
-      await expect(page.getByRole("link", { name: d["guest.done.otherProperties"] })).toBeVisible();
+      // 运营方门户页第一步不做，做好前不显示「ほかの物件も見る」
+      await expect(page.getByRole("link", { name: d["guest.done.otherProperties"] })).toHaveCount(0);
       await shot(page, `${lang}-4-done`);
 
       // 关掉再打开：令牌还在，直接回到完成页
