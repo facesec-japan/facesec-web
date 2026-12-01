@@ -103,7 +103,8 @@ export function FieldsStep({
   const [bad, setBad] = useState<FieldName[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const uncertain = new Set(analysis?.uncertainFields ?? []);
+  // 识别没给国籍、页面按日本的证件先填了 JPN 时，也标出来请住客确认（外国居民也有驾照、个人编号卡）
+  const uncertain = new Set<string>([...(analysis?.uncertainFields ?? []), ...(nationalityDefaulted(analysis, docType) ? ["nationality"] : [])]);
 
   const set = (k: FieldName, v: string) => {
     setBad((b) => b.filter((x) => x !== k));
@@ -232,4 +233,9 @@ export function FieldsStep({
 
 function languageOptions(current: string) {
   return TERMINAL_LANGUAGES.some((l) => l.code === current) ? TERMINAL_LANGUAGES : [{ code: current, label: current }, ...TERMINAL_LANGUAGES];
+}
+
+/** 国籍是页面按证件种类默认填的（识别没给） */
+export function nationalityDefaulted(analysis: DocAnalysis | null, docType: DocType): boolean {
+  return (docType === "DRIVERS_LICENSE" || docType === "MY_NUMBER_FRONT") && !analysis?.fields?.nationality;
 }

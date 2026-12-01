@@ -31,8 +31,6 @@ const ISSUE_KEY: Record<Issue, MessageKey> = {
   LOW_RESOLUTION: "guest.doc.issue.LOW_RESOLUTION",
 };
 
-/** 两次拍不好以后，给“手动填写”的选项 */
-const MANUAL_AFTER = 2;
 
 type Phase = { kind: "pick" } | { kind: "preview"; file: File; url: string } | { kind: "working"; label: MessageKey };
 
@@ -58,9 +56,10 @@ export function DocumentStep({
   const resident = guest.residesInJapan === true;
   const [docType, setDocType] = useState<DocType | null>(resident ? null : "PASSPORT");
   const [phase, setPhase] = useState<Phase>({ kind: "pick" });
-  const [issues, setIssues] = useState<Issue[]>([]);
+  // 识别成功但有轻微问题（反光、模糊、分辨率低）：平台已接受证件，住客可以重拍，也可以就用这张（T4 #78）
+  const [soft, setSoft] = useState<DocAnalysis | null>(null);
+  const issues: Issue[] = soft?.issues ?? [];
   const [error, setError] = useState<string | null>(null);
-  const [attempts, setAttempts] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
 
   // 预览用的地址用完就释放
@@ -72,7 +71,7 @@ export function DocumentStep({
 
   function pickFile(f: File | undefined) {
     if (!f) return;
-    setIssues([]);
+    setSoft(null);
     setError(null);
     setPhase({ kind: "preview", file: f, url: URL.createObjectURL(f) });
   }
@@ -88,7 +87,6 @@ export function DocumentStep({
       return;
     }
     setError(code);
-    setAttempts((a) => a + 1);
     retake();
   }
 
@@ -132,13 +130,12 @@ export function DocumentStep({
       }
       return failed(analyzed.code, analyzed.status);
     }
+    resetUnreadable(guest.id);
     if (analyzed.data.issues.length > 0) {
-      setIssues(analyzed.data.issues);
-      setAttempts((a) => a + 1);
+      setSoft(analyzed.data);
       retake();
       return;
     }
-    resetUnreadable(guest.id);
     onAnalyzed(type, analyzed.data);
   }
 
@@ -170,18 +167,21 @@ export function DocumentStep({
       {type === "MY_NUMBER_FRONT" ? <InfoNotice>{t("guest.doc.myNumberWarning")}</InfoNotice> : null}
       <p className="muted small">{t(type === "PASSPORT" ? "guest.privacy.passport" : "guest.privacy.japaneseId")}</p>
 
-      {issues.length > 0 ? (
-        <ErrorNotice>
-          <p>{t("guest.doc.retakeNeeded")}</p>
+      {soft && phase.kind === "pick" ? (
+        <InfoNotice>
+          <p>{t("guest.doc.softIssues")}</p>
           <ul>
             {issues.map((i) => (
               <li key={i}>{t(ISSUE_KEY[i])}</li>
             ))}
           </ul>
-        </ErrorNotice>
+          <button className="link" type="button" onClick={() => onAnalyzed(type, soft)}>
+            {t("guest.doc.useAnyway")}
+          </button>
+        </InfoNotice>
       ) : null}
       {error ? <ErrorNotice>{tError(error)}</ErrorNotice> : null}
-      {reason && !error && issues.length === 0 && phase.kind === "pick" ? (
+      {reason && !error && !soft && phase.kind === "pick" ? (
         <ErrorNotice>{reason === "DOCUMENT_UNREADABLE" ? t("guest.doc.retakeForFace") : t("guest.doc.retakeAgain")}</ErrorNotice>
       ) : null}
 
@@ -218,11 +218,6 @@ export function DocumentStep({
           {resident ? (
             <button className="link" type="button" onClick={() => setDocType(null)}>
               {t("guest.doc.changeType")}
-            </button>
-          ) : null}
-          {attempts >= MANUAL_AFTER ? (
-            <button className="link" type="button" onClick={() => onAnalyzed(type, null)}>
-              {t("guest.doc.manual")}
             </button>
           ) : null}
         </>

@@ -18,11 +18,14 @@ export function SetupStep({
   portal,
   reservation,
   onDone,
+  onConsentOutdated,
 }: {
   client: ApiClient;
   portal: Schemas["PropertyPortal"];
   reservation: Reservation;
   onDone: (r: Reservation) => void;
+  /** 页面上的同意书不是现行版本（PATCH 回 CONSENT_REQUIRED）：重新取门户 */
+  onConsentOutdated: () => void;
 }) {
   const { t, tError, lang, tag } = useI18n();
   const min = Math.max(1, reservation.guests.length);
@@ -48,7 +51,12 @@ export function SetupStep({
     );
     setBusy(false);
     if (r.ok) onDone(r.data);
-    else setError(r.code);
+    else if (r.code === "CONSENT_REQUIRED") {
+      // 同意书在页面打开期间更新了：取新版本，请代表者重新同意
+      setAgreed(false);
+      setError("CONSENT_UPDATED");
+      onConsentOutdated();
+    } else setError(r.code);
   }
 
   return (
@@ -88,7 +96,7 @@ export function SetupStep({
           )
         ) : null}
 
-        {error ? <ErrorNotice>{tError(error)}</ErrorNotice> : null}
+        {error ? <ErrorNotice>{error === "CONSENT_UPDATED" ? t("guest.setup.consent.updated") : tError(error)}</ErrorNotice> : null}
         <button className="primary" type="submit" disabled={busy || (consentNeeded && (!consent || !agreed))}>
           {busy ? t("common.sending") : t("guest.setup.submit")}
         </button>

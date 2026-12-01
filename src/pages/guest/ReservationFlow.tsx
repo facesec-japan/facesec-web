@@ -17,10 +17,12 @@ interface Props {
   client: ApiClient;
   portal: Schemas["PropertyPortal"];
   onTokenInvalid: () => void;
+  /** 同意书不是现行版本：让上层重新取门户 */
+  onConsentOutdated: () => void;
 }
 
 /** 对上预约以后：人数和同意 → 住客列表 → 每位住客登记 → 完成 */
-export function ReservationFlow({ client, portal, onTokenInvalid }: Props) {
+export function ReservationFlow({ client, portal, onTokenInvalid, onConsentOutdated }: Props) {
   const { t, tError } = useI18n();
   const [reservation, setReservation] = useState<Reservation | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -66,7 +68,9 @@ export function ReservationFlow({ client, portal, onTokenInvalid }: Props) {
   if (!reservation) return <Loading label={t("common.loading")} />;
 
   const tz = portal.property.timeZone;
-  const effective: View = view.kind !== "auto" ? view : needsSetup(reservation) ? { kind: "setup" } : { kind: "list" };
+  // 还没定人数或同意书要重新同意：除了正在登记某位住客，都先回到“人数和同意”
+  const effective: View =
+    needsSetup(reservation) && view.kind !== "wizard" ? { kind: "setup" } : view.kind !== "auto" ? view : { kind: "list" };
 
   if (effective.kind === "setup") {
     return (
@@ -74,6 +78,10 @@ export function ReservationFlow({ client, portal, onTokenInvalid }: Props) {
         client={client}
         portal={portal}
         reservation={reservation}
+        onConsentOutdated={() => {
+          onConsentOutdated();
+          void reload();
+        }}
         onDone={(r) => {
           setReservation(r);
           setView({ kind: "list" });
@@ -91,6 +99,11 @@ export function ReservationFlow({ client, portal, onTokenInvalid }: Props) {
         index={effective.index}
         onClose={() => {
           setView({ kind: "list" });
+          void reload();
+        }}
+        onConsentOutdated={() => {
+          onConsentOutdated();
+          setView({ kind: "setup" });
           void reload();
         }}
         onTokenInvalid={onTokenInvalid}

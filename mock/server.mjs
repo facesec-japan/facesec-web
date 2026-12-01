@@ -8,7 +8,7 @@ import { randomUUID, createHash } from "node:crypto";
 const TZ = "Asia/Tokyo";
 export const HOST_ENTRY_TOKEN = "demo-host-entry-token-0001";
 const PROPERTY = "demo";
-const CONSENT_VERSION = "2026-11-30";
+const FIRST_CONSENT_VERSION = "2026-11-30";
 
 function today(offset = 0) {
   const d = new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
@@ -92,6 +92,7 @@ function newState() {
     documents: new Map(), // documentId → { guestId, docType, uploaded }
     sessions: new Map(), // liveness sessionId → guestId
     idem: new Map(), // key → { hash, status, body }
+    consentVersion: FIRST_CONSENT_VERSION, // 现行同意书版本（POST /__consent-version 可以改，测“同意书过期”）
   };
 }
 
@@ -145,7 +146,7 @@ function guestReservation(r, lang) {
     verificationDeadline: `${r.checkInDate}T23:59:00+09:00`,
     guestCount: r.guestCount,
     language: r.language,
-    consentRequired: r.consentVersion !== CONSENT_VERSION,
+    consentRequired: r.consentVersion !== state.consentVersion,
     checkInGuide: pick(TEXT.guide, lang),
     wifi: { ssid: "DEMO-STAY-GUEST", password: "demo-password" },
     guests,
@@ -225,6 +226,10 @@ async function handle(req, res) {
     state = newState();
     return send(res, 204);
   }
+  if (p === "/__consent-version" && req.method === "POST") {
+    state.consentVersion = (await readJson(req)).version ?? "2026-12-01";
+    return send(res, 204);
+  }
   if ((mm = m(/^\/mock-upload\/([\w-]+)$/)) && req.method === "PUT") {
     const doc = state.documents.get(mm[1]);
     const bytes = await readBody(req, 15_000_000);
@@ -251,7 +256,7 @@ async function handle(req, res) {
         photoUrls: [],
         airbnbListingUrl: null,
       },
-      consent: { version: CONSENT_VERSION, effectiveDate: "2026-11-30", title: pick(TEXT.consentTitle, lang), bodyMarkdown: pick(TEXT.consentBody, lang) },
+      consent: { version: state.consentVersion, effectiveDate: state.consentVersion, title: pick(TEXT.consentTitle, lang), bodyMarkdown: pick(TEXT.consentBody, lang) },
       portalUrl: "https://example.com/t/demo/portal",
     });
   }
@@ -290,14 +295,14 @@ async function handle(req, res) {
       }
       if (b.language) r.language = b.language;
       if (b.consentVersion !== undefined) {
-        if (b.consentVersion !== CONSENT_VERSION) return err(res, 422, "CONSENT_REQUIRED", { version: CONSENT_VERSION });
+        if (b.consentVersion !== state.consentVersion) return err(res, 422, "CONSENT_REQUIRED", { version: state.consentVersion });
         r.consentVersion = b.consentVersion;
       }
       return send(res, 200, guestReservation(r, lang));
     }
     if (p === "/v1/public/guest/guests" && req.method === "POST") {
       const b = await readJson(req);
-      if (r.consentVersion !== CONSENT_VERSION) return err(res, 422, "CONSENT_REQUIRED", { version: CONSENT_VERSION });
+      if (r.consentVersion !== state.consentVersion) return err(res, 422, "CONSENT_REQUIRED", { version: state.consentVersion });
       if (r.guestCount == null || r.guests.length >= r.guestCount) return err(res, 422, "GUEST_LIMIT_REACHED", { guestCount: r.guestCount ?? 0 });
       const g = {
         id: randomUUID(),
@@ -356,14 +361,14 @@ async function handle(req, res) {
       if (!doc.uploaded) return err(res, 422, "DOCUMENT_NOT_UPLOADED");
       g.attempts += 1;
       g.docType = doc.docType;
-      if (g.scenario === "retake" && g.attempts === 1) {
-        return send(res, 200, { documentId: mm[1], docType: doc.docType, issues: ["GLARE", "CUT_OFF"], fields: { fullName: "", nationality: "USA", birthDate: "1990-01-01", docType: doc.docType, docNumber: null }, agreement: "PARTIAL", uncertainFields: [] });
-      }
       const a = analyzeFor(doc.docType, r.guests.indexOf(g) + 1);
+      // 读不出（在留卡）、或者平台拒收的问题（翻拍屏幕、缺角、没人脸）：和真平台一样回 422，不接受证件
       if (!a) return err(res, 422, "DOCUMENT_UNREADABLE");
       g.documentAccepted = true;
       g.analyzed = a.fields;
-      return send(res, 200, { documentId: mm[1], docType: doc.docType, issues: [], ...a });
+      // “retake” 场景第一次：轻微问题（反光）——和真平台一样 200 + issues，证件照样接受，住客可以重拍或就用这张
+      const issues = g.scenario === "retake" && g.attempts === 1 ? ["GLARE"] : [];
+      return send(res, 200, { documentId: mm[1], docType: doc.docType, issues, ...a });
     }
     if ((mm = m(/^\/v1\/public\/guest\/guests\/([\w-]+)\/liveness$/)) && req.method === "POST") {
       if (!(g = guestOf(mm[1]))) return err(res, 404, "NOT_FOUND");
