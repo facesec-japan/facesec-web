@@ -34,6 +34,10 @@ pnpm build            # 上线构建：VITE_API_BASE_URL 指向平台 API
 
 模拟服务器的场景（哪个手机号会对上、哪个会要确认码等）见 [mock/README.md](mock/README.md)。
 
+## 部署
+
+`.github/workflows/deploy-dev.yml`：main 有改动时部署到 AWS 测试账号的 dev（CloudFront + S3，和 API 同源，地址在 SSM `/facesec/dev/edge/web/url`）。GitHub OIDC 换临时凭证，不存密钥；要有仓库变量 `AWS_DEPLOY_ROLE_ARN`（Settings → Secrets and variables → Actions → Variables，和 facesec-platform 同一个值），没设就跳过。GitHub 环境 `dev` 第一次运行时会自动建。staging 从 W4 起加。
+
 ## SDK
 
 公开 API 的类型和客户端来自 `@facesec/sdk`（由平台的 OpenAPI 规格生成）。正式包发到 npm 之前，`packages/sdk/` 放一份同名的临时副本（契约 1.1.1），来源和替换方法见 [packages/sdk/spec/SOURCE.md](packages/sdk/spec/SOURCE.md)。

@@ -1,0 +1,149 @@
+# 部署 dev（T7）：住客页（facesec-web）→ AWS 测试账号（facesec-test）的 edge 堆栈（CloudFront + S3，和 API 同源）。
+# 按 T9 的 ISSUE-20261130-1317 回复、facesec-platform 的 deploy-dev.yml 第 ⑧ 步写：
+#   部署角色（仓库变量 AWS_DEPLOY_ROLE_ARN，GitHub OIDC，只信任本仓库的 dev、staging 环境）
+#   → 扮演站点 CI 角色 facesec-ci-dev-sites（role-chaining）
+#   → 读 SSM /facesec/dev/edge/web/{bucket,distribution-id,url}
+#   → pnpm build（含首屏体积检查；同源，不设 VITE_API_BASE_URL；不设 VITE_MOCK_LIVENESS）
+#   → assets 长期缓存、其余 no-cache 并删多余 → 刷新 CloudFront → 冒烟。
+# 只部署测试账号；不存 AWS 密钥。没设变量时整个跳过、只提示。staging 从 W4 起另加。
+name: deploy-dev
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "src/**"
+      - "public/**"
+      - "packages/**"
+      - "index.html"
+      - "vite.config.ts"
+      - "package.json"
+      - "pnpm-lock.yaml"
+      - ".github/workflows/deploy-dev.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-dev
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      ready: ${{ steps.check.outputs.ready }}
+    steps:
+      - id: check
+        env:
+          ROLE: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+        run: |
+          if [ "${GITHUB_REF}" != "refs/heads/main" ]; then
+            echo "::notice::只部署 main（当前 ${GITHUB_REF}），跳过"; echo "ready=false" >> "$GITHUB_OUTPUT"
+          elif [ -z "$ROLE" ]; then
+            echo "::notice::仓库变量 AWS_DEPLOY_ROLE_ARN 还没设（AWS 测试账号开好后老板在 facesec-web 设，和 facesec-platform 同一个值；见项目库 07-运维/AWS开通 第 6 步），跳过部署"; echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  deploy:
+    needs: check
+    if: needs.check.outputs.ready == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: dev
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      AWS_REGION: ap-northeast-1
+      ENV_NAME: dev
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: 构建（和 API 同源；不开模拟活体）
+        run: |
+          set -euo pipefail
+          unset VITE_API_BASE_URL VITE_MOCK_LIVENESS
+          pnpm build
+          # 上线构建里不能有模拟活体组件
+          if grep -lq 'mock-liveness' dist/assets/*.js; then echo "::error::构建里带着模拟活体组件（VITE_MOCK_LIVENESS 被设了？）"; exit 1; fi
+
+      - name: 登录 AWS（部署角色）
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          role-session-name: web-deploy-dev-${{ github.run_id }}
+          aws-region: ${{ env.AWS_REGION }}
+      - name: 站点 CI 角色的 ARN
+        id: acct
+        run: |
+          set -euo pipefail
+          account=$(aws sts get-caller-identity --query Account --output text)
+          echo "ci=arn:aws:iam::${account}:role/facesec-ci-${ENV_NAME}-sites" >> "$GITHUB_OUTPUT"
+      - name: 换成站点 CI 角色
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ steps.acct.outputs.ci }}
+          role-chaining: true
+          role-skip-session-tagging: true
+          role-session-name: web-sites-dev-${{ github.run_id }}
+          aws-region: ${{ env.AWS_REGION }}
+      - name: 读 edge 堆栈的住客页参数
+        id: edge
+        run: |
+          set -euo pipefail
+          p() {
+            aws ssm get-parameter --name "/facesec/${ENV_NAME}/edge/web/$1" --query Parameter.Value --output text \
+              || { echo "::error::读不到 /facesec/${ENV_NAME}/edge/web/$1（edge 堆栈还没部署？见 facesec-platform 的 deploy-dev ⑦）" >&2; return 1; }
+          }
+          bucket=$(p bucket); dist=$(p distribution-id); url=$(p url)
+          { echo "bucket=$bucket"; echo "dist=$dist"; echo "url=${url%/}"; } >> "$GITHUB_OUTPUT"
+
+      - name: 上传、刷新缓存、冒烟
+        env:
+          BUCKET: ${{ steps.edge.outputs.bucket }}
+          DIST: ${{ steps.edge.outputs.dist }}
+          WEB: ${{ steps.edge.outputs.url }}
+        run: |
+          set -euo pipefail
+          # 带哈希的文件长期缓存，旧的先留着（正在用的页面还会来取）；其余（index.html、sw.js、manifest 等）不缓存，删掉多余的
+          if [ -d dist/assets ]; then
+            aws s3 sync dist/assets "s3://$BUCKET/assets" --cache-control "public,max-age=31536000,immutable" --only-show-errors
+          fi
+          aws s3 sync dist "s3://$BUCKET" --exclude "assets/*" --delete --cache-control "no-cache" --only-show-errors
+          aws cloudfront create-invalidation --distribution-id "$DIST" --paths "/*" --query 'Invalidation.Id' --output text
+          code=""
+          for i in $(seq 1 20); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' "$WEB/" || true)
+            if [ "$code" = "200" ]; then break; fi
+            sleep 15
+          done
+          [ "$code" = "200" ] || { echo "::error::住客页首页不是 200（最后一次 $code）"; exit 1; }
+          # history 路由：房间链接、录入链接要回 index.html（200）
+          for path in "/p/smoke-test?room=101" "/host-entry/smoke-test-token-0000000000"; do
+            c=$(curl -s -o /dev/null -w '%{http_code}' "$WEB$path" || true)
+            [ "$c" = "200" ] || { echo "::error::$path 不是 200（$c），history 路由回退没生效"; exit 1; }
+          done
+          # /v1 要到 API（404 或 401 说明转发通了；403 多半是落到了 S3）
+          api=$(curl -s -o /dev/null -w '%{http_code}' "$WEB/v1/__no_such_path__" || true)
+          case "$api" in 401|404) ;; *) echo "::error::/v1 经 CloudFront 没到 API（$api）"; exit 1 ;; esac
+          # 链接里有令牌：Referrer-Policy 必须是 no-referrer
+          curl -sI "$WEB/" | grep -qi '^referrer-policy: *no-referrer' || { echo "::error::缺 Referrer-Policy: no-referrer"; exit 1; }
+          echo "$WEB → 首页、/p、/host-entry 200；/v1 → $api；响应头 OK"
+
+      - name: 摘要
+        if: always()
+        run: |
+          {
+            echo "## deploy-dev（住客页）"
+            echo "- 提交：${GITHUB_SHA::7}"
+            echo "- 结果：${{ job.status }}"
+            echo "- 住客页：${{ steps.edge.outputs.url }}"
+          } >> "$GITHUB_STEP_SUMMARY"

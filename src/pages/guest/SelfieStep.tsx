@@ -141,9 +141,10 @@ export function SelfieStep({
               onError={(state) => fail(livenessErrorCode(state), 0, { kind: "intro" })}
             />
           </div>
-        ) : (
+        ) : MOCK ? (
+          // 只在 VITE_MOCK_LIVENESS=1 的构建里有；上线构建会整个去掉
           <MockLiveness onComplete={() => void complete(phase.session.sessionId)} onCancel={() => setPhase({ kind: "intro" })} />
-        )
+        ) : null
       ) : null}
       {phase.kind === "intro" || phase.kind === "retry" ? (
         <button className="primary" type="button" onClick={() => void start()}>
