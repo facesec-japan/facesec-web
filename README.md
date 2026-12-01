@@ -36,7 +36,7 @@ pnpm build            # 上线构建：VITE_API_BASE_URL 指向平台 API
 
 ## 部署
 
-`.github/workflows/deploy-dev.yml`：main 有改动时部署到 AWS 测试账号的 dev（CloudFront + S3，和 API 同源，地址在 SSM `/facesec/dev/edge/web/url`）。GitHub OIDC 换临时凭证，不存密钥；仓库的 dev 环境要有变量 `AWS_DEPLOY_ROLE_ARN`，没设就跳过。staging 从 W4 起加。
+`.github/workflows/deploy-dev.yml`：main 有改动时部署到 AWS 测试账号的 dev（CloudFront + S3，和 API 同源，地址在 SSM `/facesec/dev/edge/web/url`）。GitHub OIDC 换临时凭证，不存密钥；要有仓库变量 `AWS_DEPLOY_ROLE_ARN`（Settings → Secrets and variables → Actions → Variables，和 facesec-platform 同一个值），没设就跳过。GitHub 环境 `dev` 第一次运行时会自动建。staging 从 W4 起加。
 
 ## SDK
 

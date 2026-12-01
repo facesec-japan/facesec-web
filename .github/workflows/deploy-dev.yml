@@ -42,7 +42,7 @@ jobs:
           if [ "${GITHUB_REF}" != "refs/heads/main" ]; then
             echo "::notice::只部署 main（当前 ${GITHUB_REF}），跳过"; echo "ready=false" >> "$GITHUB_OUTPUT"
           elif [ -z "$ROLE" ]; then
-            echo "::notice::仓库变量 AWS_DEPLOY_ROLE_ARN 还没设（老板在 facesec-web 的 dev 环境里设），跳过部署"; echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::仓库变量 AWS_DEPLOY_ROLE_ARN 还没设（AWS 测试账号开好后老板在 facesec-web 设，和 facesec-platform 同一个值；见项目库 07-运维/AWS开通 第 6 步），跳过部署"; echo "ready=false" >> "$GITHUB_OUTPUT"
           else
             echo "ready=true" >> "$GITHUB_OUTPUT"
           fi
