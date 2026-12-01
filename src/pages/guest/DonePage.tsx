@@ -3,7 +3,13 @@ import { useI18n } from "../../i18n";
 import type { Schemas } from "../../lib/api";
 import { ReservationSummary } from "./ReservationSummary";
 
-/** 全员线上登记完成：入住须知、到场 Check-in 指引、「ほかの物件も見る」 */
+/**
+ * 运营方门户页（/t/{租户}，门户里的 portalUrl）第一步不做。做好之前不显示「ほかの物件も見る」，免得点进“页面不存在”。
+ * 门户页做好后改成 true。
+ */
+export const TENANT_PORTAL_READY = false;
+
+/** 全员线上登记完成：入住须知、到场 Check-in 指引、「ほかの物件も見る」（门户页做好后） */
 export function DonePage({
   portal,
   reservation,
@@ -48,7 +54,7 @@ export function DonePage({
           ) : null}
         </dl>
       ) : null}
-      {portal.portalUrl ? (
+      {TENANT_PORTAL_READY && portal.portalUrl ? (
         <a className="secondary button-like" href={portal.portalUrl}>
           {t("guest.done.otherProperties")}
         </a>
