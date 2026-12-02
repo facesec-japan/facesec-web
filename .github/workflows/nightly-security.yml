@@ -1,0 +1,24 @@
+# 每晚的安全扫描（T9，ISSUE-20261202-1018）：泄露密钥扫完整的提交历史（PR 上的 secrets job 只扫当前代码）。
+# 本仓库是公开仓库，历史里有过的密钥即使后来删了也要当成已泄露、马上换掉。日志里只有文件、提交、规则名（--redact）。
+name: nightly-security
+
+on:
+  schedule:
+    - cron: "10 17 * * *" # UTC 17:10 = 东京 2:10
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  secrets-history:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: gitleaks（全历史）
+        run: |
+          docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.24.3 \
+            git /repo --config /repo/.gitleaks.toml --redact --no-banner -v
