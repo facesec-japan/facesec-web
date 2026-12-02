@@ -122,6 +122,24 @@ describe("名簿字段", () => {
     expect(initialForm(g, "DRIVERS_LICENSE", withNat).nationality).toBe("VNM");
   });
 
+  it("识别草稿只带 docType（契约 1.4.0：读不出的字段不给）：表单留空让住客填，日本证件国籍先填 JPN", () => {
+    const g = guest({ residesInJapan: true });
+    const draft = {
+      documentId: "d",
+      docType: "DRIVERS_LICENSE",
+      issues: [],
+      agreement: "ALL_MATCH",
+      fields: { docType: "DRIVERS_LICENSE" },
+    } satisfies Schemas["DocAnalysis"];
+    const f = initialForm(g, "DRIVERS_LICENSE", draft);
+    expect(f.fullName).toBe("");
+    expect(f.birthDate).toBe("");
+    expect(f.docNumber).toBe("");
+    expect(f.nationality).toBe("JPN");
+    expect(nationalityDefaulted(draft, "DRIVERS_LICENSE")).toBe(true);
+    expect(validateFields(f, "DRIVERS_LICENSE", true)).toEqual(["fullName", "birthDate", "address", "docNumber"]);
+  });
+
   it("护照号必填、国籍 3 个大写字母", () => {
     const g = guest();
     const f = { ...initialForm(g, "PASSPORT", null), fullName: "A", birthDate: "1990-01-01" };

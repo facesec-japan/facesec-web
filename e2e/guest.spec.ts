@@ -153,8 +153,9 @@ test.describe("住客页的分支（ja）", () => {
     await page.getByRole("button", { name: d["guest.doc.DRIVERS_LICENSE"] }).click();
     await page.getByTestId("doc-input").setInputFiles(DOC);
     await page.getByRole("button", { name: d["guest.doc.use"] }).click();
-    // 住址没把握 → 标出来
-    await expect(page.getByText(d["guest.fields.checkThis"]!)).toBeVisible();
+    // 驾照上没有国籍（识别草稿不给）→ 先填 JPN 并标出来；住址没把握 → 也标出来
+    await expect(page.getByText(d["guest.fields.checkThis"]!)).toHaveCount(2);
+    await expect(page.getByLabel(d["guest.fields.nationality"]!)).toHaveValue("JPN");
     await expect(page.getByLabel(d["guest.fields.terminalLanguage"]!)).toHaveValue("ja");
     await page.getByLabel(d["guest.fields.address"]!).fill("");
     await page.getByRole("button", { name: d["guest.fields.submit"] }).click();

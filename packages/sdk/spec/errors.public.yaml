@@ -1,4 +1,4 @@
-# 生成文件，不要手改。来源：facesec-platform packages/contracts/errors.yaml（契约 1.1.0），只保留公开 API 用到的错误码。
+# 生成文件，不要手改。来源：facesec-platform packages/contracts/errors.yaml（契约 1.4.0），只保留公开 API 用到的错误码。
 # 重新生成：node packages/sdk/scripts/trim-errors.mjs <errors.yaml>
 VALIDATION_FAILED:
   http: 400
