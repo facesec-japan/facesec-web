@@ -1,5 +1,5 @@
 // @vitest-environment node
-// 模拟服务器 = 契约：按 1.1.1 的公开规格逐个校验模拟服务器的响应（状态码要在规格里声明，正文要符合 schema）。
+// 模拟服务器 = 契约：按 1.4.0 的公开规格逐个校验模拟服务器的响应（状态码要在规格里声明，正文要符合 schema）。
 // 这样页面对着模拟服务器开发，接 T4 的真接口时不会因为模拟数据的形状不对而出问题。
 import { readFileSync } from "node:fs";
 import type { AddressInfo } from "node:net";
@@ -65,7 +65,7 @@ async function call(method: string, specPath: string, url: string, opts: { body?
 
 const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Tokyo", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
 
-describe("模拟服务器符合契约 1.1.1", () => {
+describe("模拟服务器符合契约 1.4.0", () => {
   it("物件门户", async () => {
     const r = await call("get", "/public/p/{property}", "/public/p/demo");
     expect(r.status).toBe(200);

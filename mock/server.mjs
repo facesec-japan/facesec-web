@@ -1,4 +1,4 @@
-// 住客页和房东录入页用的模拟服务器（契约 1.1.1 的 /public/p、/public/guest、/public/host-entry）。
+// 住客页和房东录入页用的模拟服务器（契约 1.4.0 的 /public/p、/public/guest、/public/host-entry）。
 // 有状态：对预约 → 人数和同意 → 添加住客 → 证件 → 字段 → 自拍，房东录入的预约住客也能对上。
 // 数据全是假的（见 mock/README.md 的场景表）。照片的字节读完就丢，不存。
 //   node mock/server.mjs           # http://localhost:4020/v1/...
@@ -191,20 +191,21 @@ function guestAuth(req, res) {
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 function analyzeFor(docType, n) {
-  const base = { birthDate: "1990-01-01", docExpiryDate: "2030-12-31", terminalLanguage: undefined };
+  // 识别草稿（契约 1.4.0 GuestRegistryFieldsDraft）：证件上没有的字段不给。日本的驾照、个人编号卡上没有国籍
+  const base = { birthDate: "1990-01-01", docExpiryDate: "2030-12-31" };
   switch (docType) {
     case "PASSPORT":
       return { fields: { ...base, fullName: `SAMPLE GUEST ${n}`, nationality: "USA", sex: "F", docType, docNumber: "XX0000000" }, agreement: "ALL_MATCH", uncertainFields: [], mrzValid: true };
     case "DRIVERS_LICENSE":
       return {
-        fields: { ...base, fullName: "見本 花子", nationality: "JPN", birthDate: "1985-04-01", address: "東京都千代田区千代田1-1（見本）", docType, docNumber: "000000000000" },
+        fields: { ...base, fullName: "見本 花子", birthDate: "1985-04-01", address: "東京都千代田区千代田1-1（見本）", docType, docNumber: "000000000000" },
         agreement: "PARTIAL",
         uncertainFields: ["address"],
         mrzValid: null,
       };
     case "MY_NUMBER_FRONT":
       return {
-        fields: { ...base, fullName: "見本 太郎", nationality: "JPN", birthDate: "1980-01-01", address: "大阪府大阪市北区1-1（見本）", docType, docNumber: null },
+        fields: { ...base, fullName: "見本 太郎", birthDate: "1980-01-01", address: "大阪府大阪市北区1-1（見本）", docType, docNumber: null },
         agreement: "ALL_MATCH",
         uncertainFields: [],
         mrzValid: null,
