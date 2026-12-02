@@ -41,6 +41,7 @@ export function DocumentStep({
   onAnalyzed,
   onUnreadableLimit,
   onTokenInvalid,
+  onOtherDevice,
   reason,
 }: {
   client: ApiClient;
@@ -51,6 +52,8 @@ export function DocumentStep({
   reason?: string;
   onAnalyzed: (docType: DocType, analysis: DocAnalysis | null) => void;
   onTokenInvalid: () => void;
+  /** 这位住客已经在别的端末上开始登记（平台回 404） */
+  onOtherDevice: () => void;
 }) {
   const { t, tError } = useI18n();
   const resident = guest.residesInJapan === true;
@@ -84,6 +87,10 @@ export function DocumentStep({
   function failed(code: string, status: number) {
     if (TOKEN_INVALID_CODES.has(code) || status === 401) {
       onTokenInvalid();
+      return;
+    }
+    if (code === "NOT_FOUND") {
+      onOtherDevice();
       return;
     }
     setError(code);

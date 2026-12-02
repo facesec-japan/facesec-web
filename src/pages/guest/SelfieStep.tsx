@@ -43,6 +43,7 @@ export function SelfieStep({
   onFinished,
   onRetakeDocument,
   onTokenInvalid,
+  onOtherDevice,
 }: {
   client: ApiClient;
   guest: Guest;
@@ -50,6 +51,8 @@ export function SelfieStep({
   /** 证件那边的问题（证件上找不到人脸、证件没被接受）：回到拍证件这一步 */
   onRetakeDocument: (code: string) => void;
   onTokenInvalid: () => void;
+  /** 这位住客已经在别的端末上开始登记（平台回 404） */
+  onOtherDevice: () => void;
 }) {
   const { t, tError, lang } = useI18n();
   const [phase, setPhase] = useState<Phase>(guest.faceMatch === "FAILED" ? { kind: "failed" } : { kind: "intro" });
@@ -59,6 +62,7 @@ export function SelfieStep({
     if (TOKEN_INVALID_CODES.has(code) || status === 401) return onTokenInvalid();
     // 开会话或比对时说证件有问题（契约：DOCUMENT_UNREADABLE = 证件上没找到人脸，不扣次数；DOCUMENT_NOT_UPLOADED = 证件没被接受）
     if (DOCUMENT_PROBLEMS.has(code)) return onRetakeDocument(code);
+    if (code === "NOT_FOUND") return onOtherDevice();
     setError(code);
     setPhase(back);
   };

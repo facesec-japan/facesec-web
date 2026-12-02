@@ -129,8 +129,8 @@ const norm = (s) =>
 
 const DONE = new Set(["ONLINE_DONE", "ARRIVED", "MANUALLY_VERIFIED"]);
 
-function guestReservation(r, lang) {
-  const guests = r.guests.map(publicGuest);
+function guestReservation(r, lang, tok) {
+  const guests = r.guests.map((g) => publicGuest(g, tok));
   const count = r.guestCount ?? 0;
   const allDone = count > 0 && guests.length >= count && guests.every((g) => DONE.has(g.status));
   return {
@@ -155,9 +155,16 @@ function guestReservation(r, lang) {
 }
 
 // 模拟服务器内部用的字段不出现在响应里
-const INTERNAL = new Set(["scenario", "analyzed", "attempts", "docType", "faceTries", "noFaceDone"]);
-function publicGuest(g) {
-  return Object.fromEntries(Object.entries(g).filter(([k]) => !INTERNAL.has(k)));
+const INTERNAL = new Set(["scenario", "analyzed", "attempts", "docType", "faceTries", "noFaceDone", "createdBy"]);
+/**
+ * 和真平台一样（T4 PR #131，T11 G2）：完整 fields、editedFields 只给登记这位住客的令牌；
+ * 同预约的其他令牌只看状态。
+ */
+function publicGuest(g, tok) {
+  const mine = g.createdBy === tok;
+  const out = Object.fromEntries(Object.entries(g).filter(([k]) => !INTERNAL.has(k) && (mine || k !== "fields")));
+  if (!mine) out.editedFields = [];
+  return out;
 }
 
 function hostEntryView(r) {
@@ -185,6 +192,7 @@ function guestAuth(req, res) {
     err(res, 401, tok ? "GUEST_TOKEN_EXPIRED" : "AUTH_REQUIRED");
     return null;
   }
+  req.guestToken = tok;
   return r;
 }
 
@@ -286,7 +294,8 @@ async function handle(req, res) {
   if (p.startsWith("/v1/public/guest/")) {
     const r = guestAuth(req, res);
     if (!r) return;
-    if (p === "/v1/public/guest/reservation" && req.method === "GET") return send(res, 200, guestReservation(r, lang));
+    const tok = req.guestToken;
+    if (p === "/v1/public/guest/reservation" && req.method === "GET") return send(res, 200, guestReservation(r, lang, tok));
     if (p === "/v1/public/guest/reservation" && req.method === "PATCH") {
       const b = await readJson(req);
       if (b.guestCount !== undefined) {
@@ -299,7 +308,7 @@ async function handle(req, res) {
         if (b.consentVersion !== state.consentVersion) return err(res, 422, "CONSENT_REQUIRED", { version: state.consentVersion });
         r.consentVersion = b.consentVersion;
       }
-      return send(res, 200, guestReservation(r, lang));
+      return send(res, 200, guestReservation(r, lang, tok));
     }
     if (p === "/v1/public/guest/guests" && req.method === "POST") {
       const b = await readJson(req);
@@ -317,12 +326,14 @@ async function handle(req, res) {
         arrivedAt: null,
         scenario: r.scenario && r.guests.length === 0 ? r.scenario : null,
         attempts: 0,
+        createdBy: tok,
       };
       r.guests.push(g);
-      return send(res, 201, publicGuest(g));
+      return send(res, 201, publicGuest(g, tok));
     }
     let g;
-    const guestOf = (id) => r.guests.find((x) => x.id === id);
+    // 已经开始填（识别过证件或确认过字段）的住客，只有登记他的令牌能改；别的令牌一律 404（和真平台一样，T11 G2）
+    const guestOf = (id) => r.guests.find((x) => x.id === id && (x.createdBy === tok || (!x.analyzed && !x.fields)));
     if ((mm = m(/^\/v1\/public\/guest\/guests\/([\w-]+)$/)) && req.method === "PUT") {
       if (!(g = guestOf(mm[1]))) return err(res, 404, "NOT_FOUND");
       const b = await readJson(req);
@@ -339,7 +350,7 @@ async function handle(req, res) {
       g.fields = b;
       if (b.terminalLanguage) g.terminalLanguage = b.terminalLanguage;
       g.status = "IN_PROGRESS";
-      return send(res, 200, publicGuest(g));
+      return send(res, 200, publicGuest(g, tok));
     }
     if ((mm = m(/^\/v1\/public\/guest\/guests\/([\w-]+)\/documents$/)) && req.method === "POST") {
       if (!(g = guestOf(mm[1]))) return err(res, 404, "NOT_FOUND");
@@ -398,7 +409,7 @@ async function handle(req, res) {
       g.faceMatch = result;
       if (result === "PASS") g.status = "ONLINE_DONE";
       if (result === "FAILED") g.status = "FAILED";
-      return send(res, 200, { result, attemptsLeft: result === "RETRY" ? 2 - g.faceTries : 0, similarity: result === "PASS" ? 97.5 : 72.1, guest: publicGuest(g) });
+      return send(res, 200, { result, attemptsLeft: result === "RETRY" ? 2 - g.faceTries : 0, similarity: result === "PASS" ? 97.5 : 72.1, guest: publicGuest(g, tok) });
     }
     return err(res, 404, "NOT_FOUND");
   }

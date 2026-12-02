@@ -87,6 +87,7 @@ export function FieldsStep({
   onSaved,
   onRetake,
   onTokenInvalid,
+  onOtherDevice,
 }: {
   client: ApiClient;
   guest: Guest;
@@ -95,6 +96,8 @@ export function FieldsStep({
   onSaved: (g: Guest) => void;
   onRetake: () => void;
   onTokenInvalid: () => void;
+  /** 这位住客已经在别的端末上开始登记（平台回 404） */
+  onOtherDevice: () => void;
 }) {
   const { t, tError } = useI18n();
   const resident = guest.residesInJapan === true;
@@ -129,6 +132,7 @@ export function FieldsStep({
     setBusy(false);
     if (r.ok) onSaved(r.data);
     else if (TOKEN_INVALID_CODES.has(r.code) || r.status === 401) onTokenInvalid();
+    else if (r.code === "NOT_FOUND") onOtherDevice();
     else setError(r.code);
   }
 

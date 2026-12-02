@@ -55,10 +55,17 @@ function fakeClient(session: Partial<Schemas["LivenessSession"]>, results: (Sche
 
 const guest = { id: "g1", isPrimary: true, status: "IN_PROGRESS" } as Schemas["Guest"];
 
-function renderStep(client: ApiClient, onFinished = vi.fn(), onRetakeDocument = vi.fn()) {
+function renderStep(client: ApiClient, onFinished = vi.fn(), onRetakeDocument = vi.fn(), onOtherDevice = vi.fn()) {
   render(
     <I18nProvider initial="ja">
-      <SelfieStep client={client} guest={guest} onFinished={onFinished} onRetakeDocument={onRetakeDocument} onTokenInvalid={vi.fn()} />
+      <SelfieStep
+        client={client}
+        guest={guest}
+        onFinished={onFinished}
+        onRetakeDocument={onRetakeDocument}
+        onTokenInvalid={vi.fn()}
+        onOtherDevice={onOtherDevice}
+      />
     </I18nProvider>,
   );
   return onFinished;
@@ -107,6 +114,16 @@ describe("自拍一步接真活体组件", () => {
     await screen.findByTestId("detector");
     await act(async () => fireEvent.click(screen.getByText("fake-complete")));
     await waitFor(() => expect(retake).toHaveBeenCalledWith("DOCUMENT_UNREADABLE"));
+  });
+
+  it("这位住客在别的端末上开始登记（平台回 404）→ 交给向导显示“别的端末登记中”", async () => {
+    const { client } = fakeClient({ credentialsProvider: "ap-northeast-1:pool" }, ["ERR:NOT_FOUND"]);
+    const other = vi.fn();
+    renderStep(client, vi.fn(), vi.fn(), other);
+    fireEvent.click(screen.getByRole("button", { name: ja["guest.selfie.start"] }));
+    await screen.findByTestId("detector");
+    await act(async () => fireEvent.click(screen.getByText("fake-complete")));
+    await waitFor(() => expect(other).toHaveBeenCalled());
   });
 
   it("没有身份池、也没开模拟 → 不启动，提示稍后再试", async () => {
