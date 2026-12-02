@@ -192,6 +192,6 @@
   "hostEntry.status.CHECKED_IN": "滞在中",
   "hostEntry.status.CHECKED_OUT": "チェックアウト済み",
   "hostEntry.status.NEEDS_HOST_CONFIRMATION": "要確認",
-  "hostEntry.invalidLink": "このリンクは無効です。新しいリンクを担当者にお問い合わせください。",
+  "hostEntry.invalidLink": "このリンクは無効か、有効期限が切れています。新しいリンクを担当者にお問い合わせください。",
   "hostEntry.keepPrivate": "このページのリンクは他の人に共有しないでください。"
 }
