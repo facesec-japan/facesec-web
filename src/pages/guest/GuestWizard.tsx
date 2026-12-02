@@ -19,7 +19,9 @@ type Step =
   | { kind: "document"; guest: Guest; reason?: string }
   | { kind: "fields"; guest: Guest; docType: DocType; analysis: DocAnalysis | null }
   | { kind: "selfie"; guest: Guest }
-  | { kind: "contact" };
+  | { kind: "contact" }
+  /** 这位住客已经在别的端末（别的住客令牌）上开始登记：平台只让那个端末改（T11 G2），这里不能接着做 */
+  | { kind: "otherDevice" };
 
 /** 一位住客的登记：在日本有没有住址 → 证件 → 确认字段（含终端语言）→ 活体自拍比对 */
 export function GuestWizard({
@@ -66,6 +68,11 @@ export function GuestWizard({
     else fail(r.code, r.status);
   }
 
+  const otherDevice = () => {
+    setError(null);
+    setStep({ kind: "otherDevice" });
+  };
+
   const title = index === 0 ? t("guest.list.primary", { n: index + 1 }) : t("guest.list.guestN", { n: index + 1 });
 
   return (
@@ -76,7 +83,7 @@ export function GuestWizard({
         </button>
         <span className="muted">{title}</span>
       </div>
-      {step.kind !== "contact" ? <StepDots step={step.kind} /> : null}
+      {step.kind !== "contact" && step.kind !== "otherDevice" ? <StepDots step={step.kind} /> : null}
       {error ? <ErrorNotice>{tError(error)}</ErrorNotice> : null}
 
       {step.kind === "residency" ? (
@@ -105,6 +112,7 @@ export function GuestWizard({
           onUnreadableLimit={() => setStep({ kind: "contact" })}
           onAnalyzed={(docType, analysis) => setStep({ kind: "fields", guest: step.guest, docType, analysis })}
           onTokenInvalid={onTokenInvalid}
+          onOtherDevice={otherDevice}
         />
       ) : null}
 
@@ -117,7 +125,18 @@ export function GuestWizard({
           onSaved={(g) => setStep({ kind: "selfie", guest: g })}
           onRetake={() => setStep({ kind: "document", guest: step.guest })}
           onTokenInvalid={onTokenInvalid}
+          onOtherDevice={otherDevice}
         />
+      ) : null}
+
+      {step.kind === "otherDevice" ? (
+        <div>
+          <h2>{t("guest.otherDevice.title")}</h2>
+          <ErrorNotice>{t("guest.otherDevice.body")}</ErrorNotice>
+          <button className="secondary" type="button" onClick={onClose}>
+            {t("guest.wizard.back")}
+          </button>
+        </div>
       ) : null}
 
       {step.kind === "contact" ? (
@@ -141,6 +160,7 @@ export function GuestWizard({
             else setStep({ kind: "document", guest: step.guest, reason: code });
           }}
           onTokenInvalid={onTokenInvalid}
+          onOtherDevice={otherDevice}
         />
       ) : null}
     </section>
@@ -155,9 +175,10 @@ function resumeStep(g: Guest | null): Step {
   return { kind: "document", guest: g };
 }
 
-const ORDER: Exclude<Step["kind"], "contact">[] = ["residency", "document", "fields", "selfie"];
+type DotStep = Exclude<Step["kind"], "contact" | "otherDevice">;
+const ORDER: DotStep[] = ["residency", "document", "fields", "selfie"];
 
-function StepDots({ step }: { step: Exclude<Step["kind"], "contact"> }) {
+function StepDots({ step }: { step: DotStep }) {
   const { t } = useI18n();
   const i = ORDER.indexOf(step);
   return (

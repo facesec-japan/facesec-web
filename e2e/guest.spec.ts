@@ -77,10 +77,47 @@ test.describe("住客页的分支（ja）", () => {
     await page.getByLabel(d["guest.match.phoneLast4"]!, { exact: true }).fill("5678");
     await page.getByRole("button", { name: d["guest.match.submit"] }).click();
     await expect(page.getByLabel(d["guest.match.confirmationCode"]!)).toBeVisible();
+    // 不只“同一天多个预约”：对不上太多次后这一天也只收确认码（T4 #131）→ 文案不说原因，提示不知道就问运营方
+    await expect(page.getByText(d["error.GUEST_MATCH_NEEDS_CODE"]!)).toBeVisible();
     await shot(page, "ja-needs-code");
     await page.getByLabel(d["guest.match.confirmationCode"]!).fill("hmccc33333");
     await page.getByRole("button", { name: d["guest.match.submit"] }).click();
     await expect(page.getByRole("heading", { name: d["guest.setup.title"] })).toBeVisible();
+  });
+
+  test("住客在别的端末上开始登记 → 这台不能接着做，提示回原来的端末或联系运营方", async ({ page, browser }) => {
+    // 端末 A：对上预约，第 1 位拍了护照（已识别），停在确认字段
+    await page.goto("/p/demo?room=101");
+    await page.getByLabel(d["guest.match.phoneLast4"]!, { exact: true }).fill("1234");
+    await page.getByRole("button", { name: d["guest.match.submit"] }).click();
+    await page.getByLabel(d["guest.setup.guestCount"]!).selectOption("1");
+    await page.getByLabel(d["guest.setup.consent.agree"]!).check();
+    await page.getByRole("button", { name: d["guest.setup.submit"] }).click();
+    await page.getByRole("button", { name: d["guest.list.start"] }).click();
+    await page.getByRole("button", { name: d["guest.residency.no"] }).click();
+    await page.getByTestId("doc-input").setInputFiles(DOC);
+    await page.getByRole("button", { name: d["guest.doc.use"] }).click();
+    await expect(page.getByRole("heading", { name: d["guest.fields.title"] })).toBeVisible();
+
+    // 端末 B：同一个房间链接重新对上预约（新令牌）→ 列表里看得到状态，看不到 A 填的内容；接着做会被平台拒（404）
+    const ctxB = await browser.newContext({ locale: "ja-JP" });
+    const b = await ctxB.newPage();
+    await b.goto("/p/demo?room=101");
+    await b.getByLabel(d["guest.match.phoneLast4"]!, { exact: true }).fill("1234");
+    await b.getByRole("button", { name: d["guest.match.submit"] }).click();
+    await expect(b.getByText("SAMPLE GUEST 1")).toHaveCount(0);
+    await b.getByRole("button", { name: d["guest.list.continue"] }).click();
+    await b.getByTestId("doc-input").setInputFiles(DOC);
+    await b.getByRole("button", { name: d["guest.doc.use"] }).click();
+    await expect(b.getByRole("heading", { name: d["guest.otherDevice.title"] })).toBeVisible();
+    await shot(b, "ja-other-device");
+    await ctxB.close();
+
+    // 端末 A 照样能接着做完
+    await page.getByRole("button", { name: d["guest.fields.submit"] }).click();
+    await page.getByRole("button", { name: d["guest.selfie.start"] }).click();
+    await page.getByRole("button", { name: d["guest.selfie.mockDone"] }).click();
+    await expect(page.getByRole("heading", { name: d["guest.done.title"] })).toBeVisible();
   });
 
   test("找不到、锁定、限流", async ({ page }) => {
