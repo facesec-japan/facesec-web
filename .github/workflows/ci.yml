@@ -2,6 +2,7 @@
 # Playwright（日英中，用运行器自带的 Chrome，不下载浏览器）；密钥扫描。
 # 只读权限，不部署、不用任何仓库密钥。省 Actions 分钟：同一分支有新提交就取消旧的运行，缓存 pnpm。
 # job 名字 test、secrets 和平台仓库一致（main 的保护规则按这两个名字要求通过）。
+# deps（依赖漏洞，高危和严重失败）由 T9 加（ISSUE-20261202-1018），和 facesec-platform 同一个脚本。全历史密钥扫描在 nightly-security.yml。
 name: CI
 
 on:
@@ -52,3 +53,15 @@ jobs:
         run: |
           docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.24.3 \
             dir /repo --config /repo/.gitleaks.toml --redact --no-banner -v
+
+  # 依赖漏洞：高危、严重让检查失败，中低只报告；暂时修不了的写 .github/audit-ignore.json（原因 + 到期日）
+  deps:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node scripts/audit-deps.mjs
