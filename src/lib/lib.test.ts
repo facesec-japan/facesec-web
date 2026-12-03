@@ -25,7 +25,7 @@ describe("日期", () => {
 describe("语言", () => {
   it("国籍 → 终端语言，不认识的用英语", () => {
     expect(terminalLanguageFor("TWN")).toBe("zh-Hant");
-    expect(terminalLanguageFor("CHN")).toBe("zh-Hans");
+    expect(terminalLanguageFor("CHN")).toBe("zh");
     expect(terminalLanguageFor("NOR")).toBe("en");
     // 终端只有日英中（简繁）韩（老板 12/3），其他国籍用英语
     expect(terminalLanguageFor("KOR")).toBe("ko");

@@ -2,7 +2,7 @@
 openapi: 3.1.0
 info:
   title: FaceSec Platform API
-  version: 1.4.0
+  version: 1.8.0
   summary: 无人值守门店与民宿平台的全部接口（公开、B 端、管理、平台、设备、回调）。
   description: |
     契约正本。分组文件（public / host / admin / platform / device / webhooks）由 scripts/bundle.mjs 合并成 dist/openapi.yaml。
@@ -2138,6 +2138,9 @@ components:
         `X-Acting-Tenant: <tenantId>`，按该租户的 admin 角色判断权限（只限 owner 的操作除外），审计记 actorType = platform 和代的租户。
         没带这个头的平台员工令牌调 /admin/* → 403 PERMISSION_DENIED。
         1.1.1：platform_admin 代租户时**另有 guest.document.view**（看、导出护照复印件；第一步我们代管名簿），仍要再验证（auth_time 5 分钟内），审计记 platform 和代的租户；platform_ops 没有。
+        1.7.0（CR-20261203-1420）：代租户时同时带 `X-Acting-Reason: <理由>`（UTF-8 后 percent-encoding，即 encodeURIComponent；解码后 4–200 字），
+        写进这次请求产生的每条审计（AuditLogEntry.actingReason）；代租户的读操作也按路径记一条 `acting.read` 审计（同一员工、租户、理由、路径 10 分钟内一条）。
+        过渡期（到 staging 启用 WAF 前）缺或不合格只在审计里记 null；之后 /admin/*、/host/* 代租户缺或不合格 → 400 VALIDATION_FAILED（fields 的 path 为 `X-Acting-Reason`）。
     connectAuth:
       type: http
       scheme: bearer
@@ -2509,6 +2512,9 @@ components:
         - ja
         - zh
         - en
+        - ko
+        - zh-Hant
+      description: 界面和终端语言。zh 是简体中文，zh-Hant 是繁体中文（zh-TW、zh-HK 都归它）。ko、zh-Hant 是 1.8.0 加的（老板 12/3 定，ISSUE-20261203-1345 第 1 条 Q4）
     ErrorResponse:
       type: object
       required:
