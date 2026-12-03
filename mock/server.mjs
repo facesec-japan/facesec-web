@@ -332,8 +332,8 @@ async function handle(req, res) {
       return send(res, 201, publicGuest(g, tok));
     }
     let g;
-    // 已经开始填（识别过证件或确认过字段）的住客，只有登记他的令牌能改；别的令牌一律 404（和真平台一样，T11 G2）
-    const guestOf = (id) => r.guests.find((x) => x.id === id && (x.createdBy === tok || (!x.analyzed && !x.fields)));
+    // 住客这一行只有创建它的令牌（会话）能写：传证件、识别、确认字段、活体；别的令牌一律 404（和真平台一样，T4 #131、T11 G2）
+    const guestOf = (id) => r.guests.find((x) => x.id === id && x.createdBy === tok);
     if ((mm = m(/^\/v1\/public\/guest\/guests\/([\w-]+)$/)) && req.method === "PUT") {
       if (!(g = guestOf(mm[1]))) return err(res, 404, "NOT_FOUND");
       const b = await readJson(req);
