@@ -27,6 +27,10 @@ describe("语言", () => {
     expect(terminalLanguageFor("TWN")).toBe("zh-Hant");
     expect(terminalLanguageFor("CHN")).toBe("zh-Hans");
     expect(terminalLanguageFor("NOR")).toBe("en");
+    // 终端只有日英中（简繁）韩（老板 12/3），其他国籍用英语
+    expect(terminalLanguageFor("KOR")).toBe("ko");
+    expect(terminalLanguageFor("THA")).toBe("en");
+    expect(terminalLanguageFor("FRA")).toBe("en");
   });
   it("页面语言：日中英按浏览器，其他用英语", () => {
     expect(detectLang(["zh-TW"])).toBe("zh");
