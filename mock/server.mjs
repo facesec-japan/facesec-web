@@ -1,4 +1,4 @@
-// 住客页和房东录入页用的模拟服务器（契约 1.4.0 的 /public/p、/public/guest、/public/host-entry）。
+// 住客页和房东录入页用的模拟服务器（契约 1.8.0 的 /public/p、/public/guest、/public/host-entry）。
 // 有状态：对预约 → 人数和同意 → 添加住客 → 证件 → 字段 → 自拍，房东录入的预约住客也能对上。
 // 数据全是假的（见 mock/README.md 的场景表）。照片的字节读完就丢，不存。
 //   node mock/server.mjs           # http://localhost:4020/v1/...

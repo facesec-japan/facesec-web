@@ -1,6 +1,6 @@
 {
   "name": "@facesec/sdk",
-  "version": "1.4.0",
+  "version": "1.8.0",
   "private": true,
   "description": "临时本地副本：@facesec/sdk 发到 npm 之前用。来源和替换方法见 spec/SOURCE.md。",
   "license": "MIT",
