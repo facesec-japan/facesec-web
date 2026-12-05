@@ -59,7 +59,7 @@
   "guest.privacy.title": "身份证件和人脸照片的处理",
   "guest.privacy.passport": "护照（在日本没有住址的客人）：根据日本《旅馆业法》，复印件和住宿名簿一起加密保存，从退房日起保存 3 年。",
   "guest.privacy.japaneseId": "驾照、个人编号卡、在留卡（在日本有住址的客人）：人脸比对完成后删除图像，只保存名簿需要的项目。",
-  "guest.privacy.reading": "证件上的文字由日本国内（东京、大阪区域）的 Amazon Web Services 用 AI 分析读取。您的数据不会用于训练 AI。",
+  "guest.privacy.reading": "证件上的文字由日本国内（东京、大阪区域）的 Amazon Web Services 用 AI 分析读取。已设置这些服务不把您的数据用于训练 AI。",
   "guest.privacy.myNumber": "个人编号卡只拍正面。不接受背面（个人番号），拍到会立即删除。",
   "guest.privacy.selfie": "人脸照片（自拍）只用于和证件照比对，不保存。",
   "guest.privacy.checkout": "入口终端上登记的人脸信息，退房后自动删除。",

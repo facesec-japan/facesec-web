@@ -59,7 +59,7 @@
   "guest.privacy.title": "How we handle your ID and face photo",
   "guest.privacy.passport": "Passport (guests without an address in Japan): as required by the Hotel Business Act, a copy is kept encrypted with the guest register for 3 years from the check-out date.",
   "guest.privacy.japaneseId": "Driver's license, My Number card, residence card (guests with an address in Japan): the image is deleted after the face check; only the items required for the register are kept.",
-  "guest.privacy.reading": "Text on your ID is read using AI analysis by Amazon Web Services within Japan (Tokyo and Osaka regions). Your data is not used to train AI.",
+  "guest.privacy.reading": "Text on your ID is read using AI analysis by Amazon Web Services within Japan (Tokyo and Osaka regions). These services are configured not to use your data to train AI.",
   "guest.privacy.myNumber": "Photograph only the front of the My Number card. The back (with the personal number) is not accepted and is deleted immediately if captured.",
   "guest.privacy.selfie": "Your face photo (selfie) is used only to match against your ID photo and is not stored.",
   "guest.privacy.checkout": "Your face data on the entrance terminal is deleted automatically after check-out.",
