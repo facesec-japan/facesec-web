@@ -1,6 +1,6 @@
 import { useI18n } from "../../i18n";
 
-/** 页面上写明证件图像和自拍怎么处理（S6、S8、M14 的说明要求） */
+/** 页面上写明证件图像和自拍怎么处理（S6、S8、M14 的说明要求）；和住客同意书统一版 v1.1 第 3、4 项一致（ISSUE-20261204-1338） */
 export function PrivacyNote() {
   const { t } = useI18n();
   return (
@@ -9,9 +9,11 @@ export function PrivacyNote() {
       <ul>
         <li>{t("guest.privacy.passport")}</li>
         <li>{t("guest.privacy.japaneseId")}</li>
+        <li>{t("guest.privacy.reading")}</li>
         <li>{t("guest.privacy.myNumber")}</li>
         <li>{t("guest.privacy.selfie")}</li>
         <li>{t("guest.privacy.checkout")}</li>
+        <li>{t("guest.privacy.capture")}</li>
       </ul>
     </div>
   );
