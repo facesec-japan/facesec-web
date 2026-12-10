@@ -584,3 +584,48 @@ select:focus-visible {
 .liveness [data-amplify-theme] {
   font-family: inherit;
 }
+
+/* 证件实时取景（ISSUE-1520） */
+.live-capture {
+  display: grid;
+  gap: 8px;
+}
+.live-box {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  max-height: 70vh;
+  overflow: hidden;
+  border-radius: 12px;
+  background: #000;
+}
+.live-box video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.live-frame {
+  position: absolute;
+  border: 3px solid rgba(255, 255, 255, 0.9);
+  border-radius: 10px;
+  box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.45);
+  transition: border-color 0.2s;
+}
+.live-frame.good {
+  border-color: #22c55e;
+}
+.live-hint {
+  position: absolute;
+  left: 50%;
+  bottom: 12px;
+  transform: translateX(-50%);
+  max-width: 92%;
+  margin: 0;
+  padding: 6px 12px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.65);
+  color: #fff;
+  font-size: 0.95rem;
+  text-align: center;
+}
