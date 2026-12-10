@@ -5,6 +5,7 @@ import { toUploadJpeg } from "../../lib/image";
 import { useI18n, type MessageKey } from "../../i18n";
 import { TOKEN_INVALID_CODES } from "./session";
 import { addUnreadable, resetUnreadable, UNREADABLE_LIMIT } from "./unreadable";
+import { LiveCapture, type CaptureResult } from "./capture/LiveCapture";
 
 type Guest = Schemas["Guest"];
 type DocType = Schemas["DocType"];
@@ -33,6 +34,19 @@ const ISSUE_KEY: Record<Issue, MessageKey> = {
 
 
 type Phase = { kind: "pick" } | { kind: "preview"; file: File; url: string } | { kind: "working"; label: MessageKey };
+
+/** 识别一次的结果：过了、过了但有轻微问题、要重拍（带原因）、已交给上层处理（令牌失效、别的端末、到上限） */
+type Outcome =
+  | { kind: "ok"; analysis: DocAnalysis }
+  | { kind: "soft"; analysis: DocAnalysis }
+  | { kind: "retry"; code: string }
+  | { kind: "handled" };
+
+/** 实时取景时读不出的次数上限：自动拍的次数多，比手动拍多给一次（ISSUE-1520：两到三次不过再联系运营方） */
+const LIVE_UNREADABLE_LIMIT = UNREADABLE_LIMIT + 1;
+
+/** 浏览器能开相机就先用实时取景；不能（老浏览器、没给权限）就回到拍照/选图 */
+const canLive = () => typeof navigator !== "undefined" && !!navigator.mediaDevices?.getUserMedia;
 
 /** 拍证件 → 直传 → 识别。照片只在内存里，处理完就丢掉 */
 export function DocumentStep({
@@ -64,6 +78,7 @@ export function DocumentStep({
   const issues: Issue[] = soft?.issues ?? [];
   const [error, setError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const [live, setLive] = useState(canLive);
 
   // 预览用的地址用完就释放
   useEffect(() => {
@@ -85,26 +100,18 @@ export function DocumentStep({
   }
 
   function failed(code: string, status: number) {
-    if (TOKEN_INVALID_CODES.has(code) || status === 401) {
-      onTokenInvalid();
-      return;
-    }
-    if (code === "NOT_FOUND") {
-      onOtherDevice();
-      return;
-    }
+    if (stop(code, status).kind === "handled") return;
     setError(code);
     retake();
   }
 
-  async function send(file: File, type: DocType) {
-    setPhase({ kind: "working", label: "guest.doc.uploading" });
+  /** 缩图、直传、识别。不动页面状态，结果交给调用方（拍照/选图、实时取景各自处理） */
+  async function submit(file: Blob, type: DocType, limit: number): Promise<Outcome> {
     let jpeg: Blob;
     try {
       jpeg = await toUploadJpeg(file);
     } catch {
-      failed("IMAGE_UNSUPPORTED", 0);
-      return;
+      return { kind: "retry", code: "IMAGE_UNSUPPORTED" };
     }
     const created = await run<{ documentId: string; upload: Schemas["UploadTarget"] }>(
       client.POST("/public/guest/guests/{guestId}/documents", {
@@ -112,38 +119,78 @@ export function DocumentStep({
         body: { docType: type, contentType: "image/jpeg" },
       }),
     );
-    if (!created.ok) return failed(created.code, created.status);
+    if (!created.ok) return stop(created.code, created.status);
     const { documentId, upload } = created.data;
     try {
       const put = await fetch(upload.url, { method: upload.method, headers: upload.headers, body: jpeg });
-      if (!put.ok) return failed("UPLOAD_FAILED", 0);
+      if (!put.ok) return { kind: "retry", code: "UPLOAD_FAILED" };
     } catch {
-      return failed("NETWORK_ERROR", 0);
+      return { kind: "retry", code: "NETWORK_ERROR" };
     }
-    setPhase({ kind: "working", label: "guest.doc.analyzing" });
     const analyzed = await run<DocAnalysis>(
       client.POST("/public/guest/documents/{documentId}/analyze", { params: { path: { documentId } } }),
     );
     if (!analyzed.ok) {
       if (analyzed.code === "DOCUMENT_UNREADABLE") {
         // 两路都读不出：再拍一次；连续到上限就请住客联系运营方（服务端这时不接受证件，手填也走不完）
-        if (addUnreadable(guest.id) >= UNREADABLE_LIMIT) {
+        if (addUnreadable(guest.id) >= limit) {
           onUnreadableLimit();
-          return;
+          return { kind: "handled" };
         }
-        setError("DOCUMENT_UNREADABLE_RETAKE");
-        retake();
-        return;
+        return { kind: "retry", code: "DOCUMENT_UNREADABLE_RETAKE" };
       }
-      return failed(analyzed.code, analyzed.status);
+      return stop(analyzed.code, analyzed.status);
     }
     resetUnreadable(guest.id);
-    if (analyzed.data.issues.length > 0) {
-      setSoft(analyzed.data);
+    return analyzed.data.issues.length > 0 ? { kind: "soft", analysis: analyzed.data } : { kind: "ok", analysis: analyzed.data };
+  }
+
+  /** 令牌失效、别的端末：交给上层；其他错误要重拍 */
+  function stop(code: string, status: number): Outcome {
+    if (TOKEN_INVALID_CODES.has(code) || status === 401) {
+      onTokenInvalid();
+      return { kind: "handled" };
+    }
+    if (code === "NOT_FOUND") {
+      onOtherDevice();
+      return { kind: "handled" };
+    }
+    return { kind: "retry", code };
+  }
+
+  /** 拍照/选图：送出时整页显示进度 */
+  async function send(file: File, type: DocType) {
+    setPhase({ kind: "working", label: "guest.doc.analyzing" });
+    const o = await submit(file, type, UNREADABLE_LIMIT);
+    if (o.kind === "handled") return;
+    if (o.kind === "retry") return failed(o.code, 0);
+    if (o.kind === "soft") {
+      setSoft(o.analysis);
       retake();
       return;
     }
-    onAnalyzed(type, analyzed.data);
+    onAnalyzed(type, o.analysis);
+  }
+
+  /** 实时取景：相机不关，结果变成画面上的一句提示 */
+  async function sendLive(jpeg: Blob, type: DocType): Promise<CaptureResult> {
+    setError(null);
+    const o = await submit(jpeg, type, LIVE_UNREADABLE_LIMIT);
+    if (o.kind === "handled") return { ok: true };
+    if (o.kind === "ok") {
+      onAnalyzed(type, o.analysis);
+      return { ok: true };
+    }
+    if (o.kind === "soft") {
+      // 平台已接受，只是有轻微问题：留在相机，可以再拍，也可以就用这张
+      setSoft(o.analysis);
+      return { ok: false, hint: ISSUE_KEY[o.analysis.issues[0]!] };
+    }
+    if (o.code === "DOCUMENT_UNREADABLE_RETAKE") {
+      return { ok: false, hint: type === "PASSPORT" ? "guest.capture.retry.mrz" : "guest.capture.retry.card" };
+    }
+    setError(o.code);
+    return { ok: false, hint: "guest.capture.hint.retry" };
   }
 
   if (resident && !docType) {
@@ -162,17 +209,23 @@ export function DocumentStep({
     );
   }
   const type = docType ?? "PASSPORT";
-
-  return (
-    <div>
-      <h2>{t("guest.doc.title", { doc: t(DOC_LABEL[type]) })}</h2>
+  const tips = (
+    <>
       <ul className="tips">
         <li>{t(type === "PASSPORT" ? "guest.doc.tip.passport" : "guest.doc.tip.card")}</li>
         <li>{t("guest.doc.tip.light")}</li>
         <li>{t("guest.doc.tip.corners")}</li>
       </ul>
-      {type === "MY_NUMBER_FRONT" ? <InfoNotice>{t("guest.doc.myNumberWarning")}</InfoNotice> : null}
       <p className="muted small">{t(type === "PASSPORT" ? "guest.privacy.passport" : "guest.privacy.japaneseId")}</p>
+    </>
+  );
+
+  return (
+    <div>
+      <h2>{t("guest.doc.title", { doc: t(DOC_LABEL[type]) })}</h2>
+      {type === "MY_NUMBER_FRONT" ? <InfoNotice>{t("guest.doc.myNumberWarning")}</InfoNotice> : null}
+      {/* 实时取景时画面上有提示，说明放到相机下面，让相机在手机首屏里 */}
+      {!(live && phase.kind === "pick") ? tips : null}
 
       {soft && phase.kind === "pick" ? (
         <InfoNotice>
@@ -208,7 +261,25 @@ export function DocumentStep({
         </div>
       ) : null}
 
-      {phase.kind === "pick" ? (
+      {phase.kind === "pick" && live ? (
+        <>
+          <LiveCapture
+            key={type}
+            shape={type === "PASSPORT" ? "PASSPORT" : "CARD"}
+            onCapture={(jpeg) => sendLive(jpeg, type)}
+            onUnavailable={() => setLive(false)}
+            onUseFile={() => setLive(false)}
+          />
+          {tips}
+          {resident ? (
+            <button className="link" type="button" onClick={() => setDocType(null)}>
+              {t("guest.doc.changeType")}
+            </button>
+          ) : null}
+        </>
+      ) : null}
+
+      {phase.kind === "pick" && !live ? (
         <>
           <label className="primary button-like capture">
             {t("guest.doc.capture")}
