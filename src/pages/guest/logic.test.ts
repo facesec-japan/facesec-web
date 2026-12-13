@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { buildMatchBody, interpretMatch, normalizePhone, parseLinkToken, parseRoom, validateMatch, type MatchForm } from "./matchLogic";
 import { guestSlots, isAllDone, needsSetup } from "./progress";
 import { initialForm, nationalityDefaulted, toFields, validateFields } from "./FieldsStep";
-import { loadToken, sessionKey } from "./session";
+import { loadSession, loadToken, sessionKey } from "./session";
 import { addUnreadable, resetUnreadable, unreadableCount, UNREADABLE_LIMIT } from "./unreadable";
 import type { Schemas } from "../../lib/api";
 
@@ -56,6 +56,13 @@ describe("对预约", () => {
     expect(interpretMatch(fail("GUEST_LINK_LOCKED")).kind).toBe("linkLocked");
     expect(interpretMatch(fail("GUEST_MATCH_LOCKED", { retryAfterSeconds: 61 }))).toEqual({ kind: "rateLimited", retryAfterMinutes: 2 });
     expect(interpretMatch(fail("UPSTREAM_UNAVAILABLE")).kind).toBe("error");
+  });
+
+  it("对上了但令牌已到期（已过退房）→ ended，不保存令牌", () => {
+    const ok = (expiresAt: string) => ({ ok: true as const, status: 200, data: { token: "t", expiresAt, reservationId: "r" } });
+    const now = Date.parse("2026-12-13T12:00:00Z");
+    expect(interpretMatch(ok("2026-12-11T01:00:00.000Z"), now)).toEqual({ kind: "ended" });
+    expect(interpretMatch(ok("2026-12-14T01:00:00.000Z"), now).kind).toBe("matched");
   });
 });
 
@@ -155,6 +162,14 @@ describe("住客令牌", () => {
     expect(localStorage.getItem(key)).toBeNull();
     localStorage.setItem(key, JSON.stringify({ token: "y", expiresAt: "2999-01-01T00:00:00Z", reservationId: "r" }));
     expect(loadToken(key)?.token).toBe("y");
+  });
+
+  it("保存过的令牌到期 → expired，回到对预约时提示", () => {
+    const key = sessionKey("p1", "102");
+    expect(loadSession(key)).toEqual({ token: undefined, expired: false });
+    localStorage.setItem(key, JSON.stringify({ token: "x", expiresAt: "2000-01-01T00:00:00Z", reservationId: "r" }));
+    expect(loadSession(key)).toEqual({ token: undefined, expired: true });
+    expect(loadSession(key)).toEqual({ token: undefined, expired: false });
   });
 });
 

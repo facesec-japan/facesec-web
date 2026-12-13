@@ -156,6 +156,10 @@ export function MatchForm({ client, property, portal, room, linkToken, onMatched
               ) : (
                 tError("GUEST_MATCH_LOCKED")
               )
+            ) : outcome.kind === "ended" ? (
+              <>
+                {t("guest.match.ended")} {t("guest.contactOperator")}
+              </>
             ) : outcome.kind === "error" ? (
               tError(outcome.code, outcome.params)
             ) : null}

@@ -136,6 +136,30 @@ test.describe("住客页的分支（ja）", () => {
     await expect(page.getByText(d["guest.contactOperator"]!)).toBeVisible();
   });
 
+  test("已过退房的预约 → 说清楚，不一闪回到输入框；令牌失效 → 回到对预约并提示", async ({ page, request }) => {
+    await page.goto("/p/demo?room=101");
+    const phone = page.getByLabel(d["guest.match.phoneLast4"]!, { exact: true });
+    const date = page.getByLabel(d["guest.match.checkInDate"]!, { exact: true });
+    const submit = page.getByRole("button", { name: d["guest.match.submit"] });
+    const today = await date.inputValue();
+    const threeDaysAgo = new Date(Date.parse(`${today}T00:00:00Z`) - 3 * 86_400_000).toISOString().slice(0, 10);
+    await date.fill(threeDaysAgo);
+    await phone.fill("7777");
+    await submit.click();
+    await expect(page.getByRole("alert")).toContainText(d["guest.match.ended"]!);
+    await expect(phone).toHaveValue("7777");
+
+    // 正常对上 → 平台那边令牌作废（这里用重置模拟服务器代替）→ 重新打开 → 回到对预约并提示
+    await date.fill(today);
+    await phone.fill("1234");
+    await submit.click();
+    await expect(page.getByRole("heading", { name: d["guest.setup.title"] })).toBeVisible();
+    await request.post("http://localhost:4020/__reset");
+    await page.reload();
+    await expect(page.getByText(d["guest.session.expired"]!)).toBeVisible();
+    await expect(page.getByRole("button", { name: d["guest.match.submit"] })).toBeVisible();
+  });
+
   test("证件有反光可以就用这张；在留卡连续 2 次读不出 → 请联系运营方", async ({ page }) => {
     await page.goto("/p/demo?room=102");
     await page.getByLabel(d["guest.match.phoneLast4"]!, { exact: true }).fill("5678");

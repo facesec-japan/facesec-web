@@ -43,6 +43,8 @@
   "guest.match.confirmationCode.hint": "Your Airbnb confirmation code (e.g. HMABC12345), shown in the reservation details.",
   "guest.match.required": "This field is required.",
   "guest.match.notFound.hint": "Please also check the check-in date and what you entered.",
+  "guest.match.ended": "This reservation is past its check-out date, so guests can no longer be registered. Please check that the check-in date is correct.",
+  "guest.session.expired": "Your previous reservation check has expired. Please find your reservation again.",
   "guest.match.rateLimited": "Too many failed attempts. Please try again in about {minutes} minutes.",
   "guest.match.submit": "Find reservation",
   "guest.reservation.room": "Room",

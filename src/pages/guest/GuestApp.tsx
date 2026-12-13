@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useParams, useSearchParams } from "react-router";
 import { BrandFrame } from "../../components/BrandFrame";
-import { ErrorNotice, Loading } from "../../components/Notice";
+import { ErrorNotice, InfoNotice, Loading } from "../../components/Notice";
 import { makeClient, run, type Schemas } from "../../lib/api";
 import { useI18n } from "../../i18n";
 import { MatchForm } from "./MatchForm";
@@ -65,10 +65,11 @@ export function GuestApp() {
   return (
     <BrandFrame brand={p.tenant}>
       {session.token ? (
-        <ReservationFlow client={client} portal={p} onTokenInvalid={session.clear} onConsentOutdated={() => setPortalRev((n) => n + 1)} />
+        <ReservationFlow client={client} portal={p} onTokenInvalid={session.invalidate} onConsentOutdated={() => setPortalRev((n) => n + 1)} />
       ) : (
         <>
           <PortalIntro portal={p} room={room} />
+          {session.expired ? <InfoNotice>{t("guest.session.expired")}</InfoNotice> : null}
           <MatchForm client={publicClient} property={property} portal={p} room={room} linkToken={linkToken} onMatched={session.save} />
         </>
       )}
