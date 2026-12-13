@@ -160,6 +160,23 @@ test.describe("住客页的分支（ja）", () => {
     await expect(page.getByRole("button", { name: d["guest.match.submit"] })).toBeVisible();
   });
 
+  test.describe("在 LINE 里打开", () => {
+    test.use({ userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Safari Line/14.20.0" });
+    test("对预约之前提示改用 Safari / Chrome，按钮带 openExternalBrowser=1", async ({ page }) => {
+      await page.goto("/p/demo?room=102");
+      const notice = page.getByTestId("in-app-notice");
+      await expect(notice).toContainText(d["guest.inApp.notice"]!);
+      await expect(notice.getByRole("link", { name: d["guest.inApp.open"] })).toHaveAttribute("href", /room=102&openExternalBrowser=1$/);
+      await expect(page.getByRole("button", { name: d["guest.match.submit"] })).toBeVisible();
+    });
+  });
+
+  test("普通浏览器不提示", async ({ page }) => {
+    await page.goto("/p/demo?room=102");
+    await expect(page.getByRole("button", { name: d["guest.match.submit"] })).toBeVisible();
+    await expect(page.getByTestId("in-app-notice")).toHaveCount(0);
+  });
+
   test("证件有反光可以就用这张；在留卡连续 2 次读不出 → 请联系运营方", async ({ page }) => {
     await page.goto("/p/demo?room=102");
     await page.getByLabel(d["guest.match.phoneLast4"]!, { exact: true }).fill("5678");
