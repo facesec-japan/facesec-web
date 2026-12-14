@@ -7,6 +7,8 @@ import { assess, DEFAULT_THRESHOLDS, LAYOUT, SteadyTimer, toGray, type DocShape,
  * 打开就是后置相机；每 250ms 在取景框里算一次清晰度、反光、在不在框里、拿稳没有，底下只出一句提示；
  * 连续合格约 0.5 秒自动拍一张（框和四周留一点边），交给上层上传、识别；识别期间相机不关，画面显示“確認中”。
  * 帧只在内存里算，不存、不传；只上传自动拍的那一张。
+ * 自动拍只在“读不出”之后接着来（那边有次数上限）；轻微问题、其他错误之后，或连续 3 次不是 ok，就停自动拍、出快门（T11 12/14）。
+ * 页面切到后台就关相机，回来再开（相机灯不一直亮着）。
  */
 
 /** 取景框占画面宽度的比例 */
@@ -20,8 +22,17 @@ const MARGIN = 0.06;
 /** 多久没自动拍就出快门按钮 */
 const MANUAL_AFTER_MS = 15_000;
 const TICK_MS = 250;
+/** 连续几次不是 ok 就停自动拍，只出快门 */
+const AUTO_FAIL_LIMIT = 3;
 
-export type CaptureResult = { ok: true } | { ok: false; hint: MessageKey };
+export type CaptureResult =
+  | { ok: true }
+  | {
+      ok: false;
+      hint: MessageKey;
+      /** 下一张还能不能自动拍：读不出（有次数上限）可以；轻微问题、其他错误要住客自己按快门，免得拿着不动就一直拍、一直识别 */
+      auto?: boolean;
+    };
 
 const HINT_KEY: Record<Hint, MessageKey> = {
   fitFrame: "guest.capture.hint.fitFrame",
@@ -73,6 +84,7 @@ export function LiveCapture({
   const [checking, setChecking] = useState(false);
   const [manual, setManual] = useState(false);
   const busy = useRef(false);
+  const auto = useRef(true);
   const captureRef = useRef<() => void>(() => {});
   const aspect = LAYOUT[shape].aspect;
 
@@ -81,6 +93,8 @@ export function LiveCapture({
     let timer: number | undefined;
     let manualTimer: number | undefined;
     let stopped = false;
+    let starting = false;
+    let fails = 0;
     const steady = new SteadyTimer();
     let prev: Gray | null = null;
     const small = document.createElement("canvas");
@@ -113,9 +127,16 @@ export function LiveCapture({
       const blob = await new Promise<Blob | null>((r) => c.toBlob(r, "image/jpeg", 0.92));
       c.width = 0;
       c.height = 0;
-      const res = blob ? await onCapture(blob) : ({ ok: false, hint: "guest.capture.hint.retry" } as const);
+      const res: CaptureResult = blob ? await onCapture(blob) : { ok: false, hint: "guest.capture.hint.retry" };
       if (stopped) return;
-      if (!res.ok) setServerHint(res.hint);
+      if (!res.ok) {
+        setServerHint(res.hint);
+        fails += 1;
+        if (!res.auto || fails >= AUTO_FAIL_LIMIT) {
+          auto.current = false;
+          setManual(true);
+        }
+      }
       steady.reset();
       prev = null;
       busy.current = false;
@@ -143,36 +164,60 @@ export function LiveCapture({
       const a = assess(gray, prev, shape, inner, DEFAULT_THRESHOLDS);
       prev = gray;
       setHint(a.hint);
-      if (steady.push(a.hint === "ok", performance.now())) void snap();
+      if (steady.push(a.hint === "ok", performance.now()) && auto.current) void snap();
     };
 
-    (async () => {
+    const startCamera = async () => {
+      if (starting || stream) return;
+      starting = true;
       try {
         if (!navigator.mediaDevices?.getUserMedia) throw new Error("no getUserMedia");
-        stream = await navigator.mediaDevices.getUserMedia({
+        const s = await navigator.mediaDevices.getUserMedia({
           audio: false,
           video: { facingMode: { ideal: "environment" }, width: { ideal: 2560 }, height: { ideal: 1440 } },
         });
-        if (stopped) {
-          stream.getTracks().forEach((tr) => tr.stop());
+        // 等相机的时候离开了这一步、或切到了后台：马上关掉
+        if (stopped || document.hidden) {
+          s.getTracks().forEach((tr) => tr.stop());
           return;
         }
+        stream = s;
         const v = videoRef.current;
         if (!v) return;
-        v.srcObject = stream;
+        v.srcObject = s;
         await v.play().catch(() => {});
         timer = window.setInterval(tick, TICK_MS);
-        manualTimer = window.setTimeout(() => setManual(true), MANUAL_AFTER_MS);
+        manualTimer ??= window.setTimeout(() => setManual(true), MANUAL_AFTER_MS);
       } catch {
         if (!stopped) onUnavailable();
+      } finally {
+        starting = false;
       }
-    })();
+    };
+
+    const stopCamera = () => {
+      window.clearInterval(timer);
+      timer = undefined;
+      stream?.getTracks().forEach((tr) => tr.stop());
+      stream = null;
+      const v = videoRef.current;
+      if (v) v.srcObject = null;
+      steady.reset();
+      prev = null;
+    };
+
+    const onVisibility = () => {
+      if (document.hidden) stopCamera();
+      else if (!stopped) void startCamera();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    void startCamera();
 
     return () => {
       stopped = true;
-      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisibility);
+      stopCamera();
       window.clearTimeout(manualTimer);
-      stream?.getTracks().forEach((tr) => tr.stop());
       small.width = 0;
       small.height = 0;
     };

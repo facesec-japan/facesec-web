@@ -16,11 +16,16 @@ export const fake = (name: string) => ({
   },
 });
 
-export async function toPassportStep(page: Page) {
+/** retake：模拟服务器第一次识别给轻微问题（反光）的预约（102、5678、HMBBB22222） */
+export async function toPassportStep(page: Page, reservation: "plain" | "retake" = "plain") {
   await page.request.post("http://localhost:4020/__reset");
-  await page.goto("/p/demo?room=101");
-  await page.getByLabel(d["guest.match.phoneLast4"]!, { exact: true }).fill("1234");
+  await page.goto(reservation === "retake" ? "/p/demo?room=102" : "/p/demo?room=101");
+  await page.getByLabel(d["guest.match.phoneLast4"]!, { exact: true }).fill(reservation === "retake" ? "5678" : "1234");
   await page.getByRole("button", { name: d["guest.match.submit"] }).click();
+  if (reservation === "retake") {
+    await page.getByLabel(d["guest.match.confirmationCode"]!).fill("HMBBB22222");
+    await page.getByRole("button", { name: d["guest.match.submit"] }).click();
+  }
   await page.getByLabel(d["guest.setup.guestCount"]!).selectOption("1");
   await page.getByLabel(d["guest.setup.consent.agree"]!).check();
   await page.getByRole("button", { name: d["guest.setup.submit"] }).click();

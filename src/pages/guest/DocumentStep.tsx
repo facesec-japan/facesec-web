@@ -182,12 +182,13 @@ export function DocumentStep({
       return { ok: true };
     }
     if (o.kind === "soft") {
-      // 平台已接受，只是有轻微问题：留在相机，可以再拍，也可以就用这张
+      // 平台已接受，只是有轻微问题：留在相机，可以按快门再拍，也可以就用这张（不再自动拍，免得顶掉已接受的这张）
       setSoft(o.analysis);
       return { ok: false, hint: ISSUE_KEY[o.analysis.issues[0]!] };
     }
     if (o.code === "DOCUMENT_UNREADABLE_RETAKE") {
-      return { ok: false, hint: type === "PASSPORT" ? "guest.capture.retry.mrz" : "guest.capture.retry.card" };
+      // 读不出：可以接着自动拍（连续读不出到上限就请联系运营方）
+      return { ok: false, hint: type === "PASSPORT" ? "guest.capture.retry.mrz" : "guest.capture.retry.card", auto: true };
     }
     setError(o.code);
     return { ok: false, hint: "guest.capture.hint.retry" };
