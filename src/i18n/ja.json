@@ -43,6 +43,8 @@
   "guest.match.confirmationCode.hint": "Airbnb の予約確認コード（例: HMABC12345）。予約の詳細画面に表示されています。",
   "guest.match.required": "入力してください。",
   "guest.match.notFound.hint": "チェックイン日と入力内容もご確認ください。",
+  "guest.match.ended": "このご予約はチェックアウト日を過ぎているため、登録できません。チェックイン日が正しいかご確認ください。",
+  "guest.session.expired": "前回のご予約確認は有効期限が切れました。お手数ですが、もう一度ご予約を確認してください。",
   "guest.match.rateLimited": "入力の誤りが続いたため、一時的にロックしています。約 {minutes} 分後にもう一度お試しください。",
   "guest.match.submit": "予約を確認する",
   "guest.reservation.room": "お部屋",

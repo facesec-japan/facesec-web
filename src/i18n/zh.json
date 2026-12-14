@@ -43,6 +43,8 @@
   "guest.match.confirmationCode.hint": "Airbnb 的预约确认码（例如 HMABC12345），在预约详情里可以看到。",
   "guest.match.required": "请填写。",
   "guest.match.notFound.hint": "也请确认入住日期和填写的内容。",
+  "guest.match.ended": "这个预约已过退房日期，不能再登记。请确认入住日期是否正确。",
+  "guest.session.expired": "上次的预约确认已失效，请重新确认预约。",
   "guest.match.rateLimited": "输错次数过多，已暂时锁定。请约 {minutes} 分钟后再试。",
   "guest.match.submit": "查找预约",
   "guest.reservation.room": "房间",

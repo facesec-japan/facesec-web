@@ -87,6 +87,8 @@ function newState() {
       res({ room: "102", checkInDate: today(), checkOutDate: today(3), phoneLast4: "5678", confirmationCode: "HMCCC33333" }),
       res({ room: "101", checkInDate: today(), checkOutDate: today(1), phoneLast4: "0000", confirmationCode: "HMDDD44444", locked: true }),
       res({ room: null, propertyCode: "01", checkInDate: today(), checkOutDate: today(1), phoneLast4: "4321", confirmationCode: "HMEEE55555" }),
+      // 已过退房：平台照样发令牌（到期时刻已过），页面要说“已过退房日期”
+      res({ room: "101", checkInDate: today(-3), checkOutDate: today(-1), phoneLast4: "7777", confirmationCode: "HMFFF66666" }),
     ],
     tokens: new Map(), // token → reservationId
     documents: new Map(), // documentId → { guestId, docType, uploaded }

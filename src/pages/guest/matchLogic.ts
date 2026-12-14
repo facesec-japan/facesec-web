@@ -66,6 +66,8 @@ export function buildMatchBody(form: MatchForm, ctx: MatchContext, needsCode: bo
 
 export type MatchOutcome =
   | { kind: "matched"; token: GuestToken }
+  /** 对上了，但令牌已经到期（预约已过退房）：不保存令牌，告诉住客滞在期间已结束 */
+  | { kind: "ended" }
   | { kind: "needsCode" }
   | { kind: "notFound" }
   | { kind: "linkLocked" }
@@ -73,8 +75,13 @@ export type MatchOutcome =
   | { kind: "error"; code: string; params: Record<string, unknown> };
 
 /** 对预约的结果 → 页面要做什么（契约 1.1.1 matchReservation） */
-export function interpretMatch(res: ApiResult<GuestToken>): MatchOutcome {
-  if (res.ok) return { kind: "matched", token: res.data };
+export function interpretMatch(res: ApiResult<GuestToken>, now = Date.now()): MatchOutcome {
+  if (res.ok) {
+    // 平台对已过退房的预约也发令牌（到期时刻 = 退房时刻），拿着它取预约会 401；在这里先拦下，免得页面一闪又回到输入框
+    const exp = Date.parse(res.data.expiresAt);
+    if (Number.isFinite(exp) && exp <= now) return { kind: "ended" };
+    return { kind: "matched", token: res.data };
+  }
   switch (res.code) {
     case "GUEST_MATCH_NEEDS_CODE":
       return { kind: "needsCode" };
