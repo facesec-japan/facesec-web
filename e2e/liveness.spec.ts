@@ -32,6 +32,8 @@ test("真活体组件：按需加载、日语、出错回到开始", async ({ pa
   await page.getByRole("button", { name: d["guest.setup.submit"] }).click();
   await page.getByRole("button", { name: d["guest.list.start"] }).click();
   await page.getByRole("button", { name: d["guest.residency.no"] }).click();
+  // 有（假的）摄像头时先出实时取景；这里测活体，证件走“选照片”
+  await page.getByRole("button", { name: d["guest.capture.useFile"] }).click();
   await page.getByTestId("doc-input").setInputFiles(DOC);
   await page.getByRole("button", { name: d["guest.doc.use"] }).click();
   await page.getByLabel(d["guest.fields.fullName"]!).fill("SAMPLE REAL GUEST");
