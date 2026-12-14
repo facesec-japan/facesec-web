@@ -160,6 +160,35 @@ test.describe("住客页的分支（ja）", () => {
     await expect(page.getByRole("button", { name: d["guest.match.submit"] })).toBeVisible();
   });
 
+  test.describe("用电脑打开", () => {
+    test.use({
+      isMobile: false,
+      hasTouch: false,
+      viewport: { width: 1280, height: 800 },
+      deviceScaleFactor: 1,
+      userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+    });
+    test("先劝换手机、给二维码；点「このまま続ける」照旧能对预约", async ({ page }) => {
+      await page.goto("/p/demo?room=101");
+      const notice = page.getByTestId("desktop-notice");
+      await expect(notice.getByRole("heading", { name: d["guest.desktop.title"] })).toBeVisible();
+      await expect(page.getByRole("img", { name: d["guest.desktop.qrAlt"] })).toBeVisible();
+      await expect(page.getByRole("button", { name: d["guest.match.submit"] })).toHaveCount(0);
+      await page.screenshot({ path: "test-results/screens/ja-desktop-notice.png", fullPage: true });
+      await notice.getByRole("button", { name: d["guest.desktop.continue"] }).click();
+      await expect(notice).toHaveCount(0);
+      await page.getByLabel(d["guest.match.phoneLast4"]!, { exact: true }).fill("1234");
+      await page.getByRole("button", { name: d["guest.match.submit"] }).click();
+      await expect(page.getByRole("heading", { name: d["guest.setup.title"] })).toBeVisible();
+    });
+  });
+
+  test("手机上不劝", async ({ page }) => {
+    await page.goto("/p/demo?room=101");
+    await expect(page.getByRole("button", { name: d["guest.match.submit"] })).toBeVisible();
+    await expect(page.getByTestId("desktop-notice")).toHaveCount(0);
+  });
+
   test("证件有反光可以就用这张；在留卡连续 2 次读不出 → 请联系运营方", async ({ page }) => {
     await page.goto("/p/demo?room=102");
     await page.getByLabel(d["guest.match.phoneLast4"]!, { exact: true }).fill("5678");

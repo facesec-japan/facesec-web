@@ -629,3 +629,14 @@ select:focus-visible {
   font-size: 0.95rem;
   text-align: center;
 }
+
+/* 电脑打开时劝换手机（ISSUE-20261214-2327） */
+.desktop-notice {
+  text-align: center;
+}
+.desktop-qr {
+  display: block;
+  width: 220px;
+  height: 220px;
+  margin: 16px auto;
+}
