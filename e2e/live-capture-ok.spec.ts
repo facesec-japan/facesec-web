@@ -9,3 +9,21 @@ test("实时取景：自动拍 → 确认字段", async ({ page }) => {
   await page.screenshot({ path: "test-results/screens/ja-live-capture.png", fullPage: true });
   await expect(page.getByRole("heading", { name: d["guest.fields.title"] })).toBeVisible({ timeout: 20_000 });
 });
+
+test("实时取景：轻微问题（反光）之后不再自动拍，出快门；按了再拍 → 确认字段", async ({ page }) => {
+  let analyzes = 0;
+  page.on("request", (r) => {
+    if (r.method() === "POST" && /\/documents\/[\w-]+\/analyze$/.test(r.url())) analyzes += 1;
+  });
+  await toPassportStep(page, "retake");
+  await expect(page.getByTestId("live-hint")).toHaveText(d["guest.doc.issue.GLARE"]!, { timeout: 20_000 });
+  const shutter = page.getByRole("button", { name: d["guest.capture.shutter"] });
+  await expect(shutter).toBeVisible();
+  // 画面一直合格，也不再自动拍
+  await page.waitForTimeout(3000);
+  expect(analyzes).toBe(1);
+  await expect(page.getByRole("heading", { name: d["guest.fields.title"] })).toHaveCount(0);
+  await shutter.click();
+  await expect(page.getByRole("heading", { name: d["guest.fields.title"] })).toBeVisible({ timeout: 20_000 });
+  expect(analyzes).toBe(2);
+});
