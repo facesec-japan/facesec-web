@@ -629,3 +629,15 @@ select:focus-visible {
   font-size: 0.95rem;
   text-align: center;
 }
+
+/* App 内浏览器的提示：放在页面最上面，按钮上下排 */
+.in-app-notice {
+  margin-bottom: 12px;
+}
+.in-app-notice p {
+  margin: 0 0 10px;
+}
+.in-app-actions {
+  display: grid;
+  gap: 8px;
+}

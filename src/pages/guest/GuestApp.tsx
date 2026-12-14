@@ -4,6 +4,7 @@ import { BrandFrame } from "../../components/BrandFrame";
 import { ErrorNotice, InfoNotice, Loading } from "../../components/Notice";
 import { makeClient, run, type Schemas } from "../../lib/api";
 import { useI18n } from "../../i18n";
+import { InAppBrowserNotice } from "./InAppBrowserNotice";
 import { MatchForm } from "./MatchForm";
 import { PortalIntro } from "./PortalIntro";
 import { ReservationFlow } from "./ReservationFlow";
@@ -68,6 +69,7 @@ export function GuestApp() {
         <ReservationFlow client={client} portal={p} onTokenInvalid={session.invalidate} onConsentOutdated={() => setPortalRev((n) => n + 1)} />
       ) : (
         <>
+          <InAppBrowserNotice />
           <PortalIntro portal={p} room={room} />
           {session.expired ? <InfoNotice>{t("guest.session.expired")}</InfoNotice> : null}
           <MatchForm client={publicClient} property={property} portal={p} room={room} linkToken={linkToken} onMatched={session.save} />
