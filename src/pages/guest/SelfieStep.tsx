@@ -36,7 +36,7 @@ type Phase =
   | { kind: "retry"; attemptsLeft: number | undefined }
   | { kind: "failed" };
 
-/** 活体自拍 → 和证件照比对（90 以上通过；不到 90 重拍；两次不过提示联系运营方）。自拍不保存 */
+/** 活体自拍 → 和证件照比对（90 以上通过；不到 90 重拍；两次不过提示联系运营方）。页面不存自拍；平台送终端那张退房后 90 天删（T3） */
 export function SelfieStep({
   client,
   guest,
