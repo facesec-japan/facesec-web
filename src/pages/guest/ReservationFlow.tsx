@@ -19,10 +19,12 @@ interface Props {
   onTokenInvalid: () => void;
   /** 同意书不是现行版本：让上层重新取门户 */
   onConsentOutdated: () => void;
+  /** 住客链接 ?room= 的房间码（公共入口上输的房间号） */
+  room?: string;
 }
 
 /** 对上预约以后：人数和同意 → 住客列表 → 每位住客登记 → 完成 */
-export function ReservationFlow({ client, portal, onTokenInvalid, onConsentOutdated }: Props) {
+export function ReservationFlow({ client, portal, onTokenInvalid, onConsentOutdated, room }: Props) {
   const { t, tError } = useI18n();
   const [reservation, setReservation] = useState<Reservation | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -112,7 +114,7 @@ export function ReservationFlow({ client, portal, onTokenInvalid, onConsentOutda
   }
 
   if (isAllDone(reservation)) {
-    return <DonePage portal={portal} reservation={reservation} timeZone={tz} />;
+    return <DonePage client={client} portal={portal} reservation={reservation} timeZone={tz} roomCode={room} onTokenInvalid={onTokenInvalid} />;
   }
 
   return (

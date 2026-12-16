@@ -4,7 +4,7 @@
 
 | 文件 | 来源 |
 | --- | --- |
-| `spec/public.openapi.yaml` | facesec-platform `packages/contracts`（契约 **1.8.0**）`node scripts/bundle.mjs` 生成的 `dist/public.openapi.yaml`，原样复制 |
+| `spec/public.openapi.yaml` | facesec-platform `packages/contracts`（契约 **1.19.0**）`node scripts/bundle.mjs` 生成的 `dist/public.openapi.yaml`，原样复制 |
 | `spec/errors.public.yaml` | 同上 `errors.yaml`，只留公开 API 用到的错误码（`scripts/trim-errors.mjs`） |
 | `src/index.ts` | facesec-platform `packages/sdk-ts/src/index.ts`，原样复制 |
 | `src/errors.ts` | 本仓库加的：错误码文案（由 `scripts/gen-errors.mjs` 从 `errors.public.yaml` 生成） |

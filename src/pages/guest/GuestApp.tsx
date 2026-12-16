@@ -74,7 +74,7 @@ export function GuestApp() {
   return (
     <BrandFrame brand={p.tenant}>
       {session.token ? (
-        <ReservationFlow client={client} portal={p} onTokenInvalid={session.invalidate} onConsentOutdated={() => setPortalRev((n) => n + 1)} />
+        <ReservationFlow client={client} portal={p} onTokenInvalid={session.invalidate} onConsentOutdated={() => setPortalRev((n) => n + 1)} room={room} />
       ) : (
         <>
           {/* 电脑：劝换手机的一屏放最上面，点「このまま続ける」之前不出对预约 */}
