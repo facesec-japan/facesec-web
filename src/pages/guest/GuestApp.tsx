@@ -65,7 +65,7 @@ export function GuestApp() {
   return (
     <BrandFrame brand={p.tenant}>
       {session.token ? (
-        <ReservationFlow client={client} portal={p} onTokenInvalid={session.invalidate} onConsentOutdated={() => setPortalRev((n) => n + 1)} />
+        <ReservationFlow client={client} portal={p} onTokenInvalid={session.invalidate} onConsentOutdated={() => setPortalRev((n) => n + 1)} room={room} />
       ) : (
         <>
           <PortalIntro portal={p} room={room} />
