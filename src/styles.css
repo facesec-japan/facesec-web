@@ -629,3 +629,65 @@ select:focus-visible {
   font-size: 0.95rem;
   text-align: center;
 }
+
+/* 开门方式（ISSUE-20261216-1045 住3、住5） */
+.door {
+  margin: 16px 0;
+}
+.door-options {
+  display: grid;
+  gap: 8px;
+}
+.door-option {
+  display: grid;
+  gap: 4px;
+  text-align: left;
+  padding: 12px 14px;
+  border: 2px solid var(--line, #e5e7eb);
+  border-radius: 12px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+}
+.door-option.selected {
+  border-color: var(--brand, #0f766e);
+  background: #fafaf9;
+}
+.door-option-title {
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.door-option-desc {
+  font-size: 14px;
+  color: var(--muted, #6b7280);
+}
+.door .badge {
+  font-size: 12px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--brand, #0f766e);
+  color: #fff;
+}
+.passcode {
+  margin-top: 12px;
+  padding: 14px;
+  border-radius: 12px;
+  background: #f8fafc;
+  border: 1px solid var(--line, #e5e7eb);
+}
+.passcode h4 {
+  margin: 0;
+}
+.passcode-code {
+  font-size: 40px;
+  letter-spacing: 0.2em;
+  font-weight: 700;
+  margin: 8px 0;
+  text-align: center;
+}
+.info-text {
+  margin-top: 12px;
+}
+

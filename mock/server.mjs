@@ -78,6 +78,7 @@ function newState() {
     leadGuestName: null,
     confirmationCode: null,
     phoneLast4: null,
+    doorMethod: "FACE",
     ...o,
   });
   return {
@@ -95,6 +96,7 @@ function newState() {
     sessions: new Map(), // liveness sessionId → guestId
     idem: new Map(), // key → { hash, status, body }
     consentVersion: FIRST_CONSENT_VERSION, // 现行同意书版本（POST /__consent-version 可以改，测“同意书过期”）
+    passcodeDisplay: true, // 部署开关 GUEST_PASSCODE_DISPLAY（POST /__passcode-display 可以改；dev、staging 现在是关的）
   };
 }
 
@@ -151,8 +153,23 @@ function guestReservation(r, lang, tok) {
     consentRequired: r.consentVersion !== state.consentVersion,
     checkInGuide: pick(TEXT.guide, lang),
     wifi: { ssid: "DEMO-STAY-GUEST", password: "demo-password" },
+    doorMethod: r.doorMethod,
+    areaCode: r.room ?? null, // 公共入口上输的房间号（契约 1.24.0；整栋为 null）
     guests,
     overallStatus: allDone ? "ONLINE_DONE" : guests.length ? "IN_PROGRESS" : "NOT_STARTED",
+  };
+}
+
+function guestPasscode(r) {
+  const issued = r.doorMethod === "PASSCODE" && r.guests.some((g) => DONE.has(g.status));
+  const show = issued && state.passcodeDisplay;
+  return {
+    doorMethod: r.doorMethod,
+    issued,
+    displayEnabled: state.passcodeDisplay,
+    code: show ? "7KQ2MX" : null,
+    validFrom: show ? `${r.checkInDate}T15:00:00+09:00` : null,
+    validUntil: show ? `${r.checkOutDate}T10:00:00+09:00` : null,
   };
 }
 
@@ -237,6 +254,10 @@ async function handle(req, res) {
     state = newState();
     return send(res, 204);
   }
+  if (p === "/__passcode-display" && req.method === "POST") {
+    state.passcodeDisplay = Boolean((await readJson(req)).enabled);
+    return send(res, 204);
+  }
   if (p === "/__consent-version" && req.method === "POST") {
     state.consentVersion = (await readJson(req)).version ?? "2026-12-01";
     return send(res, 204);
@@ -298,6 +319,14 @@ async function handle(req, res) {
     if (!r) return;
     const tok = req.guestToken;
     if (p === "/v1/public/guest/reservation" && req.method === "GET") return send(res, 200, guestReservation(r, lang, tok));
+    // 开门方式和密码（契约 1.19.0）：选密码且有住客网上登记通过 → 马上发码；改回刷脸 → 作废
+    if (p === "/v1/public/guest/reservation/door-method" && req.method === "PUT") {
+      const b = await readJson(req);
+      if (b.method !== "FACE" && b.method !== "PASSCODE") return err(res, 400, "VALIDATION_FAILED", {}, [{ path: "body.method", code: "invalid" }]);
+      r.doorMethod = b.method;
+      return send(res, 200, guestPasscode(r));
+    }
+    if (p === "/v1/public/guest/reservation/passcode" && req.method === "GET") return send(res, 200, guestPasscode(r));
     if (p === "/v1/public/guest/reservation" && req.method === "PATCH") {
       const b = await readJson(req);
       if (b.guestCount !== undefined) {

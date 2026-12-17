@@ -160,6 +160,50 @@ test.describe("住客页的分支（ja）", () => {
     await expect(page.getByRole("button", { name: d["guest.match.submit"] })).toBeVisible();
   });
 
+  test("开门方式：完成页选密码 → 显示码和用法；改回刷脸；部署开关关着时说入住前会显示", async ({ page, request }) => {
+    await page.goto("/p/demo?room=101");
+    await page.getByLabel(d["guest.match.phoneLast4"]!, { exact: true }).fill("1234");
+    await page.getByRole("button", { name: d["guest.match.submit"] }).click();
+    await page.getByLabel(d["guest.setup.guestCount"]!).selectOption("1");
+    await page.getByLabel(d["guest.setup.consent.agree"]!).check();
+    await page.getByRole("button", { name: d["guest.setup.submit"] }).click();
+    await page.getByRole("button", { name: d["guest.list.start"] }).click();
+    await page.getByRole("button", { name: d["guest.residency.no"] }).click();
+    await page.getByTestId("doc-input").setInputFiles(DOC);
+    await page.getByRole("button", { name: d["guest.doc.use"] }).click();
+    await page.getByRole("button", { name: d["guest.fields.submit"] }).click();
+    await page.getByRole("button", { name: d["guest.selfie.start"] }).click();
+    await page.getByRole("button", { name: d["guest.selfie.mockDone"] }).click();
+    await expect(page.getByRole("heading", { name: d["guest.done.title"] })).toBeVisible();
+
+    const door = page.getByTestId("door-method");
+    // 默认刷脸（推荐），到场流程照旧
+    await expect(door.getByRole("radio", { name: new RegExp(d["guest.door.FACE"]!) })).toHaveAttribute("aria-checked", "true");
+    await expect(page.getByRole("heading", { name: d["guest.done.arrival"] })).toBeVisible();
+
+    await door.getByRole("radio", { name: new RegExp(d["guest.door.PASSCODE"]!) }).click();
+    await expect(page.getByTestId("passcode-code")).toHaveText("7KQ2MX");
+    await expect(page.getByTestId("passcode")).toContainText(fill(d["guest.passcode.step.entrance"]!, { room: "101" }));
+    await expect(page.getByRole("heading", { name: d["guest.done.arrival"] })).toHaveCount(0);
+    await shot(page, "ja-5-passcode");
+
+    // 重新打开：还是密码，码向平台重新取（本机不存）
+    await page.reload();
+    await expect(page.getByTestId("passcode-code")).toHaveText("7KQ2MX");
+    expect(await page.evaluate(() => JSON.stringify(localStorage) + JSON.stringify(sessionStorage))).not.toContain("7KQ2MX");
+
+    // 部署开关关着：不显示码，说入住前会显示
+    await request.post("http://localhost:4020/__passcode-display", { data: { enabled: false } });
+    await page.reload();
+    await expect(page.getByText(d["guest.passcode.later"]!)).toBeVisible();
+    await expect(page.getByTestId("passcode-code")).toHaveCount(0);
+
+    // 改回刷脸
+    await page.getByTestId("door-method").getByRole("radio", { name: new RegExp(d["guest.door.FACE"]!) }).click();
+    await expect(page.getByRole("heading", { name: d["guest.done.arrival"] })).toBeVisible();
+    await expect(page.getByText(d["guest.passcode.later"]!)).toHaveCount(0);
+  });
+
   test("证件有反光可以就用这张；在留卡连续 2 次读不出 → 请联系运营方", async ({ page }) => {
     await page.goto("/p/demo?room=102");
     await page.getByLabel(d["guest.match.phoneLast4"]!, { exact: true }).fill("5678");
