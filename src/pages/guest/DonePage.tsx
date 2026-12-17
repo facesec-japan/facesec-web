@@ -40,7 +40,7 @@ export function DonePage({
       <DoorMethodCard
         client={client}
         initial={reservation.doorMethod ?? "FACE"}
-        roomCode={roomCode}
+        roomCode={reservation.areaCode ?? roomCode}
         timeZone={timeZone}
         onChange={setMethod}
         onTokenInvalid={onTokenInvalid}

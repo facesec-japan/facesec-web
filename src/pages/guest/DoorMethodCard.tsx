@@ -22,7 +22,7 @@ export function DoorMethodCard({
 }: {
   client: ApiClient;
   initial: Method;
-  /** 公共入口上要输的房间号＝房间码（住客链接 ?room= 的值）；住客的预约信息里没有，没有时只说“先输房间号” */
+  /** 公共入口上要输的房间号＝房间码（契约 1.24.0 起 GuestReservation.areaCode；旧平台没有时用住客链接 ?room=；都没有只说“先输房间号”） */
   roomCode: string | undefined;
   timeZone: string;
   onChange: (m: Method) => void;

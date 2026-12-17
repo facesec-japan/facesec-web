@@ -396,3 +396,39 @@ CORPORATE_INVITE_INVALID:
   ja: 招待リンクの有効期限が切れているか、すでに使われています。
   zh: 邀请链接已过期或已经用过。
   en: This invitation has expired or was already used.
+DOOR_QR_EXPIRED:
+  http: 410
+  params: []
+  ja: QR コードの有効期限が切れました。もう一度読み取ってください。
+  zh: 二维码已过期，请重新扫描。
+  en: This QR code has expired. Please scan it again.
+DOOR_QR_PHONE_REQUIRED:
+  http: 403
+  params: []
+  ja: 電話番号の確認が必要です。SMS の確認コードでログインしてください。
+  zh: 需要验证手机号，请用短信验证码登录。
+  en: Please verify your phone number by signing in with an SMS code.
+DOOR_QR_UNAVAILABLE:
+  http: 403
+  params: []
+  ja: いまは QR コードでこのドアを開けられません。
+  zh: 现在不能用二维码开这扇门。
+  en: This door can't be opened with a QR code right now.
+DOOR_QR_NO_GRANT:
+  http: 403
+  params: []
+  ja: このドアの権限がありません。
+  zh: 你没有这扇门的权限。
+  en: You don't have access to this door.
+DOOR_QR_NONCE:
+  http: 409
+  params: []
+  ja: QR コードの有効期限が切れました。端末の画面に表示されている QR コードをもう一度読み取ってください。
+  zh: 二维码已失效，请重新扫描终端屏幕上的二维码。
+  en: This QR code is no longer valid. Scan the code shown on the terminal again.
+DOOR_QR_OFFLINE:
+  http: 503
+  params: []
+  ja: 端末と通信できませんでした。しばらくしてからもう一度お試しください。
+  zh: 无法连接终端，请稍后再试。
+  en: Couldn't reach the terminal. Please try again shortly.
