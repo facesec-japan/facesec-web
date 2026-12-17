@@ -154,6 +154,7 @@ function guestReservation(r, lang, tok) {
     checkInGuide: pick(TEXT.guide, lang),
     wifi: { ssid: "DEMO-STAY-GUEST", password: "demo-password" },
     doorMethod: r.doorMethod,
+    areaCode: r.room ?? null, // 公共入口上输的房间号（契约 1.24.0；整栋为 null）
     guests,
     overallStatus: allDone ? "ONLINE_DONE" : guests.length ? "IN_PROGRESS" : "NOT_STARTED",
   };
