@@ -7,7 +7,8 @@ import { confirmOtp, enrollOtp, normalizeOtp, setupKey, type Passcode } from "./
 
 /**
  * 认证 App 登记（住客 OTP，ISSUE-20261213-2135；接口是提案，见 guestOtp.ts）。按需加载，二维码库不进首屏。
- * - otpauth URI 只在这个组件的状态里：不进 localStorage／sessionStorage，不记日志；二维码在本机画（不发给外部服务）。
+ * - otpauth URI 只在这个组件的状态里：不进页面地址、localStorage／sessionStorage，不记日志、不上报；二维码在本机画（不发给外部服务）。
+ *   「このスマホのアプリに追加」是按钮，按下才跳转（不常驻 <a href>）；离开这一步、登记完就丢掉（T11 12/20 18:02 ①③）。
  * - 住客多半就是用这台手机看页面，扫不了自己的屏幕：先给「このスマホのアプリに追加」（otpauth: 链接），
  *   二维码给同住的人或另一台手机扫，扫不了的手输密钥。
  * - 输一次 App 上的 6 位数，对了平台才把预约改成 OTP；中途关掉，原来的开门方式不变。
@@ -117,9 +118,17 @@ export default function OtpSetup({
       {uri && qr ? (
         <>
           {notice ? <p className="info-text">{t(notice === "expired" ? "guest.otp.expired" : "guest.otp.renewed")}</p> : null}
-          <a className="primary button-like otp-add" href={uri} data-testid="otp-link">
+          <button
+            type="button"
+            className="primary otp-add"
+            data-testid="otp-link"
+            onClick={() => {
+              // 手机系统把 otpauth: 交给本机的验证器 App，不经网络（T11 12/20 18:02）
+              window.location.href = uri;
+            }}
+          >
             {t("guest.otp.addOnThisPhone")}
-          </a>
+          </button>
           <p className="muted small">{t("guest.otp.scan")}</p>
           <svg
             className="otp-qr"
@@ -136,7 +145,7 @@ export default function OtpSetup({
             <>
               <p className="muted small">{t("guest.otp.key")}</p>
               <p className="otp-key mono" data-testid="otp-key">
-                {key}{" "}
+                <span data-testid="otp-key-text">{key}</span>{" "}
                 <button type="button" className="link small" onClick={() => void copy()}>
                   {t(copied ? "guest.otp.copied" : "guest.otp.copy")}
                 </button>

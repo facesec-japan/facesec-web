@@ -13,7 +13,8 @@ const fill = (s: string, p: Record<string, string | number>) => s.replace(/\{(\w
 const DOC = new URL("./fixtures/sample-document.jpg", import.meta.url).pathname;
 // RFC 6238（SHA-1、30 秒、6 位）：测试里当住客手机上的认证 App
 const B32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
-const secretOf = (uri: string) => new URL(uri).searchParams.get("secret")!;
+/** 页面上显示的密钥（4 个一组）→ base32 */
+const keyOf = async (page: Page) => (await page.getByTestId("otp-key-text").textContent())!.replace(/ /g, "");
 function totp(secret: string, ms = Date.now()): string {
   let bits = 0;
   let val = 0;
@@ -287,9 +288,12 @@ test.describe("住客页的分支（ja）", () => {
 
     await radio("guest.door.OTP").click();
     const link = page.getByTestId("otp-link");
-    await expect(link).toHaveAttribute("href", /^otpauth:\/\/totp\/.+secret=[A-Z2-7]+/);
-    const first = secretOf((await link.getAttribute("href"))!);
-    await expect(page.getByTestId("otp-key")).toContainText(first.slice(0, 4) + " " + first.slice(4, 8));
+    await expect(link).toBeVisible();
+    await expect(page.getByTestId("otp-key-text")).toHaveText(/^([A-Z2-7]{4} )+[A-Z2-7]{1,4}$/);
+    const first = await keyOf(page);
+    // T11 12/20 18:02：URI 不常驻在链接上、不进页面地址
+    await expect(page.locator('a[href^="otpauth:"]')).toHaveCount(0);
+    expect(page.url()).not.toContain(first);
     await door.screenshot({ path: "test-results/screens/ja-6-otp-setup.png" });
 
     // 输错
@@ -301,16 +305,16 @@ test.describe("住客页的分支（ja）", () => {
     // 出新码：旧密钥作废
     await page.getByRole("button", { name: d["guest.otp.again"] }).click();
     await expect(page.getByText(d["guest.otp.renewed"]!)).toBeVisible();
-    await expect(link).not.toHaveAttribute("href", new RegExp(first));
-    const second = secretOf((await link.getAttribute("href"))!);
+    await expect.poll(() => keyOf(page)).not.toBe(first);
+    const second = await keyOf(page);
 
     // 待确认的过了 10 分钟（T4 12/14）：输对了也不行，页面自己重新生成、说清楚
     await request.post("http://localhost:4020/__guest-otp", { data: { expirePending: true } });
     await page.getByTestId("otp-code").fill(totp(second));
     await page.getByRole("button", { name: d["guest.otp.confirm"] }).click();
     await expect(page.getByText(d["guest.otp.expired"]!)).toBeVisible();
-    await expect(link).not.toHaveAttribute("href", new RegExp(second));
-    const secret = secretOf((await link.getAttribute("href"))!);
+    await expect.poll(() => keyOf(page)).not.toBe(second);
+    const secret = await keyOf(page);
 
     // 输对（全角也收）→ 改成 OTP
     await page.getByTestId("otp-code").fill(totp(secret).replace(/\d/g, (c) => String.fromCharCode(c.charCodeAt(0) + 0xfee0)));
@@ -334,7 +338,8 @@ test.describe("住客页的分支（ja）", () => {
     await page.reload();
     await expect(page.getByTestId("otp-reenroll")).toContainText(d["guest.otp.reenroll"]!);
     await page.getByTestId("otp-reenroll").getByRole("button", { name: d["guest.otp.title"] }).click();
-    const third = secretOf((await link.getAttribute("href"))!);
+    await expect(page.getByTestId("otp-key-text")).toBeVisible();
+    const third = await keyOf(page);
     expect(third).not.toBe(secret);
     await page.getByTestId("otp-code").fill(totp(third));
     await page.getByRole("button", { name: d["guest.otp.confirm"] }).click();
