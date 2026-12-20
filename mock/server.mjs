@@ -14,7 +14,7 @@ const MEDIA_PHOTOS = [
   { file: "photo-2.jpg", caption: { ja: "リビング", en: "Living room", zh: "客厅" } },
   { file: "photo-3.jpg" },
 ];
-import { randomUUID, createHash } from "node:crypto";
+import { randomUUID, createHash, createHmac, randomBytes } from "node:crypto";
 
 const TZ = "Asia/Tokyo";
 export const HOST_ENTRY_TOKEN = "demo-host-entry-token-0001";
@@ -108,6 +108,7 @@ function newState() {
     idem: new Map(), // key → { hash, status, body }
     consentVersion: FIRST_CONSENT_VERSION, // 现行同意书版本（POST /__consent-version 可以改，测“同意书过期”）
     passcodeDisplay: true, // 部署开关 GUEST_PASSCODE_DISPLAY（POST /__passcode-display 可以改；dev、staging 现在是关的）
+    guestOtp: false, // 住客 OTP（T7 的接口提案，ISSUE-20261213-2135；POST /__guest-otp 可以改）：物件开了、G1/G2 复测过了才 true
   };
 }
 
@@ -172,16 +173,54 @@ function guestReservation(r, lang, tok) {
 }
 
 function guestPasscode(r) {
-  const issued = r.doorMethod === "PASSCODE" && r.guests.some((g) => DONE.has(g.status));
+  const otpEnrolled = r.doorMethod === "OTP" && Boolean(r.otp?.enrolled);
+  const issued = (r.doorMethod === "PASSCODE" && r.guests.some((g) => DONE.has(g.status))) || otpEnrolled;
   const show = issued && state.passcodeDisplay;
   return {
     doorMethod: r.doorMethod,
     issued,
     displayEnabled: state.passcodeDisplay,
-    code: show ? "7KQ2MX" : null,
-    validFrom: show ? `${r.checkInDate}T15:00:00+09:00` : null,
-    validUntil: show ? `${r.checkOutDate}T10:00:00+09:00` : null,
+    code: show && r.doorMethod === "PASSCODE" ? "7KQ2MX" : null,
+    validFrom: show || otpEnrolled ? `${r.checkInDate}T15:00:00+09:00` : null,
+    validUntil: show || otpEnrolled ? `${r.checkOutDate}T10:00:00+09:00` : null,
+    otp: { available: state.guestOtp, enrolled: otpEnrolled },
   };
+}
+
+// ---------- 住客 OTP（RFC 6238：SHA-1、30 秒、6 位；和终端 passcode-core 同款） ----------
+const B32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+function base32(buf) {
+  let bits = 0, val = 0, out = "";
+  for (const b of buf) {
+    val = (val << 8) | b;
+    bits += 8;
+    while (bits >= 5) {
+      out += B32[(val >>> (bits - 5)) & 31];
+      bits -= 5;
+    }
+  }
+  if (bits > 0) out += B32[(val << (5 - bits)) & 31];
+  return out;
+}
+function unbase32(s) {
+  let bits = 0, val = 0;
+  const out = [];
+  for (const c of s.replace(/=+$/, "").toUpperCase()) {
+    val = (val << 5) | B32.indexOf(c);
+    bits += 5;
+    if (bits >= 8) {
+      out.push((val >>> (bits - 8)) & 255);
+      bits -= 8;
+    }
+  }
+  return Buffer.from(out);
+}
+export function totp(secret, ms = Date.now()) {
+  const counter = Buffer.alloc(8);
+  counter.writeBigUInt64BE(BigInt(Math.floor(ms / 30_000)));
+  const h = createHmac("sha1", unbase32(secret)).update(counter).digest();
+  const o = h[h.length - 1] & 15;
+  return String((h.readUInt32BE(o) & 0x7fffffff) % 1_000_000).padStart(6, "0");
 }
 
 // 模拟服务器内部用的字段不出现在响应里
@@ -276,6 +315,10 @@ async function handle(req, res) {
     state.passcodeDisplay = Boolean((await readJson(req)).enabled);
     return send(res, 204);
   }
+  if (p === "/__guest-otp" && req.method === "POST") {
+    state.guestOtp = Boolean((await readJson(req)).available);
+    return send(res, 204);
+  }
   if (p === "/__consent-version" && req.method === "POST") {
     state.consentVersion = (await readJson(req)).version ?? "2026-12-01";
     return send(res, 204);
@@ -344,7 +387,31 @@ async function handle(req, res) {
     if (p === "/v1/public/guest/reservation/door-method" && req.method === "PUT") {
       const b = await readJson(req);
       if (b.method !== "FACE" && b.method !== "PASSCODE") return err(res, 400, "VALIDATION_FAILED", {}, [{ path: "body.method", code: "invalid" }]);
+      if (r.doorMethod === "OTP") r.otp = null; // 平台作废终端上的 OTP（guestOtp/revoke）
       r.doorMethod = b.method;
+      return send(res, 200, guestPasscode(r));
+    }
+    // 住客 OTP（T7 提案）：enroll 每次新密钥、URI 只回这一次；confirm 对了才改成 OTP
+    if (p === "/v1/public/guest/reservation/otp/enroll" && req.method === "POST") {
+      if (!state.guestOtp) return err(res, 422, "OTP_NOT_AVAILABLE");
+      if (r.doorMethod === "OTP" && r.otp?.enrolled) return err(res, 409, "OTP_ALREADY_ENROLLED");
+      const secret = base32(randomBytes(20));
+      r.otp = { pending: secret, enrolled: false, tries: 0 };
+      const label = encodeURIComponent(`デモハウス浅草:${r.room ?? "-"}`);
+      return send(res, 200, { otpauthUri: `otpauth://totp/${label}?secret=${secret}&issuer=${encodeURIComponent("デモハウス浅草")}&algorithm=SHA1&digits=6&period=30` });
+    }
+    if (p === "/v1/public/guest/reservation/otp/confirm" && req.method === "POST") {
+      const b = await readJson(req);
+      if (typeof b.code !== "string" || !/^\d{6}$/.test(b.code)) return err(res, 400, "VALIDATION_FAILED", {}, [{ path: "body.code", code: "invalid" }]);
+      if (!r.otp?.pending) return err(res, 409, "OTP_NOT_STARTED");
+      if (r.otp.tries >= 5) return err(res, 429, "RATE_LIMITED");
+      const now = Date.now();
+      if (![now - 30_000, now, now + 30_000].some((t) => totp(r.otp.pending, t) === b.code)) {
+        r.otp.tries += 1;
+        return err(res, 422, "OTP_CODE_MISMATCH");
+      }
+      r.otp = { pending: null, enrolled: true, tries: 0 };
+      r.doorMethod = "OTP";
       return send(res, 200, guestPasscode(r));
     }
     if (p === "/v1/public/guest/reservation/passcode" && req.method === "GET") return send(res, 200, guestPasscode(r));

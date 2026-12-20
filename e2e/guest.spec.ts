@@ -1,3 +1,4 @@
+import { createHmac } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 
@@ -10,6 +11,27 @@ const LANGS = [
 ] as const;
 const fill = (s: string, p: Record<string, string | number>) => s.replace(/\{(\w+)\}/g, (_, k: string) => String(p[k]));
 const DOC = new URL("./fixtures/sample-document.jpg", import.meta.url).pathname;
+// RFC 6238（SHA-1、30 秒、6 位）：测试里当住客手机上的认证 App
+const B32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+const secretOf = (uri: string) => new URL(uri).searchParams.get("secret")!;
+function totp(secret: string, ms = Date.now()): string {
+  let bits = 0;
+  let val = 0;
+  const key: number[] = [];
+  for (const c of secret) {
+    val = (val << 5) | B32.indexOf(c);
+    bits += 5;
+    if (bits >= 8) {
+      key.push((val >>> (bits - 8)) & 255);
+      bits -= 8;
+    }
+  }
+  const counter = Buffer.alloc(8);
+  counter.writeBigUInt64BE(BigInt(Math.floor(ms / 30_000)));
+  const h = createHmac("sha1", Buffer.from(key)).update(counter).digest();
+  const o = h[h.length - 1]! & 15;
+  return String((h.readUInt32BE(o) & 0x7fffffff) % 1_000_000).padStart(6, "0");
+}
 const shot = (page: Page, name: string) => page.screenshot({ path: `test-results/screens/${name}.png`, fullPage: true });
 
 test.beforeEach(async ({ request }) => {
@@ -206,6 +228,8 @@ test.describe("住客页的分支（ja）", () => {
     await expect(page.getByRole("heading", { name: d["guest.done.title"] })).toBeVisible();
 
     const door = page.getByTestId("door-method");
+    // 物件没开住客 OTP（或 G1/G2 复测前）：只有刷脸和密码
+    await expect(door.getByRole("radio")).toHaveCount(2);
     // 默认刷脸（推荐），到场流程照旧
     await expect(door.getByRole("radio", { name: new RegExp(d["guest.door.FACE"]!) })).toHaveAttribute("aria-checked", "true");
     await expect(page.getByRole("heading", { name: d["guest.done.arrival"] })).toBeVisible();
@@ -231,6 +255,80 @@ test.describe("住客页的分支（ja）", () => {
     await page.getByTestId("door-method").getByRole("radio", { name: new RegExp(d["guest.door.FACE"]!) }).click();
     await expect(page.getByRole("heading", { name: d["guest.done.arrival"] })).toBeVisible();
     await expect(page.getByText(d["guest.passcode.later"]!)).toHaveCount(0);
+  });
+
+  test("住客 OTP（提案接口）：选认证 App → 链接、二维码、密钥 → 输错 → 出新码 → 输对才改成 OTP → 本机不存密钥 → 改回密码要确认", async ({ page, request }) => {
+    await request.post("http://localhost:4020/__guest-otp", { data: { available: true } });
+    await page.goto("/p/demo?room=101");
+    await page.getByLabel(d["guest.match.phoneLast4"]!, { exact: true }).fill("1234");
+    await page.getByRole("button", { name: d["guest.match.submit"] }).click();
+    await page.getByLabel(d["guest.setup.guestCount"]!).selectOption("1");
+    await page.getByLabel(d["guest.setup.consent.agree"]!).check();
+    await page.getByRole("button", { name: d["guest.setup.submit"] }).click();
+    await page.getByRole("button", { name: d["guest.list.start"] }).click();
+    await page.getByRole("button", { name: d["guest.residency.no"] }).click();
+    await page.getByTestId("doc-input").setInputFiles(DOC);
+    await page.getByRole("button", { name: d["guest.doc.use"] }).click();
+    await page.getByRole("button", { name: d["guest.fields.submit"] }).click();
+    await page.getByRole("button", { name: d["guest.selfie.start"] }).click();
+    await page.getByRole("button", { name: d["guest.selfie.mockDone"] }).click();
+    await expect(page.getByRole("heading", { name: d["guest.done.title"] })).toBeVisible();
+
+    const door = page.getByTestId("door-method");
+    const radio = (k: string) => door.getByRole("radio", { name: new RegExp(d[k]!) });
+    await expect(door.getByRole("radio")).toHaveCount(3);
+
+    // 点了又不登记：还是刷脸
+    await radio("guest.door.OTP").click();
+    await expect(page.getByTestId("otp-qr")).toBeVisible();
+    await page.getByTestId("otp-setup").getByRole("button", { name: d["guest.otp.cancel"] }).click();
+    await expect(radio("guest.door.FACE")).toHaveAttribute("aria-checked", "true");
+    await expect(page.getByRole("heading", { name: d["guest.done.arrival"] })).toBeVisible();
+
+    await radio("guest.door.OTP").click();
+    const link = page.getByTestId("otp-link");
+    await expect(link).toHaveAttribute("href", /^otpauth:\/\/totp\/.+secret=[A-Z2-7]+/);
+    const first = secretOf((await link.getAttribute("href"))!);
+    await expect(page.getByTestId("otp-key")).toContainText(first.slice(0, 4) + " " + first.slice(4, 8));
+    await door.screenshot({ path: "test-results/screens/ja-6-otp-setup.png" });
+
+    // 输错
+    const wrong = String((Number(totp(first)) + 500_000) % 1_000_000).padStart(6, "0");
+    await page.getByTestId("otp-code").fill(wrong);
+    await page.getByRole("button", { name: d["guest.otp.confirm"] }).click();
+    await expect(page.getByText(d["guest.otp.mismatch"]!)).toBeVisible();
+
+    // 出新码：旧密钥作废
+    await page.getByRole("button", { name: d["guest.otp.again"] }).click();
+    await expect(page.getByText(d["guest.otp.renewed"]!)).toBeVisible();
+    await expect(link).not.toHaveAttribute("href", new RegExp(first));
+    const secret = secretOf((await link.getAttribute("href"))!);
+
+    // 输对（全角也收）→ 改成 OTP
+    await page.getByTestId("otp-code").fill(totp(secret).replace(/\d/g, (c) => String.fromCharCode(c.charCodeAt(0) + 0xfee0)));
+    await page.getByRole("button", { name: d["guest.otp.confirm"] }).click();
+    const done = page.getByTestId("otp-enrolled");
+    await expect(done).toContainText(d["guest.otp.done"]!);
+    await expect(done).toContainText(fill(d["guest.otp.step.entrance"]!, { room: "101" }));
+    await expect(radio("guest.door.OTP")).toHaveAttribute("aria-checked", "true");
+    await expect(page.getByRole("heading", { name: d["guest.done.arrival"] })).toHaveCount(0);
+    await expect(page.getByTestId("otp-qr")).toHaveCount(0);
+    await door.screenshot({ path: "test-results/screens/ja-7-otp-done.png" });
+
+    // 本机不存密钥；重新打开还是 OTP，不再出二维码
+    expect(await page.evaluate(() => JSON.stringify(localStorage) + JSON.stringify(sessionStorage))).not.toContain(secret);
+    await page.reload();
+    await expect(page.getByTestId("otp-enrolled")).toBeVisible();
+    await expect(page.getByTestId("otp-qr")).toHaveCount(0);
+
+    // 改回密码要再确认一次（App 里的条目会作废）
+    await radio("guest.door.PASSCODE").click();
+    await expect(page.getByTestId("otp-switch")).toContainText(d["guest.otp.switchWarn"]!);
+    await page.getByTestId("otp-switch").getByRole("button", { name: d["guest.otp.cancel"] }).click();
+    await expect(radio("guest.door.OTP")).toHaveAttribute("aria-checked", "true");
+    await radio("guest.door.PASSCODE").click();
+    await page.getByRole("button", { name: d["guest.otp.switchYes"] }).click();
+    await expect(page.getByTestId("passcode-code")).toHaveText("7KQ2MX");
   });
 
   test("物件相册：3 张左右滑、说明按语言、计数跟着变；介绍视频有控件、不自动播放", async ({ page }) => {

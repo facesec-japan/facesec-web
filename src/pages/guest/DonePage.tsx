@@ -3,6 +3,7 @@ import { SimpleMarkdown } from "../../components/SimpleMarkdown";
 import { useI18n } from "../../i18n";
 import type { ApiClient, Schemas } from "../../lib/api";
 import { DoorMethodCard } from "./DoorMethodCard";
+import type { DoorMethod } from "./guestOtp";
 import { ReservationSummary } from "./ReservationSummary";
 
 /**
@@ -28,7 +29,7 @@ export function DonePage({
   onTokenInvalid: () => void;
 }) {
   const { t } = useI18n();
-  const [method, setMethod] = useState<Schemas["DoorMethod"]>(reservation.doorMethod ?? "FACE");
+  const [method, setMethod] = useState<DoorMethod>(reservation.doorMethod ?? "FACE");
   return (
     <section className="card done">
       <div className="done-mark" aria-hidden="true">
