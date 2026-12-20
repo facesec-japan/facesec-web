@@ -3,6 +3,17 @@
 // 数据全是假的（见 mock/README.md 的场景表）。照片的字节读完就丢，不存。
 //   node mock/server.mjs           # http://localhost:4020/v1/...
 import { createServer } from "node:http";
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const MEDIA_DIR = join(dirname(fileURLToPath(import.meta.url)), "media");
+const MEDIA = `http://localhost:${process.env.PORT ?? 4020}/mock-media`;
+const MEDIA_PHOTOS = [
+  { file: "photo-1.jpg", caption: { ja: "外観", en: "Exterior", zh: "外观" } },
+  { file: "photo-2.jpg", caption: { ja: "リビング", en: "Living room", zh: "客厅" } },
+  { file: "photo-3.jpg" },
+];
 import { randomUUID, createHash } from "node:crypto";
 
 const TZ = "Asia/Tokyo";
@@ -248,6 +259,13 @@ async function handle(req, res) {
   const m = (re) => re.exec(p);
   const lang = langOf(req);
   let mm;
+  // 样例图和视频（只有模拟服务器有）
+  if ((mm = m(/^\/mock-media\/([\w.-]+)$/)) && req.method === "GET") {
+    const f = join(MEDIA_DIR, mm[1]);
+    if (!/^[\w-]+\.(jpg|mp4)$/.test(mm[1]) || !existsSync(f)) return err(res, 404, "NOT_FOUND");
+    res.writeHead(200, { "content-type": mm[1].endsWith(".mp4") ? "video/mp4" : "image/jpeg", "cache-control": "no-cache" });
+    return res.end(readFileSync(f));
+  }
 
   if (req.method === "OPTIONS") return send(res, 204);
   if (p === "/__reset" && req.method === "POST") {
@@ -285,7 +303,10 @@ async function handle(req, res) {
         timeZone: TZ,
         hasNoiseMonitor: true,
         hasElectricLock: true,
-        photoUrls: [],
+        // 相册、介绍视频（契约 1.16.0）：合成的样例图（mock/media，不是真的物件），说明按语言
+        photos: MEDIA_PHOTOS.map((x) => ({ url: `${MEDIA}/${x.file}`, ...(x.caption ? { caption: pick(x.caption, lang) } : {}) })),
+        photoUrls: MEDIA_PHOTOS.map((x) => `${MEDIA}/${x.file}`),
+        video: { url: `${MEDIA}/intro.mp4`, posterUrl: `${MEDIA}/poster.jpg`, durationSec: 2 },
         airbnbListingUrl: null,
       },
       consent: { version: state.consentVersion, effectiveDate: state.consentVersion, title: pick(TEXT.consentTitle, lang), bodyMarkdown: pick(TEXT.consentBody, lang) },

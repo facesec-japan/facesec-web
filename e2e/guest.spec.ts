@@ -233,6 +233,27 @@ test.describe("住客页的分支（ja）", () => {
     await expect(page.getByText(d["guest.passcode.later"]!)).toHaveCount(0);
   });
 
+  test("物件相册：3 张左右滑、说明按语言、计数跟着变；介绍视频有控件、不自动播放", async ({ page }) => {
+    await page.goto("/p/demo?room=101");
+    const album = page.getByTestId("album");
+    await expect(album.locator("img")).toHaveCount(3);
+    await expect(album.getByText("外観")).toBeVisible();
+    await expect(album.getByRole("img", { name: fill(d["guest.portal.photoN"]!, { n: 3 }) })).toHaveCount(1);
+    await expect(album.locator(".album-count")).toHaveText("1 / 3");
+    await album.getByRole("region", { name: d["guest.portal.photos"] }).evaluate((el) => el.scrollTo({ left: el.clientWidth, behavior: "instant" }));
+    await expect(album.locator(".album-count")).toHaveText("2 / 3");
+    // 不带 Referer（链接里有令牌）
+    await expect(album.locator("img").first()).toHaveAttribute("referrerpolicy", "no-referrer");
+
+    const video = page.getByTestId("intro-video").locator("video");
+    await expect(video).toHaveAttribute("controls", "");
+    await expect(video).toHaveAttribute("playsinline", "");
+    await expect(video).toHaveAttribute("preload", "metadata");
+    await expect(video).toHaveAttribute("poster", /poster\.jpg$/);
+    expect(await video.evaluate((v: HTMLVideoElement) => v.autoplay || !v.paused)).toBe(false);
+    await shot(page, "ja-0-album");
+  });
+
   test("证件有反光可以就用这张；在留卡连续 2 次读不出 → 请联系运营方", async ({ page }) => {
     await page.goto("/p/demo?room=102");
     await page.getByLabel(d["guest.match.phoneLast4"]!, { exact: true }).fill("5678");

@@ -123,14 +123,6 @@ p {
   margin-bottom: 14px;
   box-shadow: 0 1px 2px rgb(0 0 0 / 0.06);
 }
-.intro-photo {
-  width: calc(100% + 36px);
-  margin: -20px -18px 16px;
-  border-radius: var(--radius) var(--radius) 0 0;
-  aspect-ratio: 16 / 9;
-  object-fit: cover;
-  display: block;
-}
 .room-badge {
   display: inline-block;
   background: var(--info-bg);
@@ -699,5 +691,55 @@ select:focus-visible {
 }
 .info-text {
   margin-top: 12px;
+}
+
+/* 物件相册、介绍视频（ISSUE-20261216-1045 住7） */
+.album {
+  margin: -20px -18px 12px;
+}
+.album-strip {
+  display: flex;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+  border-radius: 12px 12px 0 0;
+}
+.album-strip::-webkit-scrollbar {
+  display: none;
+}
+.album-item {
+  flex: 0 0 100%;
+  margin: 0;
+  scroll-snap-align: start;
+  position: relative;
+}
+.album-item img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 3 / 2;
+  object-fit: cover;
+  background: #e7e5e4;
+}
+.album-item figcaption {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font-size: 13px;
+}
+.album-count {
+  text-align: right;
+  font-size: 13px;
+  color: var(--muted, #6b7280);
+  margin: 4px 18px 0;
+}
+.intro-video video {
+  display: block;
+  width: 100%;
+  border-radius: 10px;
+  background: #000;
 }
 

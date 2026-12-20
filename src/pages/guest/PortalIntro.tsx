@@ -3,15 +3,15 @@ import { InfoNotice } from "../../components/Notice";
 import { formatLocalTime } from "../../lib/dates";
 import { useI18n } from "../../i18n";
 import type { Schemas } from "../../lib/api";
+import { PropertyPhotos, PropertyVideo } from "./PropertyMedia";
 
-/** 物件专属链接打开的第一页：房东品牌、物件介绍、房屋规则、入住退房时刻 */
+/** 物件专属链接打开的第一页：相册、房东品牌、物件介绍、介绍视频、房屋规则、入住退房时刻 */
 export function PortalIntro({ portal, room }: { portal: Schemas["PropertyPortal"]; room: string | undefined }) {
   const { t } = useI18n();
   const p = portal.property;
-  const photo = p.photoUrls?.[0];
   return (
     <section className="card intro">
-      {photo ? <img className="intro-photo" src={photo} alt="" referrerPolicy="no-referrer" /> : null}
+      <PropertyPhotos property={p} />
       <h1 className="title">{p.name}</h1>
       {room ? <p className="room-badge">{t("guest.portal.room", { room })}</p> : null}
       {portal.tenant.welcome ? <p className="welcome">{portal.tenant.welcome}</p> : null}
@@ -26,6 +26,7 @@ export function PortalIntro({ portal, room }: { portal: Schemas["PropertyPortal"
         </div>
       </dl>
       {p.introduction ? <SimpleMarkdown className="prose" text={p.introduction} /> : null}
+      <PropertyVideo property={p} />
       {p.hasNoiseMonitor ? <InfoNotice>{t("guest.portal.noiseMonitor")}</InfoNotice> : null}
       {p.houseRules ? (
         <details className="more">
