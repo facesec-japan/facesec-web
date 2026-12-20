@@ -257,7 +257,7 @@ test.describe("住客页的分支（ja）", () => {
     await expect(page.getByText(d["guest.passcode.later"]!)).toHaveCount(0);
   });
 
-  test("住客 OTP（提案接口）：选认证 App → 链接、二维码、密钥 → 输错 → 出新码 → 输对才改成 OTP → 本机不存密钥 → 改回密码要确认", async ({ page, request }) => {
+  test("住客 OTP（提案接口）：选认证 App → 链接、二维码、密钥 → 输错 → 出新码 → 过 10 分钟自动重出 → 输对才改成 OTP → 本机不存密钥 → 换了终端重新登记 → 改回密码要确认", async ({ page, request }) => {
     await request.post("http://localhost:4020/__guest-otp", { data: { available: true } });
     await page.goto("/p/demo?room=101");
     await page.getByLabel(d["guest.match.phoneLast4"]!, { exact: true }).fill("1234");
@@ -302,6 +302,14 @@ test.describe("住客页的分支（ja）", () => {
     await page.getByRole("button", { name: d["guest.otp.again"] }).click();
     await expect(page.getByText(d["guest.otp.renewed"]!)).toBeVisible();
     await expect(link).not.toHaveAttribute("href", new RegExp(first));
+    const second = secretOf((await link.getAttribute("href"))!);
+
+    // 待确认的过了 10 分钟（T4 12/14）：输对了也不行，页面自己重新生成、说清楚
+    await request.post("http://localhost:4020/__guest-otp", { data: { expirePending: true } });
+    await page.getByTestId("otp-code").fill(totp(second));
+    await page.getByRole("button", { name: d["guest.otp.confirm"] }).click();
+    await expect(page.getByText(d["guest.otp.expired"]!)).toBeVisible();
+    await expect(link).not.toHaveAttribute("href", new RegExp(second));
     const secret = secretOf((await link.getAttribute("href"))!);
 
     // 输对（全角也收）→ 改成 OTP
@@ -320,6 +328,17 @@ test.describe("住客页的分支（ja）", () => {
     await page.reload();
     await expect(page.getByTestId("otp-enrolled")).toBeVisible();
     await expect(page.getByTestId("otp-qr")).toHaveCount(0);
+
+    // 换了终端（平台推完已删密钥）：请住客重新登记，登记完回到用法
+    await request.post("http://localhost:4020/__guest-otp", { data: { terminalReplaced: true } });
+    await page.reload();
+    await expect(page.getByTestId("otp-reenroll")).toContainText(d["guest.otp.reenroll"]!);
+    await page.getByTestId("otp-reenroll").getByRole("button", { name: d["guest.otp.title"] }).click();
+    const third = secretOf((await link.getAttribute("href"))!);
+    expect(third).not.toBe(secret);
+    await page.getByTestId("otp-code").fill(totp(third));
+    await page.getByRole("button", { name: d["guest.otp.confirm"] }).click();
+    await expect(page.getByTestId("otp-enrolled")).toBeVisible();
 
     // 改回密码要再确认一次（App 里的条目会作废）
     await radio("guest.door.PASSCODE").click();

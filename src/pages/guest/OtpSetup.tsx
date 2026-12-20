@@ -25,7 +25,7 @@ export default function OtpSetup({
 }) {
   const { t } = useI18n();
   const [uri, setUri] = useState<string | null>(null);
-  const [renewed, setRenewed] = useState(false);
+  const [notice, setNotice] = useState<"renewed" | "expired" | null>(null);
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<MessageKey | null>(null);
@@ -42,7 +42,7 @@ export default function OtpSetup({
   );
 
   const enroll = useCallback(
-    async (again: boolean) => {
+    async (again: "renewed" | "expired" | null) => {
       setBusy(true);
       setError(null);
       setCode("");
@@ -51,10 +51,11 @@ export default function OtpSetup({
       setBusy(false);
       if (r.ok) {
         setUri(r.data.otpauthUri);
-        setRenewed(again);
+        setNotice(again);
       } else {
         setUri(null);
-        fail(r, "guest.otp.error");
+        // 每笔预约 1 小时最多 10 次（T4 12/14）
+        fail(r, r.code === "RATE_LIMITED" || r.status === 429 ? "guest.otp.enrollLimit" : "guest.otp.error");
       }
     },
     [client, fail],
@@ -64,7 +65,7 @@ export default function OtpSetup({
     // 打开时生成一次（开发模式的 StrictMode 会跑两次 effect，用 ref 挡住）
     if (started.current) return;
     started.current = true;
-    void enroll(false);
+    void enroll(null);
   }, [enroll]);
 
   const qr = useMemo(() => {
@@ -95,7 +96,7 @@ export default function OtpSetup({
     }
     if (r.code === "OTP_CODE_MISMATCH") setError("guest.otp.mismatch");
     else if (r.code === "RATE_LIMITED" || r.status === 429) setError("guest.otp.tooMany");
-    else if (r.code === "OTP_NOT_STARTED") void enroll(true);
+    else if (r.code === "OTP_NOT_STARTED") void enroll("expired"); // 待确认的过了 10 分钟
     else fail(r, "guest.otp.error");
   };
 
@@ -115,7 +116,7 @@ export default function OtpSetup({
       <p>{t("guest.otp.lead")}</p>
       {uri && qr ? (
         <>
-          {renewed ? <p className="info-text">{t("guest.otp.renewed")}</p> : null}
+          {notice ? <p className="info-text">{t(notice === "expired" ? "guest.otp.expired" : "guest.otp.renewed")}</p> : null}
           <a className="primary button-like otp-add" href={uri} data-testid="otp-link">
             {t("guest.otp.addOnThisPhone")}
           </a>
@@ -171,7 +172,7 @@ export default function OtpSetup({
       ) : null}
       <div className="otp-actions">
         {uri || error === "guest.otp.tooMany" || error === "guest.otp.error" ? (
-          <button type="button" className="link" disabled={busy} onClick={() => void enroll(true)}>
+          <button type="button" className="link" disabled={busy} onClick={() => void enroll("renewed")}>
             {t("guest.otp.again")}
           </button>
         ) : null}

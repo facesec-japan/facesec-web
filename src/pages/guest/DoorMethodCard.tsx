@@ -186,6 +186,15 @@ function PasscodePanel({ p, roomCode, timeZone, onRefresh }: { p: Passcode | nul
 function OtpPanel({ p, roomCode, timeZone, onSetup }: { p: Passcode | null; roomCode: string | undefined; timeZone: string; onSetup: () => void }) {
   const { t, tag } = useI18n();
   if (!p) return <p className="muted">{t("common.loading")}</p>;
+  if (p.otp?.needsReenroll)
+    return (
+      <div className="passcode" data-testid="otp-reenroll">
+        <p>{t("guest.otp.reenroll")}</p>
+        <button type="button" className="primary" onClick={onSetup}>
+          {t("guest.otp.title")}
+        </button>
+      </div>
+    );
   if (!p.otp?.enrolled)
     return (
       <p className="info-text">

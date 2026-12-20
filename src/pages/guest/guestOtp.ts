@@ -4,10 +4,14 @@ import { run, type ApiClient, type ApiResult, type Schemas } from "../../lib/api
  * 住客 OTP 开门（ISSUE-20261213-2135、1749；设计 住客OTP开门_设计_v0.2 第 1、4 节）。
  * **契约里还没有**：T4 排在 1/7–1/14 做后端，下面的形状是 T7 的提案（写在 1749），T1 进契约后换成 Schemas、删掉这里的类型。
  *
- * - `GuestPasscode.otp`：`{ available, enrolled }`。available=false（物件没开、或 G1/G2 复测前，T11 12/12 ②）页面就不出这一项。
+ * T4 12/20 12:14、12:26 在 1749 回：照这个形状做（1/7），补的几处也在下面。
+ *
+ * - `GuestPasscode.otp`：`{ available, enrolled, needsReenroll }`。available=false（物件没开、或住客页显示密码的开关关着＝G1/G2 复测前）页面就不出这一项。
+ *   needsReenroll（T7 12/20 12:4x 提案）：密钥推完终端平台就删（T19 v0.2），之后换了、加了终端没东西可推 → true，页面请住客重新登记。
  * - `POST /public/guest/reservation/otp/enroll` → `{ otpauthUri }`：每次生成新的待确认密钥（盖掉没确认的），**URI 只在这里返回一次**，没有 GET。
+ *   待确认密钥 10 分钟没 confirm 就作废；每笔预约 1 小时最多 10 次，超了 429 RATE_LIMITED。一笔预约一把密钥（同住的人扫同一个）。
  * - `POST /public/guest/reservation/otp/confirm` `{ code }`：对了平台才把预约改成 OTP、推给终端（原来的码作废）；回 GuestPasscode。
- *   错：422 OTP_CODE_MISMATCH；没 enroll：409 OTP_NOT_STARTED；同一个待确认密钥错 5 次：429 RATE_LIMITED（要重新 enroll）。
+ *   错：422 OTP_CODE_MISMATCH；没 enroll 或待确认的已过 10 分钟：409 OTP_NOT_STARTED；同一个待确认密钥错 5 次：429 RATE_LIMITED（要重新 enroll）。
  * - 中途不做完，原来的开门方式不变（不先 PUT door-method）。改回刷脸／固定码照旧 PUT door-method，平台作废 OTP。
  *
  * 前端开关 VITE_GUEST_OTP=1 才看 otp.available；默认关，页面和现在一样（12/28 封版规矩：1 月功能带开关）。
@@ -15,7 +19,7 @@ import { run, type ApiClient, type ApiResult, type Schemas } from "../../lib/api
 export const GUEST_OTP_ENABLED = import.meta.env.VITE_GUEST_OTP === "1";
 
 export type DoorMethod = Schemas["DoorMethod"] | "OTP";
-export type GuestOtpState = { available: boolean; enrolled: boolean };
+export type GuestOtpState = { available: boolean; enrolled: boolean; needsReenroll?: boolean };
 export type Passcode = Omit<Schemas["GuestPasscode"], "doorMethod"> & { doorMethod: DoorMethod; otp?: GuestOtpState | null };
 export type OtpEnrollment = { otpauthUri: string };
 
