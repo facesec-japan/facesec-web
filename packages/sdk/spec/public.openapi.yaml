@@ -2,7 +2,7 @@
 openapi: 3.1.0
 info:
   title: FaceSec Platform API
-  version: 1.8.0
+  version: 1.25.0
   summary: 无人值守门店与民宿平台的全部接口（公开、B 端、管理、平台、设备、回调）。
   description: |
     契约正本。分组文件（public / host / admin / platform / device / webhooks）由 scripts/bundle.mjs 合并成 dist/openapi.yaml。
@@ -42,9 +42,75 @@ tags:
     description: 公开 API · 物件门户和住客登记
   - name: public-host-entry
     description: 房东录入预约链接（令牌，不登录；1.1.0）
+  - name: public-door-qr
+    description: 公开 API · 扫码开门：手机扫终端上的 QR，按手机号判权限（CR-20261213-2146）
   - name: public-coworking
     description: 公开 API · 共享办公：会议室预约、法人成员（v1.8）
 paths:
+  /public/door-qr/open:
+    post:
+      tags:
+        - public-door-qr
+      operationId: openDoorByQr
+      summary: 手机扫了终端上的 QR 以后开门（服务端按已验证的手机号判权限）
+      description: |
+        顾客池令牌（手机号＋短信验证码登录）。平台用这个令牌向 Cognito 取已验证的手机号（GetUser），所以令牌要带 aws.cognito.signin.user.admin 范围；没有已验证手机号 → 403 DOOR_QR_PHONE_REQUIRED。
+        qr 是 QR 网址 /q/ 后面那段：<终端 id>.<随机数 base64url 16 字符>.<到期 Unix 秒>。
+        服务端不验随机数（终端自己核）；到期已过或比现在晚 70 秒以上 → 410 DOOR_QR_EXPIRED。
+        终端不存在、不是本平台的 FaceSec 终端、租户没开 DOOR_QR（开着 LODGING_VERIFY 视同开）、远程开关关、被停 → 一律 403 DOOR_QR_UNAVAILABLE，不区分原因。
+        一次性的权限先占用；终端回随机数不对、终端没连上时退回，送到了没回应不退回。审计不记手机号。
+        限频：同一手机号每分钟 10 次、每天 100 次；同一 IP 每分钟 30 次；同一终端每分钟 30 次。
+      security:
+        - customerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DoorQrOpenRequest"
+      responses:
+        "200":
+          description: 终端已开门
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DoorQrOpenResult"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: DOOR_QR_PHONE_REQUIRED、DOOR_QR_UNAVAILABLE、DOOR_QR_NO_GRANT
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: DOOR_QR_NONCE（终端说这个 QR 不是它刚出的，或已用过、已过 60 秒）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "410":
+          description: DOOR_QR_EXPIRED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          description: RATE_LIMITED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          description: DOOR_QR_OFFLINE（终端没连上平台，或送到了没回应）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
   /public/t/{tenant}/s/{store}:
     get:
       tags:
@@ -1366,6 +1432,70 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "422":
           $ref: "#/components/responses/UnprocessableEntity"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /public/guest/reservation/door-method:
+    put:
+      tags:
+        - public-guest
+      operationId: setGuestDoorMethod
+      summary: 住客选开门方式：刷脸或密码（1.19.0，T4，ISSUE-20261216-1045 住3）
+      description: |
+        选密码且这个预约已有住客网上登记通过 → 平台马上发码（推到物件公共入口＋这个房间的终端）；改回刷脸 → 已发的码作废。
+        预约已取消、已退房 → 422 INVALID_STATUS_TRANSITION。回来的和 GET /public/guest/reservation/passcode 一样。
+      security:
+        - guestAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DoorMethodInput"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GuestPasscode"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+      x-error-codes:
+        - INVALID_STATUS_TRANSITION
+  /public/guest/reservation/passcode:
+    get:
+      tags:
+        - public-guest
+      operationId: getGuestPasscode
+      summary: 住客页看开门密码（1.19.0，T4，ISSUE-20261216-1045 住5）
+      description: |
+        displayEnabled=false（G1、G2 在 staging 复测通过前，部署开关 GUEST_PASSCODE_DISPLAY 关着）时 code 一律 null，只告诉有没有发（issued）。
+        一个预约一个码；有效期 validFrom（入住时刻）到 validUntil（退房时刻）。公共入口先输房间号再输码。
+      security:
+        - guestAuth: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GuestPasscode"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
         "429":
           $ref: "#/components/responses/TooManyRequests"
         "500":
@@ -2705,6 +2835,29 @@ components:
         - MANUALLY_VERIFIED
         - FAILED
       description: v1.7 去掉了 NEEDS_HOST_REVIEW：运营方看不到证件图像和自拍，不做人工比对；比对不过就重拍，仍不过提示联系运营方
+    DoorQrOpenRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - qr
+      properties:
+        qr:
+          type: string
+          maxLength: 80
+          pattern: ^[0-9a-f-]{36}\.[A-Za-z0-9_-]{16}\.[0-9]{10}$
+          description: <终端 id>.<随机数>.<到期 Unix 秒>
+    DoorQrOpenResult:
+      type: object
+      required:
+        - opened
+      properties:
+        opened:
+          type: boolean
+          const: true
+        label:
+          type: string
+          maxLength: 40
+          description: 权限的显示名（房东填的），手机上显示用
     HostEntryReservation:
       type: object
       required:
@@ -3515,9 +3668,40 @@ components:
               type: boolean
             photoUrls:
               type: array
+              description: 旧字段（= photos 的 url，同顺序），保留到 T7 改完；新页面用 photos
               items:
                 type: string
                 format: uri
+            photos:
+              type: array
+              maxItems: 30
+              description: 相册（1.16.0），数组顺序就是显示顺序；caption 已按 Accept-Language 选好（缺的回退日语），没有说明时不带
+              items:
+                type: object
+                required:
+                  - url
+                properties:
+                  url:
+                    type: string
+                    format: uri
+                  caption:
+                    type: string
+            video:
+              description: 介绍视频（1.16.0）；没有为 null。页面用 <video controls playsinline preload="metadata">，不自动播放
+              oneOf:
+                - type: object
+                  required:
+                    - url
+                  properties:
+                    url:
+                      type: string
+                      format: uri
+                    posterUrl:
+                      type: string
+                      format: uri
+                    durationSec:
+                      type: integer
+                - type: "null"
             airbnbListingUrl:
               type:
                 - string
@@ -3542,6 +3726,48 @@ components:
           $ref: "#/components/schemas/Timestamp"
         reservationId:
           $ref: "#/components/schemas/Id"
+    DoorMethodInput:
+      type: object
+      required:
+        - method
+      additionalProperties: false
+      properties:
+        method:
+          $ref: "#/components/schemas/DoorMethod"
+    GuestPasscode:
+      type: object
+      required:
+        - doorMethod
+        - issued
+        - displayEnabled
+        - code
+        - validFrom
+        - validUntil
+      properties:
+        doorMethod:
+          $ref: "#/components/schemas/DoorMethod"
+        issued:
+          type: boolean
+          description: 码已经发到终端（至少一台）
+        displayEnabled:
+          type: boolean
+          description: false＝住客页暂不显示密码（G1、G2 复测前）
+        code:
+          type:
+            - string
+            - "null"
+          pattern: ^[0-9A-HJ-NP-Z]{6}$
+          description: 密码原文（6 个字符，0-9、A-Z 去掉 I、O）；没发或 displayEnabled=false 时为 null
+        validFrom:
+          type:
+            - string
+            - "null"
+          format: date-time
+        validUntil:
+          type:
+            - string
+            - "null"
+          format: date-time
     GuestReservation:
       type: object
       required:
@@ -3574,6 +3800,13 @@ components:
             - string
             - "null"
           description: 房间名（LODGING，按房间的预约）或会议室名（ROOM）
+        areaCode:
+          type:
+            - string
+            - "null"
+          description: |
+            房间号（= areas.code；契约 1.24.0）。住客选密码开门时，在物件公共入口的终端上先输这个号再输码；房门上只输码。
+            没有房间（整栋、会议室）或房间没设 code 时为 null。
         propertyCode:
           type: string
         checkInDate:
@@ -3590,6 +3823,8 @@ components:
           type:
             - integer
             - "null"
+        doorMethod:
+          $ref: "#/components/schemas/DoorMethod"
         language:
           $ref: "#/components/schemas/Lang"
         consentRequired:
@@ -3889,3 +4124,9 @@ components:
             - "null"
           additionalProperties: true
           description: 特商法表记（运营方发布了才有，字段同管理 API 的 LegalNotice，按请求语言取值）
+    DoorMethod:
+      type: string
+      enum:
+        - FACE
+        - PASSCODE
+      description: 开门方式（1.19.0，T4，ISSUE-20261216-1045 住3）：FACE＝刷脸；PASSCODE＝密码（有住客网上登记通过就发码，推到物件公共入口＋这个房间的终端）
