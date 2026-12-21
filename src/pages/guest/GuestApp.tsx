@@ -1,14 +1,18 @@
-import { useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { useParams, useSearchParams } from "react-router";
 import { BrandFrame } from "../../components/BrandFrame";
 import { ErrorNotice, InfoNotice, Loading } from "../../components/Notice";
 import { makeClient, run, type Schemas } from "../../lib/api";
+import { currentDeviceEnv, isDesktop } from "../../lib/device";
 import { useI18n } from "../../i18n";
 import { MatchForm } from "./MatchForm";
 import { PortalIntro } from "./PortalIntro";
 import { ReservationFlow } from "./ReservationFlow";
 import { parseLinkToken, parseRoom } from "./matchLogic";
 import { useGuestSession } from "./session";
+
+// 电脑打开时劝换手机的一屏（带二维码库），只在电脑上加载
+const DesktopNotice = lazy(() => import("./DesktopNotice"));
 
 type Portal = Schemas["PropertyPortal"];
 type PortalState = { kind: "loading" } | { kind: "error"; code: string } | { kind: "ok"; portal: Portal };
@@ -21,6 +25,11 @@ export function GuestApp() {
   const linkToken = parseLinkToken(search.get("t"));
   const { lang, t, tError } = useI18n();
   const session = useGuestSession(property, room);
+  // 电脑打开：对预约之前先劝换手机；点「このまま続ける」就照旧往下走（ISSUE-20261214-2327）
+  const [onDesktopAnyway, setOnDesktopAnyway] = useState(() => {
+    const env = currentDeviceEnv();
+    return !env || !isDesktop(env);
+  });
 
   // 物件页不带令牌；对上预约以后的接口带住客令牌。令牌或语言变了就换一个客户端
   const publicClient = useMemo(() => makeClient({ getLang: () => lang }), [lang]);
@@ -68,9 +77,17 @@ export function GuestApp() {
         <ReservationFlow client={client} portal={p} onTokenInvalid={session.invalidate} onConsentOutdated={() => setPortalRev((n) => n + 1)} />
       ) : (
         <>
+          {/* 电脑：劝换手机的一屏放最上面，点「このまま続ける」之前不出对预约 */}
+          {onDesktopAnyway ? null : (
+            <Suspense fallback={<Loading label={t("common.loading")} />}>
+              <DesktopNotice onContinue={() => setOnDesktopAnyway(true)} />
+            </Suspense>
+          )}
           <PortalIntro portal={p} room={room} />
           {session.expired ? <InfoNotice>{t("guest.session.expired")}</InfoNotice> : null}
-          <MatchForm client={publicClient} property={property} portal={p} room={room} linkToken={linkToken} onMatched={session.save} />
+          {onDesktopAnyway ? (
+            <MatchForm client={publicClient} property={property} portal={p} room={room} linkToken={linkToken} onMatched={session.save} />
+          ) : null}
         </>
       )}
     </BrandFrame>
