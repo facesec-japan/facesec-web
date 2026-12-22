@@ -35,6 +35,7 @@
   "guest.match.title": "ご予約の確認",
   "guest.match.checkInDate": "チェックイン日",
   "guest.match.checkInDate.invalid": "日付を選んでください。",
+  "guest.match.checkInDate.hint": "ご予約のチェックイン日です（今日とは限りません）。",
   "guest.match.method": "確認方法",
   "guest.match.method.phone": "電話番号で確認",
   "guest.match.method.name": "お名前で確認",
