@@ -701,3 +701,37 @@ select:focus-visible {
   margin-top: 12px;
 }
 
+/* 证件取景：拿法示意、定阈值用的开发者模式（ISSUE-20261222-1619） */
+.hold-guide {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin: 10px 0 4px;
+}
+.hold-guide svg {
+  flex: 0 0 104px;
+  height: 73px;
+}
+.hold-guide p {
+  margin: 0;
+}
+.cap-debug-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.cap-debug {
+  margin-top: 8px;
+  padding: 8px;
+  border: 1px dashed #999;
+  border-radius: 8px;
+}
+.cap-debug pre {
+  white-space: pre-wrap;
+  word-break: break-all;
+  margin: 6px 0 0;
+  font-size: 11px;
+}
+

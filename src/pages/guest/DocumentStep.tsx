@@ -5,6 +5,7 @@ import { toUploadJpeg } from "../../lib/image";
 import { useI18n, type MessageKey } from "../../i18n";
 import { TOKEN_INVALID_CODES } from "./session";
 import { addUnreadable, resetUnreadable, UNREADABLE_LIMIT } from "./unreadable";
+import { HoldGuide } from "./capture/HoldGuide";
 import { LiveCapture, type CaptureResult } from "./capture/LiveCapture";
 
 type Guest = Schemas["Guest"];
@@ -266,11 +267,12 @@ export function DocumentStep({
         <>
           <LiveCapture
             key={type}
-            shape={type === "PASSPORT" ? "PASSPORT" : "CARD"}
+            docType={type}
             onCapture={(jpeg) => sendLive(jpeg, type)}
             onUnavailable={() => setLive(false)}
             onUseFile={() => setLive(false)}
           />
+          <HoldGuide docType={type} />
           {tips}
           {resident ? (
             <button className="link" type="button" onClick={() => setDocType(null)}>
