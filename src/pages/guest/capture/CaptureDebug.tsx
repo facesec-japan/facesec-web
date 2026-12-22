@@ -4,10 +4,14 @@ import { docPoint, LAYOUTS, type Assessment, type DocKind, type Rect } from "./m
 /**
  * 定阈值用的开发者模式（ISSUE-20261222-1619 第 4 条）：住客页地址加 capdebug=1 才出。
  * 画面上画出找到的证件四边和人像／号码／MRZ 区，下面列每帧的度量；可以标场景，「コピー」把记录复制成 CSV。
- * **只有数字**：不存图、不传图，帧照旧只在手机内存里算（T11）。记录也只在内存里，关掉页面就没了。
+ * 这个模式下**默认不自动拍**（一直量，合格的场景也记得下）；要给服务端看就勾「自動撮影」或按快门。
+ * **只有数字**：不存图、不传图，帧照旧只在手机内存里算（T11）。记录在这个页面的内存里，换步骤、重拍都还在，关掉页面就没了。
  */
 
 export type DebugLog = { t: number; scene: string; a: Assessment }[];
+
+/** 这一页里的记录和场景（取景组件重建也不丢） */
+export const debugStore: { log: DebugLog; scene: string } = { log: [], scene: "" };
 
 export function debugEnabled(): boolean {
   try {
@@ -66,14 +70,15 @@ function Overlay({ a, toView, docType }: { a: Assessment; toView: (p: { x: numbe
 
 const SCENES = ["", "平置き", "手持ち", "遠い", "近い", "反射", "指"];
 
-function Panel({ a, count, logRef, sceneRef }: { a: Assessment | null; count: number; logRef: MutableRefObject<DebugLog>; sceneRef: MutableRefObject<string> }) {
-  const [sc, setSc] = useState("");
+function Panel({ a, count, autoRef }: { a: Assessment | null; count: number; autoRef: MutableRefObject<boolean> }) {
+  const [sc, setSc] = useState(debugStore.scene);
+  const [autoOn, setAutoOn] = useState(false);
   const [copied, setCopied] = useState<number | null>(null);
   const copy = async () => {
-    const text = [CSV_HEADER, ...logRef.current.map(toCsvLine)].join("\n");
+    const text = [CSV_HEADER, ...debugStore.log.map(toCsvLine)].join("\n");
     try {
       await navigator.clipboard.writeText(text);
-      setCopied(logRef.current.length);
+      setCopied(debugStore.log.length);
     } catch {
       setCopied(-1);
     }
@@ -86,7 +91,7 @@ function Panel({ a, count, logRef, sceneRef }: { a: Assessment | null; count: nu
           <select
             value={sc}
             onChange={(e) => {
-              sceneRef.current = e.target.value;
+              debugStore.scene = e.target.value;
               setSc(e.target.value);
             }}
           >
@@ -104,7 +109,7 @@ function Panel({ a, count, logRef, sceneRef }: { a: Assessment | null; count: nu
           type="button"
           className="link"
           onClick={() => {
-            logRef.current = [];
+            debugStore.log = [];
             setCopied(null);
           }}
         >
@@ -112,6 +117,17 @@ function Panel({ a, count, logRef, sceneRef }: { a: Assessment | null; count: nu
         </button>
         {copied !== null ? <span className="small">{copied < 0 ? "コピーできませんでした" : `${copied} 行コピー`}</span> : null}
       </div>
+      <label className="small">
+        <input
+          type="checkbox"
+          checked={autoOn}
+          onChange={(e) => {
+            autoRef.current = e.target.checked;
+            setAutoOn(e.target.checked);
+          }}
+        />{" "}
+        自動撮影（オフの間は測るだけ。送るときは「撮影する」）
+      </label>
       {a ? (
         <pre className="small" data-testid="cap-debug-metrics">
           {`hint=${a.hint}${a.zone ? `/${a.zone}` : ""} sides=${a.sides} size=${n(a.size, 2)} ovf=${n(a.overflow, 2)} off=${n(a.offset, 2)}
