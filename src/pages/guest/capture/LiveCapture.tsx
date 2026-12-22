@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useI18n, type MessageKey } from "../../../i18n";
-import { CaptureDebug, debugEnabled, type DebugLog } from "./CaptureDebug";
+import { CaptureDebug, debugEnabled, debugStore } from "./CaptureDebug";
 import { assess, BestFrame, DEFAULT_THRESHOLDS, LAYOUTS, SteadyTimer, toGray, type Assessment, type DocKind, type Gray, type Hint, type Quad, type Rect, type Zone } from "./metrics";
 
 /**
@@ -133,13 +133,13 @@ export function LiveCapture({
   const [hint, setHint] = useState<{ hint: Hint; zone: Zone | null }>({ hint: "fitFrame", zone: null });
   const [serverHint, setServerHint] = useState<MessageKey | null>(null);
   const [checking, setChecking] = useState(false);
-  const [manual, setManual] = useState(false);
   const [debug] = useState(debugEnabled);
+  // 开发者模式：一开始就出快门（默认不自动拍）
+  const [manual, setManual] = useState(debug);
   const [dbg, setDbg] = useState<{ a: Assessment; count: number; toView: (p: { x: number; y: number }) => { x: number; y: number } } | null>(null);
-  const logRef = useRef<DebugLog>([]);
-  const sceneRef = useRef("");
   const busy = useRef(false);
-  const auto = useRef(true);
+  // 开发者模式默认不自动拍（一直量）；面板上可以打开
+  const auto = useRef(!debug);
   const captureRef = useRef<() => void>(() => {});
   const aspect = LAYOUTS[docType].aspect;
 
@@ -237,8 +237,8 @@ export function LiveCapture({
           const q = toVideo(p);
           return { x: q.x * g.scale - g.ox, y: q.y * g.scale - g.oy };
         };
-        const log = logRef.current;
-        log.push({ t: Math.round(performance.now()), scene: sceneRef.current, a });
+        const log = debugStore.log;
+        log.push({ t: Math.round(performance.now()), scene: debugStore.scene, a });
         if (log.length > 3000) log.splice(0, log.length - 3000);
         setDbg({ a, count: log.length, toView });
       }
@@ -334,7 +334,7 @@ export function LiveCapture({
           {t("guest.capture.useFile")}
         </button>
       </div>
-      {debug ? <CaptureDebug.Panel a={dbg?.a ?? null} count={dbg?.count ?? 0} logRef={logRef} sceneRef={sceneRef} /> : null}
+      {debug ? <CaptureDebug.Panel a={dbg?.a ?? null} count={dbg?.count ?? 0} autoRef={auto} /> : null}
     </div>
   );
 }
