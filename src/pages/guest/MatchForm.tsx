@@ -4,6 +4,7 @@ import { ErrorNotice, InfoNotice } from "../../components/Notice";
 import { run, type ApiClient, type Schemas } from "../../lib/api";
 import { todayIn } from "../../lib/dates";
 import { useI18n } from "../../i18n";
+import { ProblemPanel } from "./ProblemPanel";
 import { buildMatchBody, interpretMatch, validateMatch, type FormProblem, type MatchForm as Form, type MatchOutcome } from "./matchLogic";
 
 type GuestToken = Schemas["GuestToken"];
@@ -61,12 +62,57 @@ export function MatchForm({ client, property, portal, room, linkToken, onMatched
     setOutcome(o);
   }
 
+  // 出错的整页提示（T20 E2、E3、E8）：发生了什么、このあと、要按的
+  // 带 room= 或 t= 时上面已有一行物件名＋房间（GuestApp），这里不重复
+  const where = room || linkToken ? undefined : portal.property.name;
   if (outcome?.kind === "linkLocked") {
     return (
-      <section className="card">
-        <ErrorNotice>{tError("GUEST_LINK_LOCKED")}</ErrorNotice>
-        <p>{t("guest.contactOperator")}</p>
-      </section>
+      <ProblemPanel
+        testId="problem-link-locked"
+        icon="unlink"
+        where={where}
+        title={t("guest.problem.linkLocked.title")}
+        body={t("guest.problem.linkLocked.body")}
+        next={t("guest.problem.linkLocked.next")}
+      />
+    );
+  }
+  if (outcome?.kind === "rateLimited") {
+    return (
+      <ProblemPanel
+        testId="problem-locked"
+        icon="wait"
+        where={where}
+        title={t("guest.problem.locked.title")}
+        body={t("guest.problem.locked.body")}
+        next={
+          outcome.retryAfterMinutes
+            ? t("guest.problem.locked.next", { minutes: outcome.retryAfterMinutes })
+            : t("guest.problem.locked.nextNoTime")
+        }
+        actions={
+          <button type="button" className="secondary" onClick={() => setOutcome(null)}>
+            {t("guest.problem.retry")}
+          </button>
+        }
+      />
+    );
+  }
+  if (outcome?.kind === "ended") {
+    return (
+      <ProblemPanel
+        testId="problem-ended"
+        icon="ended"
+        where={where}
+        title={t("guest.problem.ended.title")}
+        body={t("guest.problem.ended.body")}
+        next={t("guest.problem.ended.next")}
+        actions={
+          <button type="button" className="secondary" onClick={() => setOutcome(null)}>
+            {t("guest.problem.otherReservation")}
+          </button>
+        }
+      />
     );
   }
 
@@ -155,16 +201,6 @@ export function MatchForm({ client, property, portal, room, linkToken, onMatched
             {outcome.kind === "notFound" ? (
               <>
                 {tError("GUEST_MATCH_NOT_FOUND")} {t("guest.match.notFound.hint")}
-              </>
-            ) : outcome.kind === "rateLimited" ? (
-              outcome.retryAfterMinutes ? (
-                t("guest.match.rateLimited", { minutes: outcome.retryAfterMinutes })
-              ) : (
-                tError("GUEST_MATCH_LOCKED")
-              )
-            ) : outcome.kind === "ended" ? (
-              <>
-                {t("guest.match.ended")} {t("guest.contactOperator")}
               </>
             ) : outcome.kind === "error" ? (
               tError(outcome.code, outcome.params)

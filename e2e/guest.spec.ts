@@ -192,11 +192,18 @@ test.describe("住客页的分支（ja）", () => {
     await expect(page.getByRole("alert")).toContainText("予約が見つかりませんでした");
     await phone.fill("9999");
     await submit.click();
-    await expect(page.getByRole("alert")).toContainText(fill(d["guest.match.rateLimited"]!, { minutes: 15 }));
+    // E2：整页提示「少し時間をおいてください」＋このあと（分钟数）＋「もう一度試す」回到表单（T20 1b）
+    const locked = page.getByTestId("problem-locked");
+    await expect(locked.getByRole("heading", { level: 1 })).toHaveText(d["guest.problem.locked.title"]!);
+    await expect(locked).toContainText(fill(d["guest.problem.locked.next"]!, { minutes: 15 }));
+    await locked.getByRole("button", { name: d["guest.problem.retry"] }).click();
     await phone.fill("0000");
     await submit.click();
-    await expect(page.getByRole("alert")).toContainText("ロックしました");
-    await expect(page.getByText(d["guest.contactOperator"]!)).toBeVisible();
+    // E8：链接锁了
+    const ll = page.getByTestId("problem-link-locked");
+    await expect(ll.getByRole("heading", { level: 1 })).toHaveText(d["guest.problem.linkLocked.title"]!);
+    await expect(ll).toContainText(d["guest.problem.linkLocked.next"]!);
+    await page.screenshot({ path: "test-results/screens/ja-problem-link-locked.png", fullPage: true });
   });
 
   test("已过退房的预约 → 说清楚，不一闪回到输入框；令牌失效 → 回到对预约并提示", async ({ page, request }) => {
@@ -209,7 +216,10 @@ test.describe("住客页的分支（ja）", () => {
     await date.fill(threeDaysAgo);
     await phone.fill("7777");
     await submit.click();
-    await expect(page.getByRole("alert")).toContainText(d["guest.match.ended"]!);
+    // E3：整页提示「このご予約は終わっています」；「別のご予約を確認する」回到表单，输入还在
+    const ended = page.getByTestId("problem-ended");
+    await expect(ended.getByRole("heading", { level: 1 })).toHaveText(d["guest.problem.ended.title"]!);
+    await ended.getByRole("button", { name: d["guest.problem.otherReservation"] }).click();
     await expect(phone).toHaveValue("7777");
 
     // 正常对上 → 平台那边令牌作废（这里用重置模拟服务器代替）→ 重新打开 → 回到对预约并提示
