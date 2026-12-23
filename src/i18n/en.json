@@ -272,5 +272,10 @@
   "hostEntry.status.CHECKED_OUT": "Checked out",
   "hostEntry.status.NEEDS_HOST_CONFIRMATION": "Needs check",
   "hostEntry.invalidLink": "This link is no longer valid. Please ask your contact for a new link.",
-  "hostEntry.keepPrivate": "Do not share this page's link with others."
+  "hostEntry.keepPrivate": "Do not share this page's link with others.",
+  "portal.properties": "Properties",
+  "portal.noProperties": "No properties are listed yet.",
+  "portal.airbnb": "View on Airbnb",
+  "portal.operator": "Operator information",
+  "portal.managementLogin": "Management login"
 }

@@ -735,6 +735,49 @@ select:focus-visible {
   font-size: 11px;
 }
 
+
+/* 房东首页（方案 v1.0 第 3.1 节） */
+.tenant-home h1 {
+  margin: 4px 0 8px;
+}
+.tenant-home h2 {
+  font-size: 17px;
+  margin: 22px 0 10px;
+}
+.property-grid {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 14px;
+}
+.property-card a:first-child {
+  display: block;
+  color: inherit;
+  text-decoration: none;
+}
+.property-card img,
+.property-noimg {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: 10px;
+  background: #e5e7eb;
+}
+.property-name {
+  display: block;
+  font-weight: 600;
+  margin: 6px 0 2px;
+}
+.operator p {
+  margin: 2px 0;
+}
+.management-login {
+  margin-top: 24px;
+  text-align: center;
+}
 /* 住客 OTP（ISSUE-20261213-2135） */
 .otp-add {
   margin: 10px 0 6px;

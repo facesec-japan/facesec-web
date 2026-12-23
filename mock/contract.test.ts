@@ -136,6 +136,16 @@ describe("模拟服务器符合契约 1.8.0", () => {
     expect(end.json.guests).toHaveLength(2);
   });
 
+  it("这个网址属于谁（1.36.0）和房东首页（TenantPortal）", async () => {
+    expect((await call("get", "/public/site", "/public/site")).status).toBe(404);
+    await fetch(`${base}/__site`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind: "tenant" }) });
+    expect((await call("get", "/public/site", "/public/site")).json.kind).toBe("tenant");
+    const portal = await call("get", "/public/t/{tenant}/portal", "/public/t/demo/portal");
+    expect(portal.json.properties.length).toBeGreaterThan(0);
+    expect((await call("get", "/public/t/{tenant}/portal", "/public/t/nobody/portal")).status).toBe(404);
+    await fetch(`${base}/__reset`, { method: "POST" });
+  });
+
   it("住客 OTP（1.34.0）：enroll、confirm、passcode 的形状；错码 422、没 enroll 409", async () => {
     await fetch(`${base}/__guest-otp`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ available: true }) });
     const tok = (await call("post", "/public/p/{property}/match", "/public/p/demo/match", { body: { checkInDate: today, phoneLast4: "1234", room: "101" } })).json.token as string;

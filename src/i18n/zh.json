@@ -272,5 +272,10 @@
   "hostEntry.status.CHECKED_OUT": "已退房",
   "hostEntry.status.NEEDS_HOST_CONFIRMATION": "需要确认",
   "hostEntry.invalidLink": "这个链接已失效，请向负责人索取新的链接。",
-  "hostEntry.keepPrivate": "请不要把本页面的链接分享给别人。"
+  "hostEntry.keepPrivate": "请不要把本页面的链接分享给别人。",
+  "portal.properties": "房源",
+  "portal.noProperties": "暂时没有公开的房源。",
+  "portal.airbnb": "在 Airbnb 查看",
+  "portal.operator": "运营者信息",
+  "portal.managementLogin": "管理者登录"
 }

@@ -22,6 +22,7 @@ const ROOMS = {
 };
 
 const TEXT = {
+  tenantDescription: { ja: "浅草・上野で一棟貸しの宿を運営しています（見本）。", en: "We run whole-house stays in Asakusa and Ueno (sample).", zh: "我们在浅草、上野经营整栋出租的民宿（示例）。" },
   welcome: { ja: "ようこそ。到着前にオンライン登録をお願いします。", en: "Welcome. Please register online before you arrive.", zh: "欢迎！请在到达前完成线上登记。" },
   intro: {
     ja: "浅草駅から徒歩 8 分の**デモ用**の物件です。\n\n- 2 部屋（101、102）\n- 入口とお部屋のドアに顔認証端末",
@@ -96,6 +97,7 @@ function newState() {
     sessions: new Map(), // liveness sessionId → guestId
     idem: new Map(), // key → { hash, status, body }
     consentVersion: FIRST_CONSENT_VERSION, // 现行同意书版本（POST /__consent-version 可以改，测“同意书过期”）
+    site: null, // GET /public/site：null＝404（平台公开面），"tenant"＝房东域名（POST /__site）
     passcodeDisplay: true, // 部署开关 GUEST_PASSCODE_DISPLAY（POST /__passcode-display 可以改；dev、staging 现在是关的）
     guestOtp: false, // 住客 OTP（契约 1.34.0，ISSUE-20261213-2135；POST /__guest-otp 可以改）：物件开了、G1/G2 复测过了才 true
   };
@@ -319,6 +321,31 @@ async function handle(req, res) {
   }
 
   // ---------- 物件门户、对预约 ----------
+  // 这个网址属于谁（契约 1.36.0，域9）：默认 404（服务端 1 月第一周才实现，页面当平台公开面）；POST /__site 可以改成房东域名
+  if (p === "/__site" && req.method === "POST") {
+    const k = (await readJson(req)).kind;
+    state.site = k === "tenant" || k === "platform" ? k : null;
+    return send(res, 200, {});
+  }
+  if (p === "/v1/public/site" && req.method === "GET") {
+    if (!state.site) return err(res, 404, "NOT_FOUND");
+    if (state.site === "platform") return send(res, 200, { kind: "platform", homePath: "/", managementLoginUrl: "https://admin.example.com/" });
+    return send(res, 200, { kind: "tenant", homePath: "/", managementLoginUrl: "https://host.example.com/", tenant: { slug: "demo", name: "DEMO STAY" } });
+  }
+  // 房东首页（TenantPortal）：服务端还没实现，页面先对着契约和这里做
+  if ((mm = m(/^\/v1\/public\/t\/([\w-]+)\/portal$/)) && req.method === "GET") {
+    if (mm[1] !== "demo") return err(res, 404, "NOT_FOUND");
+    return send(res, 200, {
+      tenant: { ...brand(lang), description: pick(TEXT.tenantDescription, lang) },
+      properties: [
+        { code: "01", name: "デモハウス浅草", url: `https://example.com/p/${PROPERTY}`, photoUrl: null, airbnbListingUrl: "https://www.airbnb.com/rooms/000000" },
+        { code: "02", name: "デモハウス上野（見本）", url: "https://example.com/p/demo-ueno", photoUrl: null, airbnbListingUrl: null },
+      ],
+      stores: [],
+      legalEntity: { name: "DEMO STAY 株式会社（見本）", address: "東京都台東区浅草 0-0-0（見本）", phone: "03-0000-0000（見本）" },
+      legalNotice: null,
+    });
+  }
   if ((mm = m(/^\/v1\/public\/p\/([\w-]+)$/)) && req.method === "GET") {
     if (mm[1] !== PROPERTY) return err(res, 404, "NOT_FOUND");
     return send(res, 200, {
