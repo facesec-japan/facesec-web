@@ -1,6 +1,7 @@
 // @vitest-environment node
 // 模拟服务器 = 契约：按 1.8.0 的公开规格逐个校验模拟服务器的响应（状态码要在规格里声明，正文要符合 schema）。
 // 这样页面对着模拟服务器开发，接 T4 的真接口时不会因为模拟数据的形状不对而出问题。
+import { createHmac } from "node:crypto";
 import { readFileSync } from "node:fs";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -26,6 +27,19 @@ function responseSchema(path: string, method: string, status: number): { declare
   if (!content) return { declared: true };
   const sch = content.schema as Json;
   return { declared: true, ref: typeof sch.$ref === "string" ? `spec${sch.$ref}` : undefined };
+}
+
+/** RFC 6238（SHA-1、30 秒、6 位），只给测试用 */
+function totp(b32: string, t: number): string {
+  const alpha = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+  let bits = "";
+  for (const c of b32.replace(/=+$/, "").toUpperCase()) bits += alpha.indexOf(c).toString(2).padStart(5, "0");
+  const key = Buffer.from((bits.match(/.{8}/g) ?? []).map((b) => parseInt(b, 2)));
+  const msg = Buffer.alloc(8);
+  msg.writeBigUInt64BE(BigInt(Math.floor(t / 30_000)));
+  const h = createHmac("sha1", key).update(msg).digest();
+  const o = h[h.length - 1]! & 0xf;
+  return String((h.readUInt32BE(o) & 0x7fffffff) % 1_000_000).padStart(6, "0");
 }
 
 let base = "";
@@ -129,6 +143,24 @@ describe("模拟服务器符合契约 1.8.0", () => {
     const portal = await call("get", "/public/t/{tenant}/portal", "/public/t/demo/portal");
     expect(portal.json.properties.length).toBeGreaterThan(0);
     expect((await call("get", "/public/t/{tenant}/portal", "/public/t/nobody/portal")).status).toBe(404);
+    await fetch(`${base}/__reset`, { method: "POST" });
+  });
+
+  it("住客 OTP（1.34.0）：enroll、confirm、passcode 的形状；错码 422、没 enroll 409", async () => {
+    await fetch(`${base}/__guest-otp`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ available: true }) });
+    const tok = (await call("post", "/public/p/{property}/match", "/public/p/demo/match", { body: { checkInDate: today, phoneLast4: "1234", room: "101" } })).json.token as string;
+    const g = (method: string, specPath: string, url: string, body?: unknown) => call(method, specPath, url, { token: tok, body });
+    expect((await g("post", "/public/guest/reservation/otp/confirm", "/public/guest/reservation/otp/confirm", { code: "000000" })).json.error.code).toBe("OTP_NOT_STARTED");
+    const uri = (await g("post", "/public/guest/reservation/otp/enroll", "/public/guest/reservation/otp/enroll")).json.otpauthUri as string;
+    const secret = new URL(uri).searchParams.get("secret")!;
+    const code = totp(secret, Date.now());
+    const wrong = String((Number(code) + 500_000) % 1_000_000).padStart(6, "0");
+    expect((await g("post", "/public/guest/reservation/otp/confirm", "/public/guest/reservation/otp/confirm", { code: wrong })).json.error.code).toBe("OTP_CODE_MISMATCH");
+    const ok = await g("post", "/public/guest/reservation/otp/confirm", "/public/guest/reservation/otp/confirm", { code });
+    expect(ok.json.doorMethod).toBe("OTP");
+    const pc = await g("get", "/public/guest/reservation/passcode", "/public/guest/reservation/passcode");
+    expect(pc.json.otp).toMatchObject({ available: true, enrolled: true, needsReenroll: false });
+    expect((await g("post", "/public/guest/reservation/otp/enroll", "/public/guest/reservation/otp/enroll")).json.error.code).toBe("OTP_ALREADY_ENROLLED");
     await fetch(`${base}/__reset`, { method: "POST" });
   });
 

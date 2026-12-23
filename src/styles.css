@@ -778,3 +778,33 @@ select:focus-visible {
   margin-top: 24px;
   text-align: center;
 }
+/* 住客 OTP（ISSUE-20261213-2135） */
+.otp-add {
+  margin: 10px 0 6px;
+}
+.otp-qr {
+  display: block;
+  width: 180px;
+  height: 180px;
+  margin: 6px auto;
+}
+.otp-key {
+  word-break: break-all;
+  font-size: 15px;
+  margin: 4px 0;
+}
+.otp-confirm {
+  display: grid;
+  gap: 8px;
+  margin-top: 10px;
+}
+.otp-confirm input {
+  font-size: 22px;
+  letter-spacing: 0.3em;
+  text-align: center;
+}
+.otp-actions {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}

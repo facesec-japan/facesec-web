@@ -7,6 +7,8 @@ interface ImportMetaEnv {
   readonly VITE_MOCK_LIVENESS?: string;
   /** 「ほかの物件も見る」：服务端房东首页接口上 dev 前默认关（"1" 才显示） */
   readonly VITE_TENANT_PORTAL?: string;
+  /** 住客 OTP（ISSUE-20261213-2135，1 月）："1" 才看平台的 otp.available；默认关 */
+  readonly VITE_GUEST_OTP?: string;
 }
 interface ImportMeta {
   readonly env: ImportMetaEnv;

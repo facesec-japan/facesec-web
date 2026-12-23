@@ -23,7 +23,7 @@ export default defineConfig({
     {
       command: "pnpm exec vite build && pnpm exec vite preview --strictPort",
       url: "http://localhost:5174/",
-      env: { VITE_MOCK_LIVENESS: "1", VITE_TENANT_PORTAL: "1" },
+      env: { VITE_MOCK_LIVENESS: "1", VITE_GUEST_OTP: "1", VITE_TENANT_PORTAL: "1" },
       reuseExistingServer: !process.env.CI,
       timeout: 120_000,
     },
