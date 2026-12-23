@@ -922,3 +922,37 @@ h2.title {
   gap: 8px;
   margin: 4px 2px 10px;
 }
+
+/* 出错的整页提示（T20 E1–E8） */
+.problem-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #fdf3e3;
+  color: var(--warn);
+  margin-bottom: 8px;
+}
+.problem-where {
+  margin: 0;
+}
+.problem-next {
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px 14px;
+  margin: 12px 0;
+}
+.problem-next h2 {
+  font-size: 15px;
+  margin: 0 0 4px;
+}
+.problem-next p {
+  margin: 0;
+}
+.problem-actions {
+  display: grid;
+  gap: 10px;
+}
