@@ -46,7 +46,7 @@ for (const { lang, locale, d } of LANGS) {
     test("房间链接 → 对上预约 → 人数和同意 → 护照 → 确认 → 自拍 → 完成", async ({ page }) => {
       await page.goto("/p/demo?room=101");
       await expect(page.getByRole("heading", { name: "デモハウス浅草" })).toBeVisible();
-      await expect(page.getByText(fill(d["guest.portal.room"]!, { room: "101" }))).toBeVisible();
+      await expect(page.getByTestId("match-place").getByText(fill(d["guest.portal.room"]!, { room: "101" }))).toBeVisible();
       await expect(page.getByText("Tech service by FaceSec")).toBeVisible();
       await shot(page, `${lang}-1-portal`);
 
@@ -168,6 +168,9 @@ test.describe("住客页的分支（ja）", () => {
     const lead = page.getByText(d["guest.portal.lead"]!);
     await expect(phone).toBeVisible();
     expect((await phone.boundingBox())!.y).toBeLessThan((await lead.boundingBox())!.y);
+    // 第一屏就看得到物件名和房间（二维码被换贴时能察觉，T11）
+    await expect(page.getByTestId("match-place")).toContainText("デモハウス浅草");
+    await expect(page.getByTestId("match-place")).toContainText(fill(d["guest.portal.room"]!, { room: "101" }));
     // 每屏一个 h1（读屏）：这时是「ご予約の確認」，物件名降成 h2
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(d["guest.match.title"]!);
   });

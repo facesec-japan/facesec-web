@@ -71,6 +71,8 @@ jobs:
         run: |
           set -euo pipefail
           unset VITE_API_BASE_URL VITE_MOCK_LIVENESS
+          # 完成页「ほかの物件も見る」：房东首页接口（platform #384）dev 上有了，12/23 T7 在 /t/test-minpaku 核过
+          export VITE_TENANT_PORTAL=1
           pnpm build
           # 上线构建里不能有模拟活体组件
           if grep -lq 'mock-liveness' dist/assets/*.js; then echo "::error::构建里带着模拟活体组件（VITE_MOCK_LIVENESS 被设了？）"; exit 1; fi
