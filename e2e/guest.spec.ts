@@ -172,6 +172,14 @@ test.describe("住客页的分支（ja）", () => {
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(d["guest.match.title"]!);
   });
 
+  test("什么都不带的 /p/{物件}＝物件页：先看介绍，按「宿泊者登録はこちら」才出对预约（T20 P2）", async ({ page }) => {
+    await page.goto("/p/demo");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("デモハウス浅草");
+    await expect(page.getByLabel(d["guest.match.phoneLast4"]!, { exact: true })).toHaveCount(0);
+    await page.getByRole("button", { name: d["guest.portal.register"] }).click();
+    await expect(page.getByLabel(d["guest.match.phoneLast4"]!, { exact: true })).toBeVisible();
+  });
+
   test("找不到、锁定、限流", async ({ page }) => {
     await page.goto("/p/demo?room=101");
     const phone = page.getByLabel(d["guest.match.phoneLast4"]!, { exact: true });

@@ -33,6 +33,7 @@
   "guest.portal.houseRules": "ハウスルール",
   "guest.portal.operator": "運営者の情報",
   "guest.portal.lead": "ご到着前に、宿泊される全員のオンライン登録（本人確認書類と顔写真）をお願いします。代表者の方が 1 台のスマートフォンでまとめて登録できます。",
+  "guest.portal.register": "宿泊者登録はこちら",
   "guest.match.title": "ご予約の確認",
   "guest.match.checkInDate": "チェックイン日",
   "guest.match.checkInDate.invalid": "日付を選んでください。",

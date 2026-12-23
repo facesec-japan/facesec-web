@@ -33,6 +33,7 @@
   "guest.portal.houseRules": "房屋规则",
   "guest.portal.operator": "运营方信息",
   "guest.portal.lead": "到达前，请为每一位入住的客人完成线上登记（身份证件和人脸照片）。代表者可以用一部手机为所有人登记。",
+  "guest.portal.register": "住客登记",
   "guest.match.title": "查找预约",
   "guest.match.checkInDate": "入住日期",
   "guest.match.checkInDate.invalid": "请选择日期。",

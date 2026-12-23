@@ -26,6 +26,8 @@ export function GuestApp() {
   const { lang, t, tError } = useI18n();
   const session = useGuestSession(property, room);
   // 电脑打开：对预约之前先劝换手机；点「このまま続ける」就照旧往下走（ISSUE-20261214-2327）
+  // 什么都不带的 /p/{property}＝物件页（T20 P2）：先看介绍，按「宿泊者登録はこちら」再出对预约
+  const [registering, setRegistering] = useState(false);
   const [onDesktopAnyway, setOnDesktopAnyway] = useState(() => {
     const env = currentDeviceEnv();
     return !env || !isDesktop(env);
@@ -86,9 +88,13 @@ export function GuestApp() {
           {/* 带 room= 或 t= 的链接：来是为了登记，「ご予約の確認」放最上面、物件介绍收到下面（T20 G1，验收 12/23 先改 1） */}
           {room || linkToken ? null : <PortalIntro portal={p} room={room} />}
           {session.expired ? <InfoNotice>{t("guest.session.expired")}</InfoNotice> : null}
-          {onDesktopAnyway ? (
+          {!onDesktopAnyway ? null : room || linkToken || registering || session.expired ? (
             <MatchForm client={publicClient} property={property} portal={p} room={room} linkToken={linkToken} onMatched={session.save} />
-          ) : null}
+          ) : (
+            <button type="button" className="primary" onClick={() => setRegistering(true)}>
+              {t("guest.portal.register")}
+            </button>
+          )}
           {room || linkToken ? <PortalIntro portal={p} room={room} below /> : null}
         </>
       )}
