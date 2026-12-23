@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { useParams, useSearchParams } from "react-router";
 import { BrandFrame } from "../../components/BrandFrame";
-import { ErrorNotice, InfoNotice, Loading } from "../../components/Notice";
+import { ErrorNotice, InfoNotice, Loading, Skeleton } from "../../components/Notice";
 import { makeClient, run, type Schemas } from "../../lib/api";
 import { currentDeviceEnv, isDesktop } from "../../lib/device";
 import { useI18n } from "../../i18n";
@@ -60,7 +60,7 @@ export function GuestApp() {
   if (portal.kind === "loading") {
     return (
       <BrandFrame>
-        <Loading label={t("common.loading")} />
+        <Skeleton label={t("common.loading")} />
       </BrandFrame>
     );
   }

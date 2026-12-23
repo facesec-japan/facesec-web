@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { ErrorNotice, Loading } from "../../components/Notice";
+import { ErrorNotice, Skeleton } from "../../components/Notice";
 import { run, type ApiClient, type ApiResult, type Schemas } from "../../lib/api";
 import { useI18n } from "../../i18n";
 import { DonePage } from "./DonePage";
@@ -67,7 +67,7 @@ export function ReservationFlow({ client, portal, onTokenInvalid, onConsentOutda
       </section>
     );
   }
-  if (!reservation) return <Loading label={t("common.loading")} />;
+  if (!reservation) return <Skeleton label={t("common.loading")} />;
 
   const tz = portal.property.timeZone;
   // 还没定人数或同意书要重新同意：除了正在登记某位住客，都先回到“人数和同意”

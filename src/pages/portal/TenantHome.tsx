@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router";
 import { BrandFrame } from "../../components/BrandFrame";
-import { ErrorNotice, Loading } from "../../components/Notice";
+import { ErrorNotice, Skeleton } from "../../components/Notice";
 import { SimpleMarkdown } from "../../components/SimpleMarkdown";
 import { useI18n } from "../../i18n";
 import { makeClient, run, type Schemas } from "../../lib/api";
@@ -45,7 +45,7 @@ export function TenantHome({ slug }: { slug: string }) {
   if (state.kind === "loading")
     return (
       <BrandFrame>
-        <Loading label={t("common.loading")} />
+        <Skeleton label={t("common.loading")} />
       </BrandFrame>
     );
   if (state.kind === "error")
