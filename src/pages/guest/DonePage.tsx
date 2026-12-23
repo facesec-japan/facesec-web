@@ -3,13 +3,15 @@ import { SimpleMarkdown } from "../../components/SimpleMarkdown";
 import { useI18n } from "../../i18n";
 import type { ApiClient, Schemas } from "../../lib/api";
 import { DoorMethodCard, TerminalButton } from "./DoorMethodCard";
+import type { DoorMethod } from "./guestOtp";
 import { ReservationSummary } from "./ReservationSummary";
+import { tenantHomePath, useSite } from "../portal/site";
 
 /**
- * 运营方门户页（/t/{租户}，门户里的 portalUrl）第一步不做。做好之前不显示「ほかの物件も見る」，免得点进“页面不存在”。
- * 门户页做好后改成 true。
+ * 「ほかの物件も見る」链到房东首页（/t/{租户}，房东自己的域名上是 "/"）。
+ * 页面做好了，但服务端 GET /public/t/{tenant}/portal 还没实现：实现、上 dev 之前不显示（VITE_TENANT_PORTAL=1 才显示），免得点进“页面不存在”。
  */
-export const TENANT_PORTAL_READY = false;
+export const TENANT_PORTAL_READY = import.meta.env.VITE_TENANT_PORTAL === "1";
 
 /** 全员线上登记完成：开门方式（刷脸/密码）、入住须知、到场 Check-in 指引、「ほかの物件も見る」（门户页做好后） */
 export function DonePage({
@@ -28,7 +30,8 @@ export function DonePage({
   onTokenInvalid: () => void;
 }) {
   const { t } = useI18n();
-  const [method, setMethod] = useState<Schemas["DoorMethod"]>(reservation.doorMethod ?? "FACE");
+  const site = useSite();
+  const [method, setMethod] = useState<DoorMethod>(reservation.doorMethod ?? "FACE");
   return (
     <section className="card done">
       <div className="done-mark" aria-hidden="true">
@@ -79,8 +82,8 @@ export function DonePage({
           ) : null}
         </dl>
       ) : null}
-      {TENANT_PORTAL_READY && portal.portalUrl ? (
-        <a className="secondary button-like" href={portal.portalUrl}>
+      {TENANT_PORTAL_READY ? (
+        <a className="secondary button-like" href={tenantHomePath(site, portal.tenant.slug)}>
           {t("guest.done.otherProperties")}
         </a>
       ) : null}
