@@ -127,6 +127,7 @@
   "guest.doc.issue.WRONG_SIDE": "拍到的是背面，请拍正面。",
   "guest.doc.issue.WRONG_TYPE": "和所选的证件不一样，请确认证件种类。",
   "guest.doc.issue.LOW_RESOLUTION": "图像太小，请靠近一点拍。",
+  "guest.doc.issue.OCCLUDED": "手指挡住了照片或号码，请移开手指再拍。",
   "guest.doc.changeType": "换一种证件",
   "guest.capture.hint.fitFrame": "请把证件对准框",
   "guest.capture.hint.closer": "请再靠近一点",

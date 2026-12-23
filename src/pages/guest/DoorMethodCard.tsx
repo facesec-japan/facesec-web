@@ -5,6 +5,8 @@ import { useI18n, type MessageKey } from "../../i18n";
 import { TOKEN_INVALID_CODES } from "./session";
 
 type Method = Schemas["DoorMethod"];
+/** 这张卡上能选的（OTP 只能经 otp/confirm 变过去，契约 1.34.0） */
+type Choice = Exclude<Method, "OTP">;
 type Passcode = Schemas["GuestPasscode"];
 
 /**
@@ -58,7 +60,7 @@ export function DoorMethodCard({
     if (initial === "PASSCODE") void loadPasscode();
   }, [initial, loadPasscode]);
 
-  const choose = async (m: Method) => {
+  const choose = async (m: Choice) => {
     if (m === method || busy) return;
     setBusy(true);
     setError(null);

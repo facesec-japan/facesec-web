@@ -127,6 +127,7 @@
   "guest.doc.issue.WRONG_SIDE": "This is the back. Please photograph the front.",
   "guest.doc.issue.WRONG_TYPE": "This does not look like the document you chose. Please check the document type.",
   "guest.doc.issue.LOW_RESOLUTION": "The image is too small. Move a little closer.",
+  "guest.doc.issue.OCCLUDED": "A finger is covering the photo or number. Move your finger and take it again.",
   "guest.doc.changeType": "Choose a different document",
   "guest.capture.hint.fitFrame": "Fit the document inside the frame",
   "guest.capture.hint.closer": "Move a little closer",

@@ -127,6 +127,7 @@
   "guest.doc.issue.WRONG_SIDE": "裏面が写っています。表面を撮影してください。",
   "guest.doc.issue.WRONG_TYPE": "選んだ書類と違うようです。書類の種類をご確認ください。",
   "guest.doc.issue.LOW_RESOLUTION": "画像が小さすぎます。もう少し近づいて撮影してください。",
+  "guest.doc.issue.OCCLUDED": "指が写真や番号にかかっています。指をずらして撮影してください。",
   "guest.doc.changeType": "書類の種類を変える",
   "guest.capture.hint.fitFrame": "書類を枠に合わせてください",
   "guest.capture.hint.closer": "もう少し近づけてください",
