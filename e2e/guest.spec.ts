@@ -249,6 +249,7 @@ test.describe("住客页的分支（ja）", () => {
     await page.getByTestId("doc-input").setInputFiles(DOC);
     await page.getByRole("button", { name: d["guest.doc.use"] }).click();
     await expect(page.getByText(d["guest.doc.issue.GLARE"]!)).toBeVisible();
+    await expect(page.getByText(d["guest.doc.issue.OCCLUDED"]!)).toBeVisible();
     await shot(page, "ja-soft-issue");
     await page.getByRole("button", { name: d["guest.doc.useAnyway"] }).click();
     await expect(page.getByRole("heading", { name: d["guest.fields.title"] })).toBeVisible();

@@ -432,3 +432,28 @@ DOOR_QR_OFFLINE:
   ja: 端末と通信できませんでした。しばらくしてからもう一度お試しください。
   zh: 无法连接终端，请稍后再试。
   en: Couldn't reach the terminal. Please try again shortly.
+OTP_ALREADY_ENROLLED:
+  http: 409
+  params: []
+  ja: すでにワンタイムパスワードが登録されています。
+  zh: 已经登记过一次性密码。
+  en: A one-time password is already registered.
+OTP_NOT_AVAILABLE:
+  http: 422
+  params: []
+  ja: この予約ではワンタイムパスワードを利用できません。
+  zh: 这个预约不能用一次性密码。
+  en: One-time passwords are not available for this reservation.
+OTP_NOT_STARTED:
+  http: 409
+  params: []
+  ja: 登録の有効期限が切れました。最初からやり直してください。
+  zh: 登记已过期，请从头再来。
+  en: The registration has expired. Please start again.
+OTP_CODE_MISMATCH:
+  http: 422
+  params: []
+  ja: コードが正しくありません。アプリに表示されている最新の6桁を入力してください。
+  zh: 数字不对，请输入验证器 App 上最新的 6 位数。
+  en: The code is incorrect. Enter the latest 6 digits shown in your authenticator
+    app.

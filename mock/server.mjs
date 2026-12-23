@@ -409,8 +409,8 @@ async function handle(req, res) {
       if (!a) return err(res, 422, "DOCUMENT_UNREADABLE");
       g.documentAccepted = true;
       g.analyzed = a.fields;
-      // “retake” 场景第一次：轻微问题（反光）——和真平台一样 200 + issues，证件照样接受，住客可以重拍或就用这张
-      const issues = g.scenario === "retake" && g.attempts === 1 ? ["GLARE"] : [];
+      // “retake” 场景第一次：轻微问题（反光、手指挡住）——和真平台一样 200 + issues，证件照样接受，住客可以重拍或就用这张
+      const issues = g.scenario === "retake" && g.attempts === 1 ? ["GLARE", "OCCLUDED"] : [];
       return send(res, 200, { documentId: mm[1], docType: doc.docType, issues, ...a });
     }
     if ((mm = m(/^\/v1\/public\/guest\/guests\/([\w-]+)\/liveness$/)) && req.method === "POST") {

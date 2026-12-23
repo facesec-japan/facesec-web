@@ -31,6 +31,8 @@ const ISSUE_KEY: Record<Issue, MessageKey> = {
   WRONG_SIDE: "guest.doc.issue.WRONG_SIDE",
   WRONG_TYPE: "guest.doc.issue.WRONG_TYPE",
   LOW_RESOLUTION: "guest.doc.issue.LOW_RESOLUTION",
+  // 1.35.0（CR-20261222-1631）：手指挡住人像、号码、机读区；只作提示，可以就用这张
+  OCCLUDED: "guest.doc.issue.OCCLUDED",
 };
 
 
