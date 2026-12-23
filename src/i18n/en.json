@@ -6,6 +6,7 @@
   "common.refresh": "Refresh",
   "common.cancel": "Cancel",
   "common.notFound": "Page not found. Please check the link.",
+  "common.operatedBy": "Operated by {name}",
   "error.unknown": "Something went wrong. Please try again in a moment.",
   "error.NETWORK_ERROR": "We could not connect. Please try again where the signal is better.",
   "error.IMAGE_UNSUPPORTED": "We could not read this image. Please take the photo again with your camera.",

@@ -6,6 +6,7 @@
   "common.refresh": "最新の状態にする",
   "common.cancel": "やめる",
   "common.notFound": "ページが見つかりません。リンクをご確認ください。",
+  "common.operatedBy": "運営：{name}",
   "error.unknown": "エラーが発生しました。しばらくしてからもう一度お試しください。",
   "error.NETWORK_ERROR": "通信できませんでした。電波の良い場所でもう一度お試しください。",
   "error.IMAGE_UNSUPPORTED": "この画像は読み込めませんでした。カメラでもう一度撮影してください。",

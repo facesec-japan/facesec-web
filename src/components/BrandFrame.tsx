@@ -1,5 +1,6 @@
 import type { CSSProperties, ReactNode } from "react";
 import { brandColors } from "../lib/color";
+import { useI18n } from "../i18n";
 import { LanguageSwitcher } from "./LanguageSwitcher";
 
 export interface Brand {
@@ -9,10 +10,20 @@ export interface Brand {
   textOnPrimaryColor?: string;
 }
 
-/** 租户品牌的外框：顶部 Logo 和名称、语言切换；底部固定 “Tech service by FaceSec”（租户不能改） */
+/**
+ * 房东品牌的外框（T20 设计规范 v0.1 第 6 节）：顶栏固定白底、上面一条 4px 主色线，Logo 和名称、语言切换；
+ * 底部固定两行「運営：房东名」「Tech service by FaceSec」（房东不能改）。
+ */
 export function BrandFrame({ brand, children }: { brand?: Brand; children: ReactNode }) {
-  const { primary, onPrimary } = brandColors(brand?.primaryColor, brand?.textOnPrimaryColor);
-  const style = { "--brand": primary, "--on-brand": onPrimary } as CSSProperties;
+  const { t } = useI18n();
+  const c = brandColors(brand?.primaryColor, brand?.textOnPrimaryColor);
+  const style = {
+    "--brand": c.primary,
+    "--on-brand": c.onPrimary,
+    "--brand-link": c.link,
+    "--brand-link-decoration": c.linkUnderline ? "underline" : "none",
+    "--brand-tint": c.tint,
+  } as CSSProperties;
   return (
     <div className="frame" style={style}>
       <header className="brand-bar">
@@ -25,7 +36,10 @@ export function BrandFrame({ brand, children }: { brand?: Brand; children: React
         <LanguageSwitcher />
       </header>
       <main className="content">{children}</main>
-      <footer className="tech-footer">Tech service by FaceSec</footer>
+      <footer className="tech-footer">
+        {brand?.name ? <div>{t("common.operatedBy", { name: brand.name })}</div> : null}
+        <div>Tech service by FaceSec</div>
+      </footer>
     </div>
   );
 }
