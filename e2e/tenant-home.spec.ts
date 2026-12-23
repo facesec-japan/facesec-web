@@ -30,9 +30,13 @@ test("没有这个租户 → 页面不存在", async ({ page }) => {
   await expect(page.getByText(d["common.notFound"]!)).toBeVisible();
 });
 
-test("首页 /：/public/site 回 404（现在）→ 当平台公开面；房东域名（kind=tenant）→ 房东首页 + 「管理者ログイン」", async ({ page, request }) => {
+test("首页 /：/public/site 回 404 或 platform → 当平台公开面（/t/… 上也不出「管理者ログイン」）；房东域名（kind=tenant）→ 房东首页 + 「管理者ログイン」", async ({ page, request }) => {
   await page.goto("/");
   await expect(page.getByText(d["common.notFound"]!)).toBeVisible();
+  await request.post("http://localhost:4020/__site", { data: { kind: "platform" } });
+  await page.goto("/t/demo");
+  await expect(page.getByTestId("tenant-home").getByRole("heading", { level: 1, name: "DEMO STAY" })).toBeVisible();
+  await expect(page.getByRole("link", { name: d["portal.managementLogin"] })).toHaveCount(0);
   await request.post("http://localhost:4020/__site", { data: { kind: "tenant" } });
   await page.goto("/");
   await expect(page.getByTestId("tenant-home").getByRole("heading", { level: 1, name: "DEMO STAY" })).toBeVisible();

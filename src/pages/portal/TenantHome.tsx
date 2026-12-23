@@ -98,7 +98,8 @@ export function TenantHome({ slug }: { slug: string }) {
           </section>
         ) : null}
 
-        {site?.managementLoginUrl ? (
+        {/* 「管理者ログイン」只在房东自己的域名上出（域4）。平台公开面上 dev 现在回的是运营后台的地址，房东点了也没用 */}
+        {site?.kind === "tenant" && site.managementLoginUrl ? (
           <p className="management-login">
             <a className="small" href={site.managementLoginUrl} rel="noopener">
               {t("portal.managementLogin")}

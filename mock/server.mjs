@@ -275,11 +275,13 @@ async function handle(req, res) {
   // ---------- 物件门户、对预约 ----------
   // 这个网址属于谁（契约 1.36.0，域9）：默认 404（服务端 1 月第一周才实现，页面当平台公开面）；POST /__site 可以改成房东域名
   if (p === "/__site" && req.method === "POST") {
-    state.site = (await readJson(req)).kind === "tenant" ? "tenant" : null;
+    const k = (await readJson(req)).kind;
+    state.site = k === "tenant" || k === "platform" ? k : null;
     return send(res, 200, {});
   }
   if (p === "/v1/public/site" && req.method === "GET") {
-    if (state.site !== "tenant") return err(res, 404, "NOT_FOUND");
+    if (!state.site) return err(res, 404, "NOT_FOUND");
+    if (state.site === "platform") return send(res, 200, { kind: "platform", homePath: "/", managementLoginUrl: "https://admin.example.com/" });
     return send(res, 200, { kind: "tenant", homePath: "/", managementLoginUrl: "https://host.example.com/", tenant: { slug: "demo", name: "DEMO STAY" } });
   }
   // 房东首页（TenantPortal）：服务端还没实现，页面先对着契约和这里做
