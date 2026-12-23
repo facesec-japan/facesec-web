@@ -61,7 +61,7 @@ export function SetupStep({
 
   return (
     <section className="card">
-      <h2>{t("guest.setup.title")}</h2>
+      <h1 className="screen-title">{t("guest.setup.title")}</h1>
       <ReservationSummary reservation={reservation} timeZone={portal.property.timeZone} />
       <form onSubmit={submit}>
         <Field label={t("guest.setup.guestCount")} hint={t("guest.setup.guestCount.hint")}>

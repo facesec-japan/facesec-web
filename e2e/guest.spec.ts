@@ -168,6 +168,8 @@ test.describe("住客页的分支（ja）", () => {
     const lead = page.getByText(d["guest.portal.lead"]!);
     await expect(phone).toBeVisible();
     expect((await phone.boundingBox())!.y).toBeLessThan((await lead.boundingBox())!.y);
+    // 每屏一个 h1（读屏）：这时是「ご予約の確認」，物件名降成 h2
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(d["guest.match.title"]!);
   });
 
   test("找不到、锁定、限流", async ({ page }) => {

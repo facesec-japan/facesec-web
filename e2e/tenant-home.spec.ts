@@ -13,6 +13,10 @@ test("房东首页 /t/{租户}：名称、介绍、全部物件（链接只用�
   const home = page.getByTestId("tenant-home");
   await expect(home.getByRole("heading", { level: 1, name: "DEMO STAY" })).toBeVisible();
   await expect(home.getByText("浅草・上野で一棟貸しの宿")).toBeVisible();
+  // 给住客的欢迎语不在房东首页出；没照片的物件是房子图标（T20 验收）
+  await expect(home.getByText("ようこそ。到着前に")).toHaveCount(0);
+  await expect(home.locator(".property-noimg svg").first()).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
   const first = home.getByRole("link", { name: "デモハウス浅草" });
   await expect(first).toHaveAttribute("href", "/p/demo");
   await expect(home.getByRole("link", { name: d["portal.airbnb"] })).toHaveAttribute("rel", "noopener noreferrer");

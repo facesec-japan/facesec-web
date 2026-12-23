@@ -74,7 +74,8 @@ export function MatchForm({ client, property, portal, room, linkToken, onMatched
 
   return (
     <section className="card">
-      <h2>{t("guest.match.title")}</h2>
+      {/* 带 room= 或 t= 时这是最上面的一屏（T20 G1），用 h1；不带时物件名是 h1 */}
+      {room || linkToken ? <h1 className="screen-title">{t("guest.match.title")}</h1> : <h2>{t("guest.match.title")}</h2>}
       <form onSubmit={submit} noValidate>
         <Field
           label={t("guest.match.checkInDate")}

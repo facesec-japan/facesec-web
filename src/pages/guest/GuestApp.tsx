@@ -89,7 +89,7 @@ export function GuestApp() {
           {onDesktopAnyway ? (
             <MatchForm client={publicClient} property={property} portal={p} room={room} linkToken={linkToken} onMatched={session.save} />
           ) : null}
-          {room || linkToken ? <PortalIntro portal={p} room={room} /> : null}
+          {room || linkToken ? <PortalIntro portal={p} room={room} below /> : null}
         </>
       )}
     </BrandFrame>

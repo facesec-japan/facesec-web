@@ -102,7 +102,7 @@ export function SelfieStep({
   if (phase.kind === "failed") {
     return (
       <div>
-        <h2>{t("guest.selfie.title")}</h2>
+        <h1 className="screen-title">{t("guest.selfie.title")}</h1>
         <ErrorNotice>{t("guest.selfie.failed")}</ErrorNotice>
         <p>{t("guest.contactOperator")}</p>
         <button className="secondary" type="button" onClick={onFinished}>
@@ -114,7 +114,7 @@ export function SelfieStep({
 
   return (
     <div>
-      <h2>{t("guest.selfie.title")}</h2>
+      <h1 className="screen-title">{t("guest.selfie.title")}</h1>
       <ul className="tips">
         <li>{t("guest.selfie.tip.light")}</li>
         <li>{t("guest.selfie.tip.face")}</li>

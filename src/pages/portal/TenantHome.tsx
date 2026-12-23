@@ -18,6 +18,7 @@ export function TenantHomeRoute() {
 
 /**
  * 房东首页（方案 v1.0 第 3.1 节；S23、C24）：事業者名、Logo、介绍、全部物件；底部运营者信息、「管理者ログイン」、Tech service by FaceSec。
+ * 欢迎语（welcome）是说给有预约的住客的，这里不出，只出房东自己的介绍（T20 验收）。
  * 房东自己的域名上在 "/"，平台公开面上在 /t/{tenant}（域9）。链接都用路径，不写主机名。
  * 房东的隐私政策链接（法6）、特商法表记的字段等服务端定了再加。
  */
@@ -60,7 +61,6 @@ export function TenantHome({ slug }: { slug: string }) {
     <BrandFrame brand={tenant}>
       <section className="tenant-home" data-testid="tenant-home">
         <h1>{tenant.name}</h1>
-        {tenant.welcome ? <p className="lead">{tenant.welcome}</p> : null}
         {tenant.description ? <SimpleMarkdown className="prose" text={tenant.description} /> : null}
 
         <h2>{t("portal.properties")}</h2>
@@ -74,7 +74,9 @@ export function TenantHome({ slug }: { slug: string }) {
                   {p.photoUrl ? (
                     <img src={p.photoUrl} alt="" loading="lazy" referrerPolicy="no-referrer" />
                   ) : (
-                    <div className="property-noimg" aria-hidden="true" />
+                    <div className="property-noimg" aria-hidden="true">
+                      <HouseIcon />
+                    </div>
                   )}
                   <span className="property-name">{p.name}</span>
                 </Link>
@@ -108,5 +110,15 @@ export function TenantHome({ slug }: { slug: string }) {
         ) : null}
       </section>
     </BrandFrame>
+  );
+}
+
+/** 没照片的物件：房子图标（Lucide「house」，ISC，线宽 2；设计规范第 4 节） */
+function HouseIcon() {
+  return (
+    <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8" />
+      <path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+    </svg>
   );
 }
