@@ -138,7 +138,7 @@ test.describe("住客页的分支（ja）", () => {
     await b.getByRole("button", { name: d["guest.list.continue"] }).click();
     await b.getByTestId("doc-input").setInputFiles(DOC);
     await b.getByRole("button", { name: d["guest.doc.use"] }).click();
-    await expect(b.getByRole("heading", { name: d["guest.otherDevice.title"] })).toBeVisible();
+    await expect(b.getByRole("heading", { name: d["guest.problem.otherDevice.title"] })).toBeVisible();
     await shot(b, "ja-other-device");
     await ctxB.close();
 
@@ -186,10 +186,13 @@ test.describe("住客页的分支（ja）", () => {
   test("找不到、锁定、限流", async ({ page }) => {
     await page.goto("/p/demo?room=101");
     const phone = page.getByLabel(d["guest.match.phoneLast4"]!, { exact: true });
-    const submit = page.getByRole("button", { name: d["guest.match.submit"] });
+    const submit = page.getByRole("button", { name: new RegExp(`^(${d["guest.match.submit"]}|${d["guest.match.submitAgain"]})$`) });
     await phone.fill("1111");
     await submit.click();
-    await expect(page.getByRole("alert")).toContainText("予約が見つかりませんでした");
+    // E1：「ご予約が見つかりません」＋怎么试；按钮变「もう一度確認する」
+    await expect(page.getByRole("alert")).toContainText(d["guest.match.notFound.title"]!);
+    await expect(page.getByRole("alert")).toContainText(d["guest.match.notFound.hint"]!);
+    await expect(page.getByRole("button", { name: d["guest.match.submitAgain"] })).toBeVisible();
     await phone.fill("9999");
     await submit.click();
     // E2：整页提示「少し時間をおいてください」＋このあと（分钟数）＋「もう一度試す」回到表单（T20 1b）
@@ -444,12 +447,12 @@ test.describe("住客页的分支（ja）", () => {
     await expect(page.getByText(d["error.DOCUMENT_UNREADABLE_RETAKE"]!)).toBeVisible();
     await page.getByTestId("doc-input").setInputFiles(DOC);
     await page.getByRole("button", { name: d["guest.doc.use"] }).click();
-    await expect(page.getByRole("heading", { name: d["guest.doc.contactTitle"] })).toBeVisible();
+    await expect(page.getByRole("heading", { name: d["guest.problem.docUnreadable.title"] })).toBeVisible();
     await shot(page, "ja-unreadable-contact");
     // 回列表再进来，还是请联系运营方（次数存在手机上）
-    await page.getByRole("button", { name: d["guest.wizard.back"], exact: true }).click();
+    await page.getByRole("button", { name: d["guest.problem.otherGuests"], exact: true }).click();
     await page.getByRole("button", { name: d["guest.list.continue"] }).click();
-    await expect(page.getByRole("heading", { name: d["guest.doc.contactTitle"] })).toBeVisible();
+    await expect(page.getByRole("heading", { name: d["guest.problem.docUnreadable.title"] })).toBeVisible();
   });
 
   test("日本居住者：运転免許証，住址必填", async ({ page }) => {

@@ -199,8 +199,11 @@ export function MatchForm({ client, property, portal, room, linkToken, onMatched
         {outcome && outcome.kind !== "needsCode" ? (
           <ErrorNotice>
             {outcome.kind === "notFound" ? (
+              // E1（T20 1b）：哪里不对、怎么试
               <>
-                {tError("GUEST_MATCH_NOT_FOUND")} {t("guest.match.notFound.hint")}
+                <strong className="notice-title">{t("guest.match.notFound.title")}</strong>
+                <br />
+                {t("guest.match.notFound.hint")}
               </>
             ) : outcome.kind === "error" ? (
               tError(outcome.code, outcome.params)
@@ -209,7 +212,7 @@ export function MatchForm({ client, property, portal, room, linkToken, onMatched
         ) : null}
 
         <button className="primary" type="submit" disabled={busy}>
-          {busy ? t("common.sending") : t("guest.match.submit")}
+          {busy ? t("common.sending") : outcome?.kind === "notFound" ? t("guest.match.submitAgain") : t("guest.match.submit")}
         </button>
       </form>
     </section>

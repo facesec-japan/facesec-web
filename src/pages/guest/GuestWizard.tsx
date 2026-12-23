@@ -1,3 +1,4 @@
+import { ProblemPanel } from "./ProblemPanel";
 import { useState } from "react";
 import { ErrorNotice } from "../../components/Notice";
 import { run, type ApiClient, type Schemas } from "../../lib/api";
@@ -129,24 +130,36 @@ export function GuestWizard({
         />
       ) : null}
 
+      {/* E6：别的手机在登记（T20 1b） */}
       {step.kind === "otherDevice" ? (
-        <div>
-          <h1 className="screen-title">{t("guest.otherDevice.title")}</h1>
-          <ErrorNotice>{t("guest.otherDevice.body")}</ErrorNotice>
-          <button className="secondary" type="button" onClick={onClose}>
-            {t("guest.wizard.back")}
-          </button>
-        </div>
+        <ProblemPanel
+          testId="problem-other-device"
+          icon="phone"
+          title={t("guest.problem.otherDevice.title")}
+          body={t("guest.problem.otherDevice.body")}
+          next={t("guest.problem.otherDevice.next")}
+          actions={
+            <button className="secondary" type="button" onClick={onClose}>
+              {t("guest.wizard.back")}
+            </button>
+          }
+        />
       ) : null}
 
+      {/* E4：证件两次读不出 */}
       {step.kind === "contact" ? (
-        <div>
-          <h1 className="screen-title">{t("guest.doc.contactTitle")}</h1>
-          <ErrorNotice>{t("guest.doc.contactBody")}</ErrorNotice>
-          <button className="secondary" type="button" onClick={onClose}>
-            {t("guest.wizard.back")}
-          </button>
-        </div>
+        <ProblemPanel
+          testId="problem-doc-unreadable"
+          icon="scan"
+          title={t("guest.problem.docUnreadable.title")}
+          body={t("guest.problem.docUnreadable.body")}
+          next={t("guest.problem.docUnreadable.next")}
+          actions={
+            <button className="secondary" type="button" onClick={onClose}>
+              {t("guest.problem.otherGuests")}
+            </button>
+          }
+        />
       ) : null}
 
       {step.kind === "selfie" ? (
