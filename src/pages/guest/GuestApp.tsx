@@ -83,11 +83,13 @@ export function GuestApp() {
               <DesktopNotice onContinue={() => setOnDesktopAnyway(true)} />
             </Suspense>
           )}
-          <PortalIntro portal={p} room={room} />
+          {/* 带 room= 或 t= 的链接：来是为了登记，「ご予約の確認」放最上面、物件介绍收到下面（T20 G1，验收 12/23 先改 1） */}
+          {room || linkToken ? null : <PortalIntro portal={p} room={room} />}
           {session.expired ? <InfoNotice>{t("guest.session.expired")}</InfoNotice> : null}
           {onDesktopAnyway ? (
             <MatchForm client={publicClient} property={property} portal={p} room={room} linkToken={linkToken} onMatched={session.save} />
           ) : null}
+          {room || linkToken ? <PortalIntro portal={p} room={room} /> : null}
         </>
       )}
     </BrandFrame>

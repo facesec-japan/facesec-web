@@ -83,6 +83,9 @@ for (const { lang, locale, d } of LANGS) {
       await page.getByRole("button", { name: d["guest.selfie.mockDone"] }).click();
 
       await expect(page.getByRole("heading", { name: d["guest.done.title"] })).toBeVisible();
+      // 终端按钮一律画日文原样；不是日文页时下面写意思和换语言（T20 12/23 16:15）
+      await expect(page.getByTestId("arrival-steps").getByRole("img", { name: "顔で解錠" })).toBeVisible();
+      if (lang !== "ja") await expect(page.getByTestId("arrival-steps")).toContainText(d["guest.terminal.language"]!);
       // 「ほかの物件も見る」→ 房东首页（测试里开着 VITE_TENANT_PORTAL；平台公开面上是 /t/{租户}，只用路径）
       await expect(page.getByRole("link", { name: d["guest.done.otherProperties"] })).toHaveAttribute("href", "/t/demo");
       await shot(page, `${lang}-4-done`);
@@ -157,6 +160,14 @@ test.describe("住客页的分支（ja）", () => {
     // 房间链接（没有 t=）照旧预填今天
     await page.goto("/p/demo?room=101");
     await expect(page.getByLabel(d["guest.match.checkInDate"]!, { exact: true })).not.toHaveValue("");
+  });
+
+  test("房间链接、运营方链接：「ご予約の確認」在最上面，物件介绍在下面（T20 G1）", async ({ page }) => {
+    await page.goto("/p/demo?room=101");
+    const phone = page.getByLabel(d["guest.match.phoneLast4"]!, { exact: true });
+    const lead = page.getByText(d["guest.portal.lead"]!);
+    await expect(phone).toBeVisible();
+    expect((await phone.boundingBox())!.y).toBeLessThan((await lead.boundingBox())!.y);
   });
 
   test("找不到、锁定、限流", async ({ page }) => {
@@ -248,13 +259,13 @@ test.describe("住客页的分支（ja）", () => {
     // 物件没开住客 OTP（或 G1/G2 复测前）：只有刷脸和密码
     await expect(door.getByRole("radio")).toHaveCount(2);
     // 默认刷脸（推荐），到场流程照旧
-    await expect(door.getByRole("radio", { name: new RegExp(d["guest.door.FACE"]!) })).toHaveAttribute("aria-checked", "true");
+    await expect(door.getByRole("radio", { name: new RegExp("^" + d["guest.door.FACE"]!) })).toHaveAttribute("aria-checked", "true");
     await expect(page.getByRole("heading", { name: d["guest.done.arrival"] })).toBeVisible();
     // 终端是按钮模式：第 1 步先按「顔で解錠」（T20 发3），图示的字和终端一样
     await expect(page.getByTestId("arrival-steps").getByRole("img", { name: d["guest.door.FACE"] })).toBeVisible();
     await shot(page, "ja-5-face-steps");
 
-    await door.getByRole("radio", { name: new RegExp(d["guest.door.PASSCODE"]!) }).click();
+    await door.getByRole("radio", { name: new RegExp("^" + d["guest.door.PASSCODE"]!) }).click();
     await expect(page.getByTestId("passcode-code")).toHaveText("7KQ2MX");
     await expect(page.getByTestId("passcode").getByRole("img", { name: d["guest.door.PASSCODE"] })).toBeVisible();
     await expect(page.getByTestId("passcode")).toContainText(fill(d["guest.passcode.step.entrance"]!, { room: "101" }));
@@ -273,7 +284,7 @@ test.describe("住客页的分支（ja）", () => {
     await expect(page.getByTestId("passcode-code")).toHaveCount(0);
 
     // 改回刷脸
-    await page.getByTestId("door-method").getByRole("radio", { name: new RegExp(d["guest.door.FACE"]!) }).click();
+    await page.getByTestId("door-method").getByRole("radio", { name: new RegExp("^" + d["guest.door.FACE"]!) }).click();
     await expect(page.getByRole("heading", { name: d["guest.done.arrival"] })).toBeVisible();
     await expect(page.getByText(d["guest.passcode.later"]!)).toHaveCount(0);
   });
@@ -296,7 +307,7 @@ test.describe("住客页的分支（ja）", () => {
     await expect(page.getByRole("heading", { name: d["guest.done.title"] })).toBeVisible();
 
     const door = page.getByTestId("door-method");
-    const radio = (k: string) => door.getByRole("radio", { name: new RegExp(d[k]!) });
+    const radio = (k: string) => door.getByRole("radio", { name: new RegExp("^" + d[k]!) });
     await expect(door.getByRole("radio")).toHaveCount(3);
 
     // 点了又不登记：还是刷脸

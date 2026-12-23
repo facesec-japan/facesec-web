@@ -293,8 +293,8 @@ fieldset.segmented input {
   font-weight: 600;
 }
 .check input {
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   margin-top: 2px;
 }
 
@@ -699,7 +699,8 @@ select:focus-visible {
   padding: 1px 8px;
   border-radius: 999px;
   background: var(--brand, #0f766e);
-  color: #fff;
+  /* 和主按钮同一个算出来的字色（山吹这种浅色上用深色字） */
+  color: var(--on-brand, #fff);
 }
 .passcode {
   margin-top: 12px;
@@ -868,4 +869,26 @@ select:focus-visible {
   display: flex;
   justify-content: space-between;
   gap: 12px;
+}
+
+/* T20 验收 12/23：能点的地方 44 高；密码三个一空；时间不断在中间；终端按钮的说明 */
+.lang-switch select {
+  min-height: 44px;
+}
+button.link {
+  min-height: 44px;
+}
+.passcode-gap {
+  margin-left: 0.45em;
+}
+.nowrap {
+  white-space: nowrap;
+}
+.terminal-note {
+  display: block;
+  color: var(--muted);
+  margin-top: 2px;
+}
+.center {
+  text-align: center;
 }

@@ -131,6 +131,7 @@ export function SetupStep({
         <button className="primary" type="submit" disabled={busy || (consentNeeded && (!consent || !agreed))}>
           {busy ? t("common.sending") : consentNeeded ? t("guest.setup.submitAgree") : t("guest.setup.submit")}
         </button>
+        {consentNeeded && consent && !agreed ? <p className="small muted center">{t("guest.setup.consent.needCheck")}</p> : null}
       </form>
     </section>
   );
