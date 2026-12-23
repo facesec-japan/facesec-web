@@ -87,6 +87,13 @@ export function GuestApp() {
           )}
           {/* 带 room= 或 t= 的链接：来是为了登记，「ご予約の確認」放最上面、物件介绍收到下面（T20 G1，验收 12/23 先改 1） */}
           {room || linkToken ? null : <PortalIntro portal={p} room={room} />}
+          {/* 链接打开的第一屏也要看得到物件名和房间：二维码被换贴时住客能察觉（T11 12/23 19:06） */}
+          {room || linkToken ? (
+            <p className="match-place" data-testid="match-place">
+              <strong>{p.property.name}</strong>
+              {room ? <span className="room-badge">{t("guest.portal.room", { room })}</span> : null}
+            </p>
+          ) : null}
           {session.expired ? <InfoNotice>{t("guest.session.expired")}</InfoNotice> : null}
           {!onDesktopAnyway ? null : room || linkToken || registering || session.expired ? (
             <MatchForm client={publicClient} property={property} portal={p} room={room} linkToken={linkToken} onMatched={session.save} />
