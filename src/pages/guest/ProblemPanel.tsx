@@ -13,6 +13,7 @@ export function ProblemPanel({
   next,
   actions,
   testId,
+  children,
 }: {
   icon: keyof typeof ICONS;
   where?: string;
@@ -21,6 +22,7 @@ export function ProblemPanel({
   next: string;
   actions?: ReactNode;
   testId?: string;
+  children?: ReactNode;
 }) {
   const { t } = useI18n();
   return (
@@ -31,6 +33,7 @@ export function ProblemPanel({
       {where ? <p className="small muted problem-where">{where}</p> : null}
       <h1 className="screen-title">{title}</h1>
       <p>{body}</p>
+      {children}
       <div className="problem-next">
         <h2>{t("guest.problem.next")}</h2>
         <p>{next}</p>
@@ -46,8 +49,13 @@ const svg = (children: ReactNode) => (
   </svg>
 );
 
-/** Lucide（ISC）：clock、calendar-x、unlink、smartphone、scan-text、scan-face */
+/** Lucide（ISC）：clock、calendar-x、unlink、smartphone、scan-text、scan-face、wifi-off */
 const ICONS = {
+  offline: svg(
+    <>
+      <path d="M12 20h.01M8.5 16.43a5 5 0 0 1 7 0M2 8.82a15 15 0 0 1 4.17-2.65M10.66 5c4.01-.36 8.14.9 11.34 3.76M16.85 11.25a10 10 0 0 1 2.22 1.68M5 13a10 10 0 0 1 5.24-2.76M2 2l20 20" />
+    </>,
+  ),
   phone: svg(
     <>
       <rect width="14" height="20" x="5" y="2" rx="2" ry="2" />
