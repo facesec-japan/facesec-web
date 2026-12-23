@@ -759,7 +759,8 @@ select:focus-visible {
 }
 .consent-full summary {
   cursor: pointer;
-  color: var(--brand);
+  /* 主色太浅时链接字用正文色（#33 的 --brand-link）；没有就用主色 */
+  color: var(--brand-link, var(--brand));
   font-weight: 700;
   padding: 8px 0;
 }
