@@ -38,7 +38,7 @@ export function GuestList({
 
   return (
     <section className="card">
-      <h2>{t("guest.list.title")}</h2>
+      <h1 className="screen-title">{t("guest.list.title")}</h1>
       <ReservationSummary reservation={reservation} timeZone={timeZone} />
       <p className="progress-line">{t("guest.list.progress", { done: doneCount(reservation), total })}</p>
       <InfoNotice>{t("guest.list.everyone")}</InfoNotice>

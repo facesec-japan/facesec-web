@@ -200,7 +200,7 @@ export function DocumentStep({
   if (resident && !docType) {
     return (
       <div>
-        <h2>{t("guest.doc.chooseTitle")}</h2>
+        <h1 className="screen-title">{t("guest.doc.chooseTitle")}</h1>
         <div className="choice-list">
           {JAPAN_DOCS.map((d) => (
             <button key={d} className="choice" type="button" onClick={() => setDocType(d)}>
@@ -226,7 +226,7 @@ export function DocumentStep({
 
   return (
     <div>
-      <h2>{t("guest.doc.title", { doc: t(DOC_LABEL[type]) })}</h2>
+      <h1 className="screen-title">{t("guest.doc.title", { doc: t(DOC_LABEL[type]) })}</h1>
       {type === "MY_NUMBER_FRONT" ? <InfoNotice>{t("guest.doc.myNumberWarning")}</InfoNotice> : null}
       {/* 实时取景时画面上有提示，说明放到相机下面，让相机在手机首屏里 */}
       {!(live && phase.kind === "pick") ? tips : null}

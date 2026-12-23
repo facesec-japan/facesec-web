@@ -37,7 +37,7 @@ export function DonePage({
       <div className="done-mark" aria-hidden="true">
         ✓
       </div>
-      <h2>{t("guest.done.title")}</h2>
+      <h1 className="screen-title">{t("guest.done.title")}</h1>
       <p>{t("guest.done.body")}</p>
       <ReservationSummary reservation={reservation} timeZone={timeZone} showDeadline={false} />
       <DoorMethodCard

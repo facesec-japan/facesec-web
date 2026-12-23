@@ -892,3 +892,26 @@ button.link {
 .center {
   text-align: center;
 }
+
+/* 每屏的大标题是 h1（读屏用，T20 验收随手改 5），样子照原来的 h2 */
+h1.screen-title {
+  font-size: 1.2rem;
+}
+h2.title {
+  font-size: 1.45rem;
+}
+.property-noimg {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+}
+/* 房东首页在电脑上放三列（T20 P1 电脑稿） */
+@media (min-width: 900px) {
+  .content:has(.tenant-home) {
+    max-width: 960px;
+  }
+  .tenant-home .property-grid {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}

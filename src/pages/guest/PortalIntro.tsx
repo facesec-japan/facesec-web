@@ -5,14 +5,15 @@ import { useI18n } from "../../i18n";
 import type { Schemas } from "../../lib/api";
 
 /** 物件专属链接打开的第一页：房东品牌、物件介绍、房屋规则、入住退房时刻 */
-export function PortalIntro({ portal, room }: { portal: Schemas["PropertyPortal"]; room: string | undefined }) {
+/** below=true：放在「ご予約の確認」下面（带 room= 或 t= 时），物件名用 h2（每屏一个 h1） */
+export function PortalIntro({ portal, room, below = false }: { portal: Schemas["PropertyPortal"]; room: string | undefined; below?: boolean }) {
   const { t } = useI18n();
   const p = portal.property;
   const photo = p.photoUrls?.[0];
   return (
     <section className="card intro">
       {photo ? <img className="intro-photo" src={photo} alt="" referrerPolicy="no-referrer" /> : null}
-      <h1 className="title">{p.name}</h1>
+      {below ? <h2 className="title">{p.name}</h2> : <h1 className="title">{p.name}</h1>}
       {room ? <p className="room-badge">{t("guest.portal.room", { room })}</p> : null}
       {portal.tenant.welcome ? <p className="welcome">{portal.tenant.welcome}</p> : null}
       <dl className="facts">

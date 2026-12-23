@@ -88,7 +88,7 @@ export function GuestWizard({
 
       {step.kind === "residency" ? (
         <div>
-          <h2>{t("guest.residency.title")}</h2>
+          <h1 className="screen-title">{t("guest.residency.title")}</h1>
           <p>{t("guest.residency.body")}</p>
           <div className="choice-list">
             <button className="choice" type="button" disabled={busy} onClick={() => void chooseResidency(false)}>
@@ -131,7 +131,7 @@ export function GuestWizard({
 
       {step.kind === "otherDevice" ? (
         <div>
-          <h2>{t("guest.otherDevice.title")}</h2>
+          <h1 className="screen-title">{t("guest.otherDevice.title")}</h1>
           <ErrorNotice>{t("guest.otherDevice.body")}</ErrorNotice>
           <button className="secondary" type="button" onClick={onClose}>
             {t("guest.wizard.back")}
@@ -141,7 +141,7 @@ export function GuestWizard({
 
       {step.kind === "contact" ? (
         <div>
-          <h2>{t("guest.doc.contactTitle")}</h2>
+          <h1 className="screen-title">{t("guest.doc.contactTitle")}</h1>
           <ErrorNotice>{t("guest.doc.contactBody")}</ErrorNotice>
           <button className="secondary" type="button" onClick={onClose}>
             {t("guest.wizard.back")}

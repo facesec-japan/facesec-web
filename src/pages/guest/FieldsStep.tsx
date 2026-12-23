@@ -153,7 +153,7 @@ export function FieldsStep({
 
   return (
     <form onSubmit={submit} noValidate>
-      <h2>{t("guest.fields.title")}</h2>
+      <h1 className="screen-title">{t("guest.fields.title")}</h1>
       {analysis ? (
         <p className="muted">{t("guest.fields.fromDoc", { doc: t(DOC_LABEL[docType]) })}</p>
       ) : (
