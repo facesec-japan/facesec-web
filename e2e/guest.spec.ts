@@ -120,6 +120,19 @@ test.describe("住客页的分支（ja）", () => {
     await expect(page.getByRole("heading", { name: d["guest.done.title"] })).toBeVisible();
   });
 
+  test("运营方发的链接（带 t=）：入住日期不预填今天，要住客自己选（ISSUE-20261223-0630 第 1 项）", async ({ page }) => {
+    await page.goto("/p/demo?room=101&t=LINKTOKEN0001");
+    const date = page.getByLabel(d["guest.match.checkInDate"]!, { exact: true });
+    await expect(date).toHaveValue("");
+    await expect(page.getByText(d["guest.match.checkInDate.hint"]!)).toBeVisible();
+    await page.getByLabel(d["guest.match.phoneLast4"]!, { exact: true }).fill("1234");
+    await page.getByRole("button", { name: d["guest.match.submit"] }).click();
+    await expect(page.getByText(d["guest.match.checkInDate.invalid"]!)).toBeVisible();
+    // 房间链接（没有 t=）照旧预填今天
+    await page.goto("/p/demo?room=101");
+    await expect(page.getByLabel(d["guest.match.checkInDate"]!, { exact: true })).not.toHaveValue("");
+  });
+
   test("找不到、锁定、限流", async ({ page }) => {
     await page.goto("/p/demo?room=101");
     const phone = page.getByLabel(d["guest.match.phoneLast4"]!, { exact: true });

@@ -35,6 +35,7 @@
   "guest.match.title": "Find your reservation",
   "guest.match.checkInDate": "Check-in date",
   "guest.match.checkInDate.invalid": "Please choose a date.",
+  "guest.match.checkInDate.hint": "The check-in date of your booking (it may not be today).",
   "guest.match.method": "Confirm with",
   "guest.match.method.phone": "Phone number",
   "guest.match.method.name": "Name",
