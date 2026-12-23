@@ -26,7 +26,8 @@ test("房东首页 /t/{租户}：名称、介绍、全部物件（链接只用�
   await page.screenshot({ path: "test-results/screens/ja-tenant-home.png", fullPage: true });
   await first.click();
   await expect(page).toHaveURL(/\/p\/demo$/);
-  await expect(page.getByLabel(d["guest.match.phoneLast4"]!, { exact: true })).toBeVisible();
+  // 房东首页 → 物件页（P2）：先看介绍，再按「宿泊者登録はこちら」
+  await expect(page.getByRole("button", { name: d["guest.portal.register"] })).toBeVisible();
 });
 
 test("没有这个租户 → 页面不存在", async ({ page }) => {

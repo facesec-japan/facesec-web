@@ -33,6 +33,7 @@
   "guest.portal.houseRules": "House rules",
   "guest.portal.operator": "About the operator",
   "guest.portal.lead": "Before you arrive, please register every guest online (ID document and face photo). The lead guest can register everyone on one phone.",
+  "guest.portal.register": "Register your stay",
   "guest.match.title": "Find your reservation",
   "guest.match.checkInDate": "Check-in date",
   "guest.match.checkInDate.invalid": "Please choose a date.",
