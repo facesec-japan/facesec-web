@@ -167,16 +167,20 @@ function PasscodePanel({ p, roomCode, timeZone, onRefresh }: { p: Passcode | nul
   return (
     <div className="passcode" data-testid="passcode">
       <h4>{t("guest.passcode.title")}</h4>
+      {/* 三个一空好读；空的是外边距，复制出来不带空格（T20 验收先改 5） */}
       <p className="passcode-code mono" data-testid="passcode-code">
-        {p.code}
+        <span>{p.code?.slice(0, 3)}</span>
+        <span className="passcode-gap">{p.code?.slice(3)}</span>
       </p>
       {p.validFrom && p.validUntil ? (
-        <p className="muted">{t("guest.passcode.valid", { from: formatTimestamp(p.validFrom, tag, timeZone), until: formatTimestamp(p.validUntil, tag, timeZone) })}</p>
+        <p className="muted">
+          <NoWrapParts text={t("guest.passcode.valid", { from: "\u0001", until: "\u0002" })} parts={{ "\u0001": formatTimestamp(p.validFrom, tag, timeZone), "\u0002": formatTimestamp(p.validUntil, tag, timeZone) }} />
+        </p>
       ) : null}
       <ol className="steps">
         <li>
           {t("guest.passcode.step.1")}
-          <TerminalButton label={t("guest.door.PASSCODE")} dark />
+          <TerminalButton kind="PASSCODE" />
         </li>
         <li>{roomCode ? t("guest.passcode.step.entrance", { room: roomCode }) : t("guest.passcode.step.entranceNoRoom")}</li>
         <li>{t("guest.passcode.step.room")}</li>
@@ -184,15 +188,6 @@ function PasscodePanel({ p, roomCode, timeZone, onRefresh }: { p: Passcode | nul
       </ol>
       <p className="muted small">{t("guest.passcode.keep")}</p>
     </div>
-  );
-}
-
-/** 终端上的按钮长什么样（只是图示，不能点）：字和终端按钮一字不差（设计规范第 7 节） */
-export function TerminalButton({ label, dark = false }: { label: string; dark?: boolean }) {
-  return (
-    <span className={dark ? "terminal-button dark" : "terminal-button"} role="img" aria-label={label}>
-      {label}
-    </span>
   );
 }
 
@@ -223,7 +218,7 @@ function OtpPanel({ p, roomCode, timeZone, onSetup }: { p: Passcode | null; room
       <ol className="steps">
         <li>
           {t("guest.passcode.step.1")}
-          <TerminalButton label={t("guest.door.PASSCODE")} dark />
+          <TerminalButton kind="PASSCODE" />
         </li>
         <li>{roomCode ? t("guest.otp.step.entrance", { room: roomCode }) : t("guest.otp.step.entranceNoRoom")}</li>
         <li>{t("guest.otp.step.room")}</li>
@@ -231,5 +226,47 @@ function OtpPanel({ p, roomCode, timeZone, onSetup }: { p: Passcode | null; room
       </ol>
       <p className="muted small">{t("guest.otp.lost")}</p>
     </div>
+  );
+}
+
+/** 终端按钮上的字（终端平时显示日文，60 秒没人碰就变回日文）：网页上一律画日文原样，不翻译（T20 12/23 16:15） */
+export const TERMINAL_LABEL = { FACE: "顔で解錠", PASSCODE: "パスコード" } as const;
+
+/**
+ * 终端上的按钮长什么样（只是图示，不能点）：字是终端上的日文原样；页面不是日文时，下面写意思和「右上角地球换语言」。
+ */
+export function TerminalButton({ kind }: { kind: keyof typeof TERMINAL_LABEL }) {
+  const { t, lang } = useI18n();
+  const jp = TERMINAL_LABEL[kind];
+  return (
+    <>
+      <span className={kind === "PASSCODE" ? "terminal-button dark" : "terminal-button"} role="img" aria-label={jp} lang="ja">
+        {jp}
+      </span>
+      {lang === "ja" ? null : (
+        <span className="terminal-note small">
+          {t("guest.terminal.meaning", { meaning: t(kind === "FACE" ? "guest.door.FACE" : "guest.door.PASSCODE") })} {t("guest.terminal.language")}
+        </span>
+      )}
+    </>
+  );
+}
+
+/** 把文案里的占位记号换成各自不换行的一段（「12月25日(金) 10:00」不断在中间） */
+function NoWrapParts({ text, parts }: { text: string; parts: Record<string, string> }) {
+  const keys = Object.keys(parts);
+  const pieces = text.split(new RegExp(`(${keys.join("|")})`));
+  return (
+    <>
+      {pieces.map((x, i) =>
+        keys.includes(x) ? (
+          <span key={i} className="nowrap">
+            {parts[x]}
+          </span>
+        ) : (
+          x
+        ),
+      )}
+    </>
   );
 }

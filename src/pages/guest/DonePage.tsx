@@ -39,7 +39,7 @@ export function DonePage({
       </div>
       <h2>{t("guest.done.title")}</h2>
       <p>{t("guest.done.body")}</p>
-      <ReservationSummary reservation={reservation} timeZone={timeZone} />
+      <ReservationSummary reservation={reservation} timeZone={timeZone} showDeadline={false} />
       <DoorMethodCard
         client={client}
         initial={reservation.doorMethod ?? "FACE"}
@@ -55,7 +55,7 @@ export function DonePage({
           <ol className="steps" data-testid="arrival-steps">
             <li>
               {t("guest.done.arrival.1")}
-              <TerminalButton label={t("guest.door.FACE")} />
+              <TerminalButton kind="FACE" />
             </li>
             <li>{t("guest.done.arrival.2")}</li>
             <li>{t("guest.done.arrival.3")}</li>

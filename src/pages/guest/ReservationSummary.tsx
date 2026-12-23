@@ -2,7 +2,16 @@ import { formatLocalDate, formatLocalTime, formatTimestamp } from "../../lib/dat
 import { useI18n } from "../../i18n";
 import type { Schemas } from "../../lib/api";
 
-export function ReservationSummary({ reservation: r, timeZone }: { reservation: Schemas["GuestReservation"]; timeZone: string }) {
+/** showDeadline=false：完成页不出「登録の締め切り」（都登记完了，T20 验收随手改 2） */
+export function ReservationSummary({
+  reservation: r,
+  timeZone,
+  showDeadline = true,
+}: {
+  reservation: Schemas["GuestReservation"];
+  timeZone: string;
+  showDeadline?: boolean;
+}) {
   const { t, tag } = useI18n();
   return (
     <dl className="facts reservation">
@@ -24,10 +33,12 @@ export function ReservationSummary({ reservation: r, timeZone }: { reservation: 
           {formatLocalDate(r.checkOutDate, tag)} {formatLocalTime(r.checkOutTime)}
         </dd>
       </div>
-      <div>
-        <dt>{t("guest.reservation.deadline")}</dt>
-        <dd>{formatTimestamp(r.verificationDeadline, tag, timeZone)}</dd>
-      </div>
+      {showDeadline ? (
+        <div>
+          <dt>{t("guest.reservation.deadline")}</dt>
+          <dd>{formatTimestamp(r.verificationDeadline, tag, timeZone)}</dd>
+        </div>
+      ) : null}
     </dl>
   );
 }
