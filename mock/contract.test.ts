@@ -122,6 +122,16 @@ describe("模拟服务器符合契约 1.8.0", () => {
     expect(end.json.guests).toHaveLength(2);
   });
 
+  it("这个网址属于谁（1.36.0）和房东首页（TenantPortal）", async () => {
+    expect((await call("get", "/public/site", "/public/site")).status).toBe(404);
+    await fetch(`${base}/__site`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind: "tenant" }) });
+    expect((await call("get", "/public/site", "/public/site")).json.kind).toBe("tenant");
+    const portal = await call("get", "/public/t/{tenant}/portal", "/public/t/demo/portal");
+    expect(portal.json.properties.length).toBeGreaterThan(0);
+    expect((await call("get", "/public/t/{tenant}/portal", "/public/t/nobody/portal")).status).toBe(404);
+    await fetch(`${base}/__reset`, { method: "POST" });
+  });
+
   it("令牌无效 → 401", async () => {
     const r = await call("get", "/public/guest/reservation", "/public/guest/reservation", { token: "nope" });
     expect(r.status).toBe(401);

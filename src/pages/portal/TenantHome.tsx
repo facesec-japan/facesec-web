@@ -1,0 +1,111 @@
+import { useEffect, useMemo, useState } from "react";
+import { Link, useParams } from "react-router";
+import { BrandFrame } from "../../components/BrandFrame";
+import { ErrorNotice, Loading } from "../../components/Notice";
+import { SimpleMarkdown } from "../../components/SimpleMarkdown";
+import { useI18n } from "../../i18n";
+import { makeClient, run, type Schemas } from "../../lib/api";
+import { relativeHref, useSite } from "./site";
+
+type Portal = Schemas["TenantPortal"];
+type State = { kind: "loading" } | { kind: "ok"; portal: Portal } | { kind: "error"; code: string };
+
+/** 平台公开面上的房东首页：/t/{tenant} */
+export function TenantHomeRoute() {
+  const { tenant = "" } = useParams();
+  return <TenantHome slug={tenant} />;
+}
+
+/**
+ * 房东首页（方案 v1.0 第 3.1 节；S23、C24）：事業者名、Logo、介绍、全部物件；底部运营者信息、「管理者ログイン」、Tech service by FaceSec。
+ * 房东自己的域名上在 "/"，平台公开面上在 /t/{tenant}（域9）。链接都用路径，不写主机名。
+ * 房东的隐私政策链接（法6）、特商法表记的字段等服务端定了再加。
+ */
+export function TenantHome({ slug }: { slug: string }) {
+  const { t, tError, lang } = useI18n();
+  const client = useMemo(() => makeClient({ getLang: () => lang }), [lang]);
+  const site = useSite();
+  const [state, setState] = useState<State>({ kind: "loading" });
+
+  useEffect(() => {
+    let alive = true;
+    void run<Portal>(client.GET("/public/t/{tenant}/portal", { params: { path: { tenant: slug } } })).then((r) => {
+      if (alive) setState(r.ok ? { kind: "ok", portal: r.data } : { kind: "error", code: r.code });
+    });
+    return () => {
+      alive = false;
+    };
+  }, [client, slug]);
+
+  useEffect(() => {
+    if (state.kind === "ok") document.title = state.portal.tenant.name;
+  }, [state]);
+
+  if (state.kind === "loading")
+    return (
+      <BrandFrame>
+        <Loading label={t("common.loading")} />
+      </BrandFrame>
+    );
+  if (state.kind === "error")
+    return (
+      <BrandFrame>
+        <ErrorNotice>{state.code === "NOT_FOUND" ? t("common.notFound") : tError(state.code)}</ErrorNotice>
+      </BrandFrame>
+    );
+
+  const { tenant, properties } = state.portal;
+  const entity = Object.values(state.portal.legalEntity ?? {}).filter((v): v is string => typeof v === "string" && v.trim() !== "");
+  return (
+    <BrandFrame brand={tenant}>
+      <section className="tenant-home" data-testid="tenant-home">
+        <h1>{tenant.name}</h1>
+        {tenant.welcome ? <p className="lead">{tenant.welcome}</p> : null}
+        {tenant.description ? <SimpleMarkdown className="prose" text={tenant.description} /> : null}
+
+        <h2>{t("portal.properties")}</h2>
+        {properties.length === 0 ? (
+          <p className="small">{t("portal.noProperties")}</p>
+        ) : (
+          <ul className="property-grid">
+            {properties.map((p) => (
+              <li key={p.code} className="property-card">
+                <Link to={relativeHref(p.url)}>
+                  {p.photoUrl ? (
+                    <img src={p.photoUrl} alt="" loading="lazy" referrerPolicy="no-referrer" />
+                  ) : (
+                    <div className="property-noimg" aria-hidden="true" />
+                  )}
+                  <span className="property-name">{p.name}</span>
+                </Link>
+                {p.airbnbListingUrl ? (
+                  <a className="small" href={p.airbnbListingUrl} target="_blank" rel="noopener noreferrer">
+                    {t("portal.airbnb")}
+                  </a>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        )}
+
+        {entity.length > 0 || tenant.legalInfo ? (
+          <section className="operator" data-testid="operator">
+            <h2>{t("portal.operator")}</h2>
+            {entity.map((v, i) => (
+              <p key={i}>{v}</p>
+            ))}
+            {tenant.legalInfo ? <SimpleMarkdown className="prose" text={tenant.legalInfo} /> : null}
+          </section>
+        ) : null}
+
+        {site?.managementLoginUrl ? (
+          <p className="management-login">
+            <a className="small" href={site.managementLoginUrl} rel="noopener">
+              {t("portal.managementLogin")}
+            </a>
+          </p>
+        ) : null}
+      </section>
+    </BrandFrame>
+  );
+}

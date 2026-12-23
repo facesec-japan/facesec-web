@@ -241,5 +241,10 @@
   "hostEntry.status.CHECKED_OUT": "チェックアウト済み",
   "hostEntry.status.NEEDS_HOST_CONFIRMATION": "要確認",
   "hostEntry.invalidLink": "このリンクは無効か、有効期限が切れています。新しいリンクを担当者にお問い合わせください。",
-  "hostEntry.keepPrivate": "このページのリンクは他の人に共有しないでください。"
+  "hostEntry.keepPrivate": "このページのリンクは他の人に共有しないでください。",
+  "portal.properties": "物件一覧",
+  "portal.noProperties": "公開中の物件はまだありません。",
+  "portal.airbnb": "Airbnb で見る",
+  "portal.operator": "運営者情報",
+  "portal.managementLogin": "管理者ログイン"
 }

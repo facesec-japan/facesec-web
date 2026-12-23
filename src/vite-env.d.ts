@@ -5,6 +5,8 @@ interface ImportMetaEnv {
   readonly VITE_API_BASE_URL?: string;
   /** 1 = 活体自拍用模拟组件（本地和模拟服务器用；上线构建不要设） */
   readonly VITE_MOCK_LIVENESS?: string;
+  /** 「ほかの物件も見る」：服务端房东首页接口上 dev 前默认关（"1" 才显示） */
+  readonly VITE_TENANT_PORTAL?: string;
 }
 interface ImportMeta {
   readonly env: ImportMetaEnv;
