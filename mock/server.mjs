@@ -3,7 +3,7 @@
 // 数据全是假的（见 mock/README.md 的场景表）。照片的字节读完就丢，不存。
 //   node mock/server.mjs           # http://localhost:4020/v1/...
 import { createServer } from "node:http";
-import { randomUUID, createHash } from "node:crypto";
+import { randomUUID, createHash, createHmac, randomBytes } from "node:crypto";
 
 const TZ = "Asia/Tokyo";
 export const HOST_ENTRY_TOKEN = "demo-host-entry-token-0001";
@@ -22,6 +22,7 @@ const ROOMS = {
 };
 
 const TEXT = {
+  tenantDescription: { ja: "浅草・上野で一棟貸しの宿を運営しています（見本）。", en: "We run whole-house stays in Asakusa and Ueno (sample).", zh: "我们在浅草、上野经营整栋出租的民宿（示例）。" },
   welcome: { ja: "ようこそ。到着前にオンライン登録をお願いします。", en: "Welcome. Please register online before you arrive.", zh: "欢迎！请在到达前完成线上登记。" },
   intro: {
     ja: "浅草駅から徒歩 8 分の**デモ用**の物件です。\n\n- 2 部屋（101、102）\n- 入口とお部屋のドアに顔認証端末",
@@ -96,7 +97,9 @@ function newState() {
     sessions: new Map(), // liveness sessionId → guestId
     idem: new Map(), // key → { hash, status, body }
     consentVersion: FIRST_CONSENT_VERSION, // 现行同意书版本（POST /__consent-version 可以改，测“同意书过期”）
+    site: null, // GET /public/site：null＝404（平台公开面），"tenant"＝房东域名（POST /__site）
     passcodeDisplay: true, // 部署开关 GUEST_PASSCODE_DISPLAY（POST /__passcode-display 可以改；dev、staging 现在是关的）
+    guestOtp: false, // 住客 OTP（契约 1.34.0，ISSUE-20261213-2135；POST /__guest-otp 可以改）：物件开了、G1/G2 复测过了才 true
   };
 }
 
@@ -161,20 +164,58 @@ function guestReservation(r, lang, tok) {
 }
 
 function guestPasscode(r) {
-  const issued = r.doorMethod === "PASSCODE" && r.guests.some((g) => DONE.has(g.status));
+  const otpEnrolled = r.doorMethod === "OTP" && Boolean(r.otp?.enrolled);
+  const issued = (r.doorMethod === "PASSCODE" && r.guests.some((g) => DONE.has(g.status))) || otpEnrolled;
   const show = issued && state.passcodeDisplay;
   return {
     doorMethod: r.doorMethod,
     issued,
     displayEnabled: state.passcodeDisplay,
-    code: show ? "7KQ2MX" : null,
-    validFrom: show ? `${r.checkInDate}T15:00:00+09:00` : null,
-    validUntil: show ? `${r.checkOutDate}T10:00:00+09:00` : null,
+    code: show && r.doorMethod === "PASSCODE" ? "7KQ2MX" : null,
+    validFrom: show || otpEnrolled ? `${r.checkInDate}T15:00:00+09:00` : null,
+    validUntil: show || otpEnrolled ? `${r.checkOutDate}T10:00:00+09:00` : null,
+    otp: { available: state.guestOtp, enrolled: otpEnrolled, needsReenroll: otpEnrolled && Boolean(r.otp?.needsReenroll) },
   };
 }
 
+// ---------- 住客 OTP（RFC 6238：SHA-1、30 秒、6 位；和终端 passcode-core 同款） ----------
+const B32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+function base32(buf) {
+  let bits = 0, val = 0, out = "";
+  for (const b of buf) {
+    val = (val << 8) | b;
+    bits += 8;
+    while (bits >= 5) {
+      out += B32[(val >>> (bits - 5)) & 31];
+      bits -= 5;
+    }
+  }
+  if (bits > 0) out += B32[(val << (5 - bits)) & 31];
+  return out;
+}
+function unbase32(s) {
+  let bits = 0, val = 0;
+  const out = [];
+  for (const c of s.replace(/=+$/, "").toUpperCase()) {
+    val = (val << 5) | B32.indexOf(c);
+    bits += 5;
+    if (bits >= 8) {
+      out.push((val >>> (bits - 8)) & 255);
+      bits -= 8;
+    }
+  }
+  return Buffer.from(out);
+}
+export function totp(secret, ms = Date.now()) {
+  const counter = Buffer.alloc(8);
+  counter.writeBigUInt64BE(BigInt(Math.floor(ms / 30_000)));
+  const h = createHmac("sha1", unbase32(secret)).update(counter).digest();
+  const o = h[h.length - 1] & 15;
+  return String((h.readUInt32BE(o) & 0x7fffffff) % 1_000_000).padStart(6, "0");
+}
+
 // 模拟服务器内部用的字段不出现在响应里
-const INTERNAL = new Set(["scenario", "analyzed", "attempts", "docType", "faceTries", "noFaceDone", "createdBy"]);
+const INTERNAL = new Set(["scenario", "analyzed", "attempts", "docType", "faceTries", "noFaceDone", "createdBy", "otp", "otpEnrolls"]);
 /**
  * 和真平台一样（T4 PR #131，T11 G2）：完整 fields、editedFields 只给登记这位住客的令牌；
  * 同预约的其他令牌只看状态。
@@ -258,6 +299,15 @@ async function handle(req, res) {
     state.passcodeDisplay = Boolean((await readJson(req)).enabled);
     return send(res, 204);
   }
+  if (p === "/__guest-otp" && req.method === "POST") {
+    const b = await readJson(req);
+    if (b.available !== undefined) state.guestOtp = Boolean(b.available);
+    // 换了终端：平台推完已删密钥，没东西可推 → 要住客重新登记（契约 needsReenroll）
+    if (b.terminalReplaced) for (const r of state.reservations) if (r.otp?.enrolled) r.otp.needsReenroll = true;
+    // 测 10 分钟作废：把待确认密钥的时刻往前拨
+    if (b.expirePending) for (const r of state.reservations) if (r.otp?.pending) r.otp.at -= 11 * 60_000;
+    return send(res, 204);
+  }
   if (p === "/__consent-version" && req.method === "POST") {
     state.consentVersion = (await readJson(req)).version ?? "2026-12-01";
     return send(res, 204);
@@ -271,6 +321,31 @@ async function handle(req, res) {
   }
 
   // ---------- 物件门户、对预约 ----------
+  // 这个网址属于谁（契约 1.36.0，域9）：默认 404（服务端 1 月第一周才实现，页面当平台公开面）；POST /__site 可以改成房东域名
+  if (p === "/__site" && req.method === "POST") {
+    const k = (await readJson(req)).kind;
+    state.site = k === "tenant" || k === "platform" ? k : null;
+    return send(res, 200, {});
+  }
+  if (p === "/v1/public/site" && req.method === "GET") {
+    if (!state.site) return err(res, 404, "NOT_FOUND");
+    if (state.site === "platform") return send(res, 200, { kind: "platform", homePath: "/", managementLoginUrl: "https://admin.example.com/" });
+    return send(res, 200, { kind: "tenant", homePath: "/", managementLoginUrl: "https://host.example.com/", tenant: { slug: "demo", name: "DEMO STAY" } });
+  }
+  // 房东首页（TenantPortal）：服务端还没实现，页面先对着契约和这里做
+  if ((mm = m(/^\/v1\/public\/t\/([\w-]+)\/portal$/)) && req.method === "GET") {
+    if (mm[1] !== "demo") return err(res, 404, "NOT_FOUND");
+    return send(res, 200, {
+      tenant: { ...brand(lang), description: pick(TEXT.tenantDescription, lang) },
+      properties: [
+        { code: "01", name: "デモハウス浅草", url: `https://example.com/p/${PROPERTY}`, photoUrl: null, airbnbListingUrl: "https://www.airbnb.com/rooms/000000" },
+        { code: "02", name: "デモハウス上野（見本）", url: "https://example.com/p/demo-ueno", photoUrl: null, airbnbListingUrl: null },
+      ],
+      stores: [],
+      legalEntity: { name: "DEMO STAY 株式会社（見本）", address: "東京都台東区浅草 0-0-0（見本）", phone: "03-0000-0000（見本）" },
+      legalNotice: null,
+    });
+  }
   if ((mm = m(/^\/v1\/public\/p\/([\w-]+)$/)) && req.method === "GET") {
     if (mm[1] !== PROPERTY) return err(res, 404, "NOT_FOUND");
     return send(res, 200, {
@@ -323,7 +398,37 @@ async function handle(req, res) {
     if (p === "/v1/public/guest/reservation/door-method" && req.method === "PUT") {
       const b = await readJson(req);
       if (b.method !== "FACE" && b.method !== "PASSCODE") return err(res, 400, "VALIDATION_FAILED", {}, [{ path: "body.method", code: "invalid" }]);
+      if (r.doorMethod === "OTP") r.otp = null; // 平台作废终端上的 OTP（guestOtp/revoke）
       r.doorMethod = b.method;
+      return send(res, 200, guestPasscode(r));
+    }
+    // 住客 OTP（契约 1.34.0）：enroll 每次新密钥、URI 只回这一次；confirm 对了才改成 OTP
+    if (p === "/v1/public/guest/reservation/otp/enroll" && req.method === "POST") {
+      if (!state.guestOtp) return err(res, 422, "OTP_NOT_AVAILABLE");
+      if (r.doorMethod === "OTP" && r.otp?.enrolled && !r.otp.needsReenroll) return err(res, 409, "OTP_ALREADY_ENROLLED");
+      // 每笔预约 1 小时最多 10 次（T4 12/14）
+      const recent = (r.otpEnrolls ?? []).filter((t) => t > Date.now() - 3_600_000);
+      if (recent.length >= 10) return err(res, 429, "RATE_LIMITED");
+      r.otpEnrolls = [...recent, Date.now()];
+      const secret = base32(randomBytes(20));
+      // 重新登记：已登记的那把在终端上还有效，直到新的确认（同一个 id 覆盖）
+      r.otp = { ...(r.otp ?? {}), pending: secret, at: Date.now(), tries: 0 };
+      const label = encodeURIComponent(`デモハウス浅草:${r.room ?? "-"}`);
+      return send(res, 200, { otpauthUri: `otpauth://totp/${label}?secret=${secret}&issuer=${encodeURIComponent("デモハウス浅草")}&algorithm=SHA1&digits=6&period=30` });
+    }
+    if (p === "/v1/public/guest/reservation/otp/confirm" && req.method === "POST") {
+      const b = await readJson(req);
+      if (typeof b.code !== "string" || !/^\d{6}$/.test(b.code)) return err(res, 400, "VALIDATION_FAILED", {}, [{ path: "body.code", code: "invalid" }]);
+      // 没 enroll，或待确认的过了 10 分钟（T4 12/14）
+      if (!r.otp?.pending || Date.now() - r.otp.at > 10 * 60_000) return err(res, 409, "OTP_NOT_STARTED");
+      if (r.otp.tries >= 5) return err(res, 429, "RATE_LIMITED");
+      const now = Date.now();
+      if (![now - 30_000, now, now + 30_000].some((t) => totp(r.otp.pending, t) === b.code)) {
+        r.otp.tries += 1;
+        return err(res, 422, "OTP_CODE_MISMATCH");
+      }
+      r.otp = { pending: null, enrolled: true, tries: 0, needsReenroll: false };
+      r.doorMethod = "OTP";
       return send(res, 200, guestPasscode(r));
     }
     if (p === "/v1/public/guest/reservation/passcode" && req.method === "GET") return send(res, 200, guestPasscode(r));

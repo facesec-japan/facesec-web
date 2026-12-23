@@ -76,16 +76,45 @@ export function SetupStep({
           )}
         </Field>
 
-        <PrivacyNote />
-
         {consentNeeded ? (
           consent ? (
             <div className="consent">
-              <h3>{consent.title}</h3>
-              <p className="muted">{t("guest.setup.consent.effective", { date: formatLocalDate(consent.effectiveDate, tag) })}</p>
-              <div className="consent-body" tabIndex={0}>
-                <SimpleMarkdown className="prose" text={consent.bodyMarkdown} />
-              </div>
+              {/* 法5（T20 G2）：先几行要点，全文照接口回的正本、折起来；要点只摘正本，不另写条件 */}
+              <h3>{t("guest.setup.summary.title")}</h3>
+              <dl className="consent-summary" data-testid="consent-summary">
+                <div>
+                  <dt>{t("guest.setup.summary.who")}</dt>
+                  <dd>{t("guest.setup.summary.whoValue", { name: portal.tenant.name })}</dd>
+                </div>
+                <div>
+                  <dt>{t("guest.setup.summary.purpose")}</dt>
+                  <dd>{t("guest.setup.summary.purposeValue")}</dd>
+                </div>
+                <div>
+                  <dt>{t("guest.setup.summary.keep")}</dt>
+                  <dd>
+                    {t("guest.setup.summary.keep.register")}
+                    <br />
+                    {t("guest.setup.summary.keep.selfie")}
+                    <br />
+                    {t("guest.setup.summary.keep.japaneseId")}
+                    <br />
+                    <span className="small">{t("guest.setup.summary.keep.note")}</span>
+                  </dd>
+                </div>
+                <div>
+                  <dt>{t("guest.setup.summary.vendor")}</dt>
+                  <dd>{t("guest.setup.summary.vendorValue")}</dd>
+                </div>
+              </dl>
+              <details className="consent-full">
+                <summary>{t("guest.setup.summary.fullText", { version: consent.version })}</summary>
+                <h4>{consent.title}</h4>
+                <p className="muted">{t("guest.setup.consent.effective", { date: formatLocalDate(consent.effectiveDate, tag) })}</p>
+                <div className="consent-body" tabIndex={0}>
+                  <SimpleMarkdown className="prose" text={consent.bodyMarkdown} />
+                </div>
+              </details>
               <label className="check">
                 <input type="checkbox" name="agree" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />
                 <span>{t("guest.setup.consent.agree")}</span>
@@ -96,9 +125,11 @@ export function SetupStep({
           )
         ) : null}
 
+        <PrivacyNote />
+
         {error ? <ErrorNotice>{error === "CONSENT_UPDATED" ? t("guest.setup.consent.updated") : tError(error)}</ErrorNotice> : null}
         <button className="primary" type="submit" disabled={busy || (consentNeeded && (!consent || !agreed))}>
-          {busy ? t("common.sending") : t("guest.setup.submit")}
+          {busy ? t("common.sending") : consentNeeded ? t("guest.setup.submitAgree") : t("guest.setup.submit")}
         </button>
       </form>
     </section>

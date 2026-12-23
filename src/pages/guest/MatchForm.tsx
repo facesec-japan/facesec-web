@@ -21,7 +21,8 @@ interface Props {
 export function MatchForm({ client, property, portal, room, linkToken, onMatched }: Props) {
   const { t, tError } = useI18n();
   const [form, setForm] = useState<Form>(() => ({
-    checkInDate: todayIn(portal.property.timeZone),
+    // 运营方发来的链接（带 t=）多半是提前几天打开的：不预填今天，免得没改日期就「找不到预约」（ISSUE-20261223-0630 第 1 项）
+    checkInDate: linkToken ? "" : todayIn(portal.property.timeZone),
     method: "phone",
     phoneLast4: "",
     leadGuestName: "",
@@ -75,7 +76,11 @@ export function MatchForm({ client, property, portal, room, linkToken, onMatched
     <section className="card">
       <h2>{t("guest.match.title")}</h2>
       <form onSubmit={submit} noValidate>
-        <Field label={t("guest.match.checkInDate")} error={bad("checkInDate") ? t("guest.match.checkInDate.invalid") : null}>
+        <Field
+          label={t("guest.match.checkInDate")}
+          hint={t("guest.match.checkInDate.hint")}
+          error={bad("checkInDate") ? t("guest.match.checkInDate.invalid") : null}
+        >
           {(p) => <input {...p} type="date" name="checkInDate" value={form.checkInDate} onChange={(e) => set("checkInDate", e.target.value)} required />}
         </Field>
 
