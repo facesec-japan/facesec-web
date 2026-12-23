@@ -391,8 +391,12 @@ select:focus-visible {
   padding: 12px 14px;
   font-size: 0.9rem;
 }
-.privacy h3 {
-  margin-top: 0;
+.privacy summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+.privacy[open] summary {
+  margin-bottom: 8px;
 }
 .privacy ul {
   margin: 0;
@@ -736,6 +740,46 @@ select:focus-visible {
 }
 
 
+/* 同意页要点（T20 G2）、终端按钮图示（G9、G10） */
+.consent-summary {
+  margin: 8px 0 12px;
+}
+.consent-summary > div {
+  display: grid;
+  gap: 2px;
+  padding: 8px 0;
+  border-bottom: 1px solid #ebeef5;
+}
+.consent-summary dt {
+  font-weight: 700;
+  font-size: 14px;
+}
+.consent-summary dd {
+  margin: 0;
+}
+.consent-full summary {
+  cursor: pointer;
+  /* 主色太浅时链接字用正文色（#33 的 --brand-link）；没有就用主色 */
+  color: var(--brand-link, var(--brand));
+  font-weight: 700;
+  padding: 8px 0;
+}
+.terminal-button {
+  display: inline-block;
+  margin: 6px 0 2px;
+  padding: 6px 14px;
+  border-radius: 8px;
+  background: #1765d1;
+  color: #fff;
+  font-weight: 700;
+  font-size: 14px;
+}
+.terminal-button.dark {
+  background: #1f2a44;
+}
+.steps li .terminal-button {
+  display: table;
+}
 /* 房东首页（方案 v1.0 第 3.1 节） */
 .tenant-home h1 {
   margin: 4px 0 8px;

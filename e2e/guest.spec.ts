@@ -54,11 +54,14 @@ for (const { lang, locale, d } of LANGS) {
       await page.getByRole("button", { name: d["guest.match.submit"] }).click();
 
       await expect(page.getByRole("heading", { name: d["guest.setup.title"] })).toBeVisible();
+      // 先要点（取得する人＝房东），书类、照片的细则折起来（T20 G2）
+      await expect(page.getByTestId("consent-summary")).toBeVisible();
+      await page.getByText(d["guest.privacy.title"]!).click();
       await expect(page.getByText(d["guest.privacy.passport"]!)).toBeVisible();
       await page.getByLabel(d["guest.setup.guestCount"]!).selectOption("1");
       await page.getByLabel(d["guest.setup.consent.agree"]!).check();
       await shot(page, `${lang}-2-setup`);
-      await page.getByRole("button", { name: d["guest.setup.submit"] }).click();
+      await page.getByRole("button", { name: d["guest.setup.submitAgree"] }).click();
 
       await expect(page.getByRole("heading", { name: d["guest.list.title"] })).toBeVisible();
       await expect(page.getByText(fill(d["guest.list.progress"]!, { done: 0, total: 1 }))).toBeVisible();
@@ -115,7 +118,7 @@ test.describe("住客页的分支（ja）", () => {
     await page.getByRole("button", { name: d["guest.match.submit"] }).click();
     await page.getByLabel(d["guest.setup.guestCount"]!).selectOption("1");
     await page.getByLabel(d["guest.setup.consent.agree"]!).check();
-    await page.getByRole("button", { name: d["guest.setup.submit"] }).click();
+    await page.getByRole("button", { name: d["guest.setup.submitAgree"] }).click();
     await page.getByRole("button", { name: d["guest.list.start"] }).click();
     await page.getByRole("button", { name: d["guest.residency.no"] }).click();
     await page.getByTestId("doc-input").setInputFiles(DOC);
@@ -231,7 +234,7 @@ test.describe("住客页的分支（ja）", () => {
     await page.getByRole("button", { name: d["guest.match.submit"] }).click();
     await page.getByLabel(d["guest.setup.guestCount"]!).selectOption("1");
     await page.getByLabel(d["guest.setup.consent.agree"]!).check();
-    await page.getByRole("button", { name: d["guest.setup.submit"] }).click();
+    await page.getByRole("button", { name: d["guest.setup.submitAgree"] }).click();
     await page.getByRole("button", { name: d["guest.list.start"] }).click();
     await page.getByRole("button", { name: d["guest.residency.no"] }).click();
     await page.getByTestId("doc-input").setInputFiles(DOC);
@@ -247,9 +250,13 @@ test.describe("住客页的分支（ja）", () => {
     // 默认刷脸（推荐），到场流程照旧
     await expect(door.getByRole("radio", { name: new RegExp(d["guest.door.FACE"]!) })).toHaveAttribute("aria-checked", "true");
     await expect(page.getByRole("heading", { name: d["guest.done.arrival"] })).toBeVisible();
+    // 终端是按钮模式：第 1 步先按「顔で解錠」（T20 发3），图示的字和终端一样
+    await expect(page.getByTestId("arrival-steps").getByRole("img", { name: d["guest.door.FACE"] })).toBeVisible();
+    await shot(page, "ja-5-face-steps");
 
     await door.getByRole("radio", { name: new RegExp(d["guest.door.PASSCODE"]!) }).click();
     await expect(page.getByTestId("passcode-code")).toHaveText("7KQ2MX");
+    await expect(page.getByTestId("passcode").getByRole("img", { name: d["guest.door.PASSCODE"] })).toBeVisible();
     await expect(page.getByTestId("passcode")).toContainText(fill(d["guest.passcode.step.entrance"]!, { room: "101" }));
     await expect(page.getByRole("heading", { name: d["guest.done.arrival"] })).toHaveCount(0);
     await shot(page, "ja-5-passcode");
@@ -376,7 +383,7 @@ test.describe("住客页的分支（ja）", () => {
     await page.getByRole("button", { name: d["guest.match.submit"] }).click();
     await page.getByLabel(d["guest.setup.guestCount"]!).selectOption("2");
     await page.getByLabel(d["guest.setup.consent.agree"]!).check();
-    await page.getByRole("button", { name: d["guest.setup.submit"] }).click();
+    await page.getByRole("button", { name: d["guest.setup.submitAgree"] }).click();
 
     // 第 1 位：护照，第一次识别有反光（轻微问题，平台照样接受）→ 就用这张
     await page.getByRole("button", { name: d["guest.list.start"] }).first().click();
@@ -417,7 +424,7 @@ test.describe("住客页的分支（ja）", () => {
     await page.getByRole("button", { name: d["guest.match.submit"] }).click();
     await page.getByLabel(d["guest.setup.guestCount"]!).selectOption("1");
     await page.getByLabel(d["guest.setup.consent.agree"]!).check();
-    await page.getByRole("button", { name: d["guest.setup.submit"] }).click();
+    await page.getByRole("button", { name: d["guest.setup.submitAgree"] }).click();
     await page.getByRole("button", { name: d["guest.list.start"] }).click();
     await page.getByRole("button", { name: d["guest.residency.yes"] }).click();
     await page.getByRole("button", { name: d["guest.doc.DRIVERS_LICENSE"] }).click();
@@ -441,15 +448,19 @@ test.describe("住客页的分支（ja）", () => {
     await page.goto("/p/demo?room=101");
     await page.getByLabel(d["guest.match.phoneLast4"]!, { exact: true }).fill("1234");
     await page.getByRole("button", { name: d["guest.match.submit"] }).click();
+    // 法5（T20 G2）：先要点，全文折起来；点开才看得到正本
+    await expect(page.getByTestId("consent-summary")).toContainText(fill(d["guest.setup.summary.whoValue"]!, { name: "DEMO STAY" }));
+    await expect(page.getByRole("heading", { name: "宿泊者登録に関する同意書（見本）" })).toBeHidden();
+    await page.getByText(/全文を読む/).click();
     await expect(page.getByRole("heading", { name: "宿泊者登録に関する同意書（見本）" })).toBeVisible();
     await request.post("http://localhost:4020/__consent-version", { data: { version: "2026-12-01" } });
     await page.getByLabel(d["guest.setup.guestCount"]!).selectOption("1");
     await page.getByLabel(d["guest.setup.consent.agree"]!).check();
-    await page.getByRole("button", { name: d["guest.setup.submit"] }).click();
+    await page.getByRole("button", { name: d["guest.setup.submitAgree"] }).click();
     await expect(page.getByText(d["guest.setup.consent.updated"]!)).toBeVisible();
     await expect(page.getByLabel(d["guest.setup.consent.agree"]!)).not.toBeChecked();
     await page.getByLabel(d["guest.setup.consent.agree"]!).check();
-    await page.getByRole("button", { name: d["guest.setup.submit"] }).click();
+    await page.getByRole("button", { name: d["guest.setup.submitAgree"] }).click();
     await expect(page.getByRole("heading", { name: d["guest.list.title"] })).toBeVisible();
   });
 
@@ -459,7 +470,7 @@ test.describe("住客页的分支（ja）", () => {
     await page.getByRole("button", { name: d["guest.match.submit"] }).click();
     await page.getByLabel(d["guest.setup.guestCount"]!).selectOption("1");
     await page.getByLabel(d["guest.setup.consent.agree"]!).check();
-    await page.getByRole("button", { name: d["guest.setup.submit"] }).click();
+    await page.getByRole("button", { name: d["guest.setup.submitAgree"] }).click();
     await page.getByRole("button", { name: d["guest.list.start"] }).click();
     await page.getByRole("button", { name: d["guest.residency.no"] }).click();
     await page.getByTestId("doc-input").setInputFiles(DOC);
