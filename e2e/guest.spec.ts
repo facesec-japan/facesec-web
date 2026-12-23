@@ -183,6 +183,28 @@ test.describe("住客页的分支（ja）", () => {
     await expect(page.getByLabel(d["guest.match.phoneLast4"]!, { exact: true })).toBeVisible();
   });
 
+  test("E7 断网：证件送不出去 → 「通信できませんでした」，照片留着，「もう一度送る」接着走（T20 1b）", async ({ page }) => {
+    await page.goto("/p/demo?room=101");
+    await page.getByLabel(d["guest.match.phoneLast4"]!, { exact: true }).fill("1234");
+    await page.getByRole("button", { name: d["guest.match.submit"] }).click();
+    await page.getByLabel(d["guest.setup.guestCount"]!).selectOption("1");
+    await page.getByLabel(d["guest.setup.consent.agree"]!).check();
+    await page.getByRole("button", { name: d["guest.setup.submitAgree"] }).click();
+    await page.getByRole("button", { name: d["guest.list.start"] }).first().click();
+    await page.getByRole("button", { name: d["guest.residency.no"] }).click();
+    let dropped = 0;
+    await page.route("**/mock-upload/**", (route) => (dropped++ === 0 ? route.abort("internetdisconnected") : route.continue()));
+    await page.getByTestId("doc-input").setInputFiles(DOC);
+    await page.getByRole("button", { name: d["guest.doc.use"] }).click();
+    const off = page.getByTestId("problem-offline");
+    await expect(off.getByRole("heading", { level: 1 })).toHaveText(d["guest.problem.offline.title"]!);
+    await expect(off.getByRole("img", { name: d["guest.doc.previewAlt"] })).toBeVisible();
+    await shot(page, "ja-problem-offline");
+    await off.getByRole("button", { name: d["guest.problem.offline.resend"] }).click();
+    await expect(page.getByRole("heading", { name: d["guest.fields.title"] })).toBeVisible();
+    expect(dropped).toBe(2);
+  });
+
   test("找不到、锁定、限流", async ({ page }) => {
     await page.goto("/p/demo?room=101");
     const phone = page.getByLabel(d["guest.match.phoneLast4"]!, { exact: true });

@@ -1,3 +1,4 @@
+import { ProblemPanel } from "./ProblemPanel";
 import { useEffect, useRef, useState } from "react";
 import { ErrorNotice, InfoNotice, Loading } from "../../components/Notice";
 import { run, type ApiClient, type Schemas } from "../../lib/api";
@@ -36,7 +37,12 @@ const ISSUE_KEY: Record<Issue, MessageKey> = {
 };
 
 
-type Phase = { kind: "pick" } | { kind: "preview"; file: File; url: string } | { kind: "working"; label: MessageKey };
+type Phase =
+  | { kind: "pick" }
+  | { kind: "preview"; file: File; url: string }
+  | { kind: "working"; label: MessageKey }
+  // E7：断网送不出去，照片留着能再送（T20 1b）
+  | { kind: "offline"; file: File; url: string };
 
 /** 识别一次的结果：过了、过了但有轻微问题、要重拍（带原因）、已交给上层处理（令牌失效、别的端末、到上限） */
 type Outcome =
@@ -86,7 +92,7 @@ export function DocumentStep({
   // 预览用的地址用完就释放
   useEffect(() => {
     return () => {
-      if (phase.kind === "preview") URL.revokeObjectURL(phase.url);
+      if (phase.kind === "preview" || phase.kind === "offline") URL.revokeObjectURL(phase.url);
     };
   }, [phase]);
 
@@ -166,6 +172,10 @@ export function DocumentStep({
     setPhase({ kind: "working", label: "guest.doc.analyzing" });
     const o = await submit(file, type, UNREADABLE_LIMIT);
     if (o.kind === "handled") return;
+    if (o.kind === "retry" && (o.code === "NETWORK_ERROR" || o.code === "UPLOAD_FAILED")) {
+      setPhase({ kind: "offline", file, url: URL.createObjectURL(file) });
+      return;
+    }
     if (o.kind === "retry") return failed(o.code, 0);
     if (o.kind === "soft") {
       setSoft(o.analysis);
@@ -223,6 +233,31 @@ export function DocumentStep({
       <p className="muted small">{t(type === "PASSPORT" ? "guest.privacy.passport" : "guest.privacy.japaneseId")}</p>
     </>
   );
+
+  if (phase.kind === "offline") {
+    const { file, url } = phase;
+    return (
+      <ProblemPanel
+        testId="problem-offline"
+        icon="offline"
+        title={t("guest.problem.offline.title")}
+        body={t("guest.problem.offline.body")}
+        next={t("guest.problem.offline.next")}
+        actions={
+          <>
+            <button className="primary" type="button" onClick={() => void send(file, type)}>
+              {t("guest.problem.offline.resend")}
+            </button>
+            <button className="secondary" type="button" onClick={retake}>
+              {t("guest.doc.retake")}
+            </button>
+          </>
+        }
+      >
+        <img className="problem-photo" src={url} alt={t("guest.doc.previewAlt")} />
+      </ProblemPanel>
+    );
+  }
 
   return (
     <div>
