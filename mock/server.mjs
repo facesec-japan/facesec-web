@@ -60,6 +60,17 @@ function brand(lang) {
     welcome: pick(TEXT.welcome, lang),
     legalInfo: "DEMO STAY（見本）\n住宅宿泊事業 届出番号 M000000000（見本）",
     footer: "Tech service by FaceSec",
+    // 1.41.0（法1）运营者
+    operator: {
+      name: "DEMO STAY 合同会社（見本）",
+      entityType: "CORPORATION",
+      representative: "見本 太郎",
+      address: "東京都台東区浅草 0-0-0（見本）",
+      phone: "03-0000-0000",
+      email: "info@example.com",
+      privacyPolicyUrl: null,
+      complaintContact: null,
+    },
   };
 }
 
@@ -360,6 +371,8 @@ async function handle(req, res) {
         timeZone: TZ,
         hasNoiseMonitor: true,
         hasElectricLock: true,
+        // 1.41.0（法2）届出番号
+        permit: { kind: "MINPAKU_NOTIFICATION", number: "M130000000（見本）", issuedOn: null, holderName: null, manager: null },
         photoUrls: [],
         airbnbListingUrl: null,
       },

@@ -1,3 +1,4 @@
+import { PortalContext } from "./portalContext";
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { useParams, useSearchParams } from "react-router";
 import { BrandFrame } from "../../components/BrandFrame";
@@ -74,6 +75,7 @@ export function GuestApp() {
 
   const p = portal.portal;
   return (
+    <PortalContext.Provider value={p}>
     <BrandFrame brand={p.tenant}>
       {session.token ? (
         <ReservationFlow client={client} portal={p} onTokenInvalid={session.invalidate} onConsentOutdated={() => setPortalRev((n) => n + 1)} room={room} />
@@ -106,5 +108,6 @@ export function GuestApp() {
         </>
       )}
     </BrandFrame>
+    </PortalContext.Provider>
   );
 }

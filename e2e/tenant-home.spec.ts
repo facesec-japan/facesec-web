@@ -21,6 +21,8 @@ test("房东首页 /t/{租户}：名称、介绍、全部物件（链接只用�
   await expect(first).toHaveAttribute("href", "/p/demo");
   await expect(home.getByRole("link", { name: d["portal.airbnb"] })).toHaveAttribute("rel", "noopener noreferrer");
   await expect(page.getByTestId("operator")).toContainText("東京都台東区浅草");
+  // 1.41.0：运营者每行有名目
+  await expect(page.getByTestId("operator").getByText(d["portal.operator.representative"]!)).toBeVisible();
   await expect(page.getByRole("link", { name: d["portal.managementLogin"] })).toHaveCount(0);
   await expect(page.getByText("Tech service by FaceSec")).toBeVisible();
   await page.screenshot({ path: "test-results/screens/ja-tenant-home.png", fullPage: true });

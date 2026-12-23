@@ -57,7 +57,7 @@ for (const { lang, locale, d } of LANGS) {
       // 先要点（取得する人＝房东），书类、照片的细则折起来（T20 G2）
       await expect(page.getByTestId("consent-summary")).toBeVisible();
       await page.getByText(d["guest.privacy.title"]!).click();
-      await expect(page.getByText(d["guest.privacy.passport"]!)).toBeVisible();
+      await expect(page.getByText(fill(d["guest.privacy.passport"]!, { law: d["guest.law.MINPAKU_NOTIFICATION"]! }))).toBeVisible();
       await page.getByLabel(d["guest.setup.guestCount"]!).selectOption("1");
       await page.getByLabel(d["guest.setup.consent.agree"]!).check();
       await shot(page, `${lang}-2-setup`);
@@ -168,6 +168,10 @@ test.describe("住客页的分支（ja）", () => {
     const lead = page.getByText(d["guest.portal.lead"]!);
     await expect(phone).toBeVisible();
     expect((await phone.boundingBox())!.y).toBeLessThan((await lead.boundingBox())!.y);
+    // 1.41.0：物件介绍里有届出番号；页脚「お困りのときは 電話」「運営：事業者名」
+    await expect(page.getByTestId("permit")).toContainText("M130000000");
+    await expect(page.locator(".tech-footer")).toContainText("03-0000-0000");
+    await expect(page.locator(".tech-footer")).toContainText("DEMO STAY 合同会社");
     // 第一屏就看得到物件名和房间（二维码被换贴时能察觉，T11）
     await expect(page.getByTestId("match-place")).toContainText("デモハウス浅草");
     await expect(page.getByTestId("match-place")).toContainText(fill(d["guest.portal.room"]!, { room: "101" }));
@@ -240,6 +244,8 @@ test.describe("住客页的分支（ja）", () => {
     const ll = page.getByTestId("problem-link-locked");
     await expect(ll.getByRole("heading", { level: 1 })).toHaveText(d["guest.problem.linkLocked.title"]!);
     await expect(ll).toContainText(d["guest.problem.linkLocked.next"]!);
+    // 1.41.0：有运营者电话就出「運営者に電話する」
+    await expect(ll.getByRole("link", { name: d["guest.problem.call"] })).toHaveAttribute("href", "tel:03-0000-0000".replace(/-/g, ""));
     await page.screenshot({ path: "test-results/screens/ja-problem-link-locked.png", fullPage: true });
   });
 
