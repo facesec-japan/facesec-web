@@ -2,7 +2,7 @@ import { useState } from "react";
 import { SimpleMarkdown } from "../../components/SimpleMarkdown";
 import { useI18n } from "../../i18n";
 import type { ApiClient, Schemas } from "../../lib/api";
-import { DoorMethodCard } from "./DoorMethodCard";
+import { DoorMethodCard, TerminalButton } from "./DoorMethodCard";
 import { ReservationSummary } from "./ReservationSummary";
 
 /**
@@ -48,8 +48,12 @@ export function DonePage({
       {method === "FACE" ? (
         <>
           <h3>{t("guest.done.arrival")}</h3>
-          <ol className="steps">
-            <li>{t("guest.done.arrival.1")}</li>
+          {/* 终端是按钮模式：先按「顔で解錠」才认脸（T20 发3）；按钮上的字和终端一字不差 */}
+          <ol className="steps" data-testid="arrival-steps">
+            <li>
+              {t("guest.done.arrival.1")}
+              <TerminalButton label={t("guest.door.FACE")} />
+            </li>
             <li>{t("guest.done.arrival.2")}</li>
             <li>{t("guest.done.arrival.3")}</li>
           </ol>

@@ -128,11 +128,24 @@ function PasscodePanel({ p, roomCode, timeZone, onRefresh }: { p: Passcode | nul
         <p className="muted">{t("guest.passcode.valid", { from: formatTimestamp(p.validFrom, tag, timeZone), until: formatTimestamp(p.validUntil, tag, timeZone) })}</p>
       ) : null}
       <ol className="steps">
-        <li>{t("guest.passcode.step.1")}</li>
+        <li>
+          {t("guest.passcode.step.1")}
+          <TerminalButton label={t("guest.door.PASSCODE")} dark />
+        </li>
         <li>{roomCode ? t("guest.passcode.step.entrance", { room: roomCode }) : t("guest.passcode.step.entranceNoRoom")}</li>
         <li>{t("guest.passcode.step.room")}</li>
+        <li>{t("guest.done.arrival.3")}</li>
       </ol>
       <p className="muted small">{t("guest.passcode.keep")}</p>
     </div>
+  );
+}
+
+/** 终端上的按钮长什么样（只是图示，不能点）：字和终端按钮一字不差（设计规范第 7 节） */
+export function TerminalButton({ label, dark = false }: { label: string; dark?: boolean }) {
+  return (
+    <span className={dark ? "terminal-button dark" : "terminal-button"} role="img" aria-label={label}>
+      {label}
+    </span>
   );
 }

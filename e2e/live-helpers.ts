@@ -28,7 +28,7 @@ export async function toPassportStep(page: Page, reservation: "plain" | "retake"
   }
   await page.getByLabel(d["guest.setup.guestCount"]!).selectOption("1");
   await page.getByLabel(d["guest.setup.consent.agree"]!).check();
-  await page.getByRole("button", { name: d["guest.setup.submit"] }).click();
+  await page.getByRole("button", { name: d["guest.setup.submitAgree"] }).click();
   await page.getByRole("button", { name: d["guest.list.start"] }).click();
   await page.getByRole("button", { name: d["guest.residency.no"] }).click();
   await expect(page.getByTestId("live-capture")).toBeVisible();

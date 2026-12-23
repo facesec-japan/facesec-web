@@ -4,8 +4,9 @@ import { useI18n } from "../../i18n";
 export function PrivacyNote() {
   const { t } = useI18n();
   return (
-    <div className="privacy">
-      <h3>{t("guest.privacy.title")}</h3>
+    // 同意页先看要点（T20 G2），这里的细则折起来
+    <details className="privacy">
+      <summary>{t("guest.privacy.title")}</summary>
       <ul>
         <li>{t("guest.privacy.passport")}</li>
         <li>{t("guest.privacy.japaneseId")}</li>
@@ -15,6 +16,6 @@ export function PrivacyNote() {
         <li>{t("guest.privacy.checkout")}</li>
         <li>{t("guest.privacy.capture")}</li>
       </ul>
-    </div>
+    </details>
   );
 }
