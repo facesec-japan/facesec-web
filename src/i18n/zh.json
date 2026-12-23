@@ -6,6 +6,7 @@
   "common.refresh": "刷新",
   "common.cancel": "取消",
   "common.notFound": "找不到页面，请检查链接。",
+  "common.operatedBy": "运营：{name}",
   "error.unknown": "出错了，请稍后再试。",
   "error.NETWORK_ERROR": "网络连接失败，请在信号好的地方重试。",
   "error.IMAGE_UNSUPPORTED": "无法读取这张图片，请用相机重新拍摄。",

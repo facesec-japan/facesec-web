@@ -54,7 +54,7 @@ test("真活体组件：按需加载、日语、出错回到开始", async ({ pa
   await expect(alert).toBeVisible({ timeout: 30_000 });
   // 活体组件的 Amplify 样式不能改掉本页的字体
   const font = await page.locator(".frame").evaluate((el) => getComputedStyle(el).fontFamily);
-  expect(font).toContain("system-ui");
+  expect(font).toContain("Hiragino Sans");
   await expect(page.getByRole("button", { name: d["guest.selfie.start"] })).toBeVisible();
   await page.screenshot({ path: "test-results/screens/ja-liveness-error.png", fullPage: true });
 });

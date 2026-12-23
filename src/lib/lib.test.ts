@@ -6,9 +6,17 @@ import { detectLang, translate, translateError } from "../i18n";
 
 describe("品牌颜色", () => {
   it("主色不合法用默认色；文字色对比度不够就自动选黑白", () => {
-    expect(brandColors("red", undefined).primary).toBe("#1f2937");
-    expect(brandColors("#ffff00", "#ffffff").onPrimary).toBe("#000000");
+    expect(brandColors("red", undefined).primary).toBe("#1765d1");
+    expect(brandColors("#ffff00", "#ffffff").onPrimary).toBe("#1f1a0e");
     expect(brandColors("#0f766e", "#ffffff").onPrimary).toBe("#ffffff");
+    // 设计验收第 3 条：山吹 #E0A21B——按钮用深色字、链接改用正文色加下划线
+    const y = brandColors("#E0A21B", undefined);
+    expect(y.onPrimary).toBe("#1f1a0e");
+    expect(contrastRatio(y.primary, y.onPrimary)).toBeGreaterThanOrEqual(4.5);
+    expect(y.link).toBe("#303133");
+    expect(y.linkUnderline).toBe(true);
+    expect(brandColors("#1765d1", undefined)).toMatchObject({ onPrimary: "#ffffff", link: "#1765d1", linkUnderline: false });
+    expect(contrastRatio(brandColors("#1765d1", undefined).tint, "#ffffff")).toBeLessThan(1.2);
     expect(contrastRatio("#000000", "#ffffff")).toBeCloseTo(21, 0);
   });
 });
