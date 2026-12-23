@@ -1,12 +1,11 @@
 import { Route, Routes } from "react-router";
 import { BrandFrame } from "./components/BrandFrame";
-import { ErrorNotice } from "./components/Notice";
+import { ErrorNotice, Skeleton } from "./components/Notice";
 import { useI18n } from "./i18n";
 import { GuestApp } from "./pages/guest/GuestApp";
 import { HostEntryPage } from "./pages/host-entry/HostEntryPage";
 import { TenantHome, TenantHomeRoute } from "./pages/portal/TenantHome";
 import { useSite } from "./pages/portal/site";
-import { Loading } from "./components/Notice";
 
 export function App() {
   return (
@@ -31,7 +30,7 @@ function SiteHome() {
   if (!site)
     return (
       <BrandFrame>
-        <Loading label={t("common.loading")} />
+        <Skeleton label={t("common.loading")} />
       </BrandFrame>
     );
   if (site.kind === "tenant" && site.tenant) return <TenantHome slug={site.tenant.slug} />;

@@ -205,6 +205,18 @@ test.describe("住客页的分支（ja）", () => {
     expect(dropped).toBe(2);
   });
 
+  test("读取中先画版面灰块，不转圈（T20 第 5 节）", async ({ page }) => {
+    await page.route("**/v1/public/p/demo", async (route) => {
+      await new Promise((r) => setTimeout(r, 1200));
+      await route.continue();
+    });
+    await page.goto("/p/demo?room=101");
+    await expect(page.getByTestId("skeleton")).toBeVisible();
+    await expect(page.getByRole("status")).toContainText(d["common.loading"]!);
+    await expect(page.getByLabel(d["guest.match.phoneLast4"]!, { exact: true })).toBeVisible();
+    await expect(page.getByTestId("skeleton")).toHaveCount(0);
+  });
+
   test("找不到、锁定、限流", async ({ page }) => {
     await page.goto("/p/demo?room=101");
     const phone = page.getByLabel(d["guest.match.phoneLast4"]!, { exact: true });
