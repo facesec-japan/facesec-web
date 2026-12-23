@@ -1,3 +1,4 @@
+import { ProblemPanel } from "./ProblemPanel";
 import { useState, type ComponentType } from "react";
 import { ErrorNotice, InfoNotice, Loading } from "../../components/Notice";
 import { run, type ApiClient, type Schemas } from "../../lib/api";
@@ -101,14 +102,19 @@ export function SelfieStep({
 
   if (phase.kind === "failed") {
     return (
-      <div>
-        <h1 className="screen-title">{t("guest.selfie.title")}</h1>
-        <ErrorNotice>{t("guest.selfie.failed")}</ErrorNotice>
-        <p>{t("guest.contactOperator")}</p>
-        <button className="secondary" type="button" onClick={onFinished}>
-          {t("guest.wizard.back")}
-        </button>
-      </div>
+      // E5：比对不过（T20 1b）
+      <ProblemPanel
+        testId="problem-face-mismatch"
+        icon="face"
+        title={t("guest.problem.faceMismatch.title")}
+        body={t("guest.problem.faceMismatch.body")}
+        next={t("guest.problem.faceMismatch.next")}
+        actions={
+          <button className="secondary" type="button" onClick={onFinished}>
+            {t("guest.problem.otherGuests")}
+          </button>
+        }
+      />
     );
   }
 

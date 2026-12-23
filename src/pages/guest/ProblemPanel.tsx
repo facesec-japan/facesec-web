@@ -46,8 +46,25 @@ const svg = (children: ReactNode) => (
   </svg>
 );
 
-/** Lucide（ISC）：clock、calendar-x、unlink */
+/** Lucide（ISC）：clock、calendar-x、unlink、smartphone、scan-text、scan-face */
 const ICONS = {
+  phone: svg(
+    <>
+      <rect width="14" height="20" x="5" y="2" rx="2" ry="2" />
+      <path d="M12 18h.01" />
+    </>,
+  ),
+  scan: svg(
+    <>
+      <path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M7 8h8M7 12h10M7 16h6" />
+    </>,
+  ),
+  face: svg(
+    <>
+      <path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2" />
+      <path d="M8 14s1.5 2 4 2 4-2 4-2M9 9h.01M15 9h.01" />
+    </>,
+  ),
   wait: svg(
     <>
       <circle cx="12" cy="12" r="10" />
