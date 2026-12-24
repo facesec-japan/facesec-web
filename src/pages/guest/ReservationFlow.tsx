@@ -21,10 +21,12 @@ interface Props {
   onConsentOutdated: () => void;
   /** 住客链接 ?room= 的房间码（公共入口上输的房间号） */
   room?: string;
+  /** 「別の予約を登録する」：这台手机忘掉这一笔，回到对预约 */
+  onSwitchReservation?: () => void;
 }
 
 /** 对上预约以后：人数和同意 → 住客列表 → 每位住客登记 → 完成 */
-export function ReservationFlow({ client, portal, onTokenInvalid, onConsentOutdated, room }: Props) {
+export function ReservationFlow({ client, portal, onTokenInvalid, onConsentOutdated, room, onSwitchReservation }: Props) {
   const { t, tError } = useI18n();
   const [reservation, setReservation] = useState<Reservation | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -109,12 +111,23 @@ export function ReservationFlow({ client, portal, onTokenInvalid, onConsentOutda
           void reload();
         }}
         onTokenInvalid={onTokenInvalid}
+        onSwitchReservation={onSwitchReservation}
       />
     );
   }
 
   if (isAllDone(reservation)) {
-    return <DonePage client={client} portal={portal} reservation={reservation} timeZone={tz} roomCode={room} onTokenInvalid={onTokenInvalid} />;
+    return (
+      <DonePage
+        client={client}
+        portal={portal}
+        reservation={reservation}
+        timeZone={tz}
+        roomCode={room}
+        onTokenInvalid={onTokenInvalid}
+        onSwitchReservation={onSwitchReservation}
+      />
+    );
   }
 
   return (
@@ -124,6 +137,7 @@ export function ReservationFlow({ client, portal, onTokenInvalid, onConsentOutda
       onOpenGuest={(guestId, index) => setView({ kind: "wizard", guestId, index })}
       onEditSetup={() => setView({ kind: "setup" })}
       onRefresh={() => void reload()}
+      onSwitchReservation={onSwitchReservation}
     />
   );
 }

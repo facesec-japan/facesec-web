@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { InfoNotice } from "../../components/Notice";
 import { useI18n, type MessageKey } from "../../i18n";
 import type { Schemas } from "../../lib/api";
@@ -23,12 +24,14 @@ export function GuestList({
   onOpenGuest,
   onEditSetup,
   onRefresh,
+  onSwitchReservation,
 }: {
   reservation: Reservation;
   timeZone: string;
   onOpenGuest: (guestId: string | null, index: number) => void;
   onEditSetup: () => void;
   onRefresh: () => void;
+  onSwitchReservation?: () => void;
 }) {
   const { t } = useI18n();
   const slots = guestSlots(reservation);
@@ -70,6 +73,7 @@ export function GuestList({
           {t("common.refresh")}
         </button>
       </div>
+      {onSwitchReservation ? <SwitchReservation onSwitch={onSwitchReservation} /> : null}
     </section>
   );
 }
@@ -78,4 +82,35 @@ function slotLabel(t: (k: MessageKey, p?: Record<string, unknown>) => string, g:
   const name = g?.fields && "fullName" in g.fields ? g.fields.fullName : "";
   const base = i === 0 ? t("guest.list.primary", { n: i + 1 }) : t("guest.list.guestN", { n: i + 1 });
   return name ? `${base} · ${name}` : base;
+}
+
+/**
+ * 「別の予約に切り替える」（T2 12/23 说的「別の予約を登録する」）：一台手机会记住上一笔预约，连着登记几笔、前台共用平板、一家人分开订房时要换。
+ * 点一下先问一次（不小心点到也不怕：平台上的登记不动，再对一次就能接着做）。
+ */
+export function SwitchReservation({ onSwitch }: { onSwitch: () => void }) {
+  const { t } = useI18n();
+  const [asking, setAsking] = useState(false);
+  if (!asking)
+    return (
+      <p className="switch-reservation">
+        <button className="link" type="button" onClick={() => setAsking(true)}>
+          {t("guest.switch.link")}
+        </button>
+      </p>
+    );
+  return (
+    <div className="notice notice-info switch-reservation" data-testid="switch-reservation">
+      <p>{t("guest.switch.confirm")}</p>
+      {/* 上下排、一样宽（T20 #47 随手 2：左右排时一高一矮） */}
+      <div className="stack">
+        <button className="primary" type="button" onClick={onSwitch}>
+          {t("guest.switch.yes")}
+        </button>
+        <button className="secondary" type="button" onClick={() => setAsking(false)}>
+          {t("common.cancel")}
+        </button>
+      </div>
+    </div>
+  );
 }

@@ -4,6 +4,7 @@ import { useI18n } from "../../i18n";
 import type { ApiClient, Schemas } from "../../lib/api";
 import { DoorMethodCard, TerminalButton } from "./DoorMethodCard";
 import type { DoorMethod } from "./guestOtp";
+import { SwitchReservation } from "./GuestList";
 import { ReservationSummary } from "./ReservationSummary";
 import { tenantHomePath, useSite } from "../portal/site";
 
@@ -21,6 +22,7 @@ export function DonePage({
   timeZone,
   roomCode,
   onTokenInvalid,
+  onSwitchReservation,
 }: {
   client: ApiClient;
   portal: Schemas["PropertyPortal"];
@@ -28,6 +30,7 @@ export function DonePage({
   timeZone: string;
   roomCode: string | undefined;
   onTokenInvalid: () => void;
+  onSwitchReservation?: () => void;
 }) {
   const { t } = useI18n();
   const site = useSite();
@@ -87,6 +90,7 @@ export function DonePage({
           {t("guest.done.otherProperties")}
         </a>
       ) : null}
+      {onSwitchReservation ? <SwitchReservation onSwitch={onSwitchReservation} /> : null}
     </section>
   );
 }

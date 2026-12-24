@@ -41,9 +41,9 @@
   "guest.problem.faceMismatch.title": "没能确认是同一个人",
   "guest.problem.faceMismatch.body": "证件照片和人脸照片没有对上。证件照片很旧或者光线暗的时候，可能会这样。",
   "guest.problem.faceMismatch.next": "运营方确认本人后，登记就完成了。请在到达前联系运营方。",
-  "guest.problem.otherDevice.title": "正在另一部手机上登记",
-  "guest.problem.otherDevice.body": "这位的登记已经在另一部手机上开始了。",
-  "guest.problem.otherDevice.next": "请在开始登记的那部手机上继续。没法继续的话，请联系运营方。",
+  "guest.problem.otherDevice.title": "正在别的浏览器或设备上登记",
+  "guest.problem.otherDevice.body": "这位的登记已经在别的浏览器或设备上开始了。",
+  "guest.problem.otherDevice.next": "请在开始登记的地方继续。没法继续的话，请联系运营方。",
   "guest.problem.offline.title": "网络不通",
   "guest.problem.offline.body": "照片没能发出去。拍好的照片还留在这个页面上。",
   "guest.problem.offline.next": "请到信号好的地方再发一次。",
@@ -326,5 +326,9 @@
   "portal.noProperties": "暂时没有公开的房源。",
   "portal.airbnb": "在 Airbnb 查看",
   "portal.operator": "运营者信息",
-  "portal.managementLogin": "管理者登录"
+  "portal.managementLogin": "管理者登录",
+  "guest.switch.link": "换成另一个预约",
+  "guest.switch.confirm": "确认另一个预约。这个预约已登记的内容不会删除，再确认一次就能接着登记。",
+  "guest.switch.yes": "确认另一个预约",
+  "guest.switch.notice": "请确认另一个预约。刚才的预约，再确认一次就能接着登记。"
 }
