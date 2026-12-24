@@ -33,9 +33,9 @@ const TEXT = {
   },
   rules: { ja: "- 22 時以降はお静かに\n- 室内禁煙", en: "- Quiet hours after 22:00\n- No smoking indoors", zh: "- 22 点以后请保持安静\n- 室内禁烟" },
   guide: {
-    ja: "入口の端末に顔を向けてください。お部屋のドアも同じように開きます。",
-    en: "Face the terminal at the entrance. Your room door opens the same way.",
-    zh: "请面向入口的终端，房门也用同样方式打开。",
+    ja: "入口は建物の正面です。チェックイン後、お部屋の鍵は開いています。ゴミは玄関横の箱に分けて捨ててください。",
+    en: "The entrance is at the front of the building. After check-in, your room is unlocked. Please sort rubbish into the boxes by the door.",
+    zh: "入口在楼的正面。入住后房门是开着的。垃圾请分类放进门口旁边的箱子。",
   },
   consentTitle: { ja: "宿泊者登録に関する同意書（見本）", en: "Guest registration consent (sample)", zh: "住客登记同意书（样本）" },
   consentBody: {
@@ -112,6 +112,7 @@ function newState() {
     consentVersion: FIRST_CONSENT_VERSION, // 现行同意书版本（POST /__consent-version 可以改，测“同意书过期”）
     site: null, // GET /public/site：null＝404（平台公开面），"tenant"＝房东域名（POST /__site）
     passcodeDisplay: true, // 部署开关 GUEST_PASSCODE_DISPLAY（POST /__passcode-display 可以改；dev、staging 现在是关的）
+    faceConsentRequired: false, // 开关 GUEST_FACE_CONSENT_REQUIRED（1.41.0；POST /__face-consent-required 可以改）：开着时登记完还有人没同意 → 改密码；没全员同意不能改回刷脸
     guestOtp: false, // 住客 OTP（契约 1.34.0，ISSUE-20261213-2135；POST /__guest-otp 可以改）：物件开了、G1/G2 复测过了才 true
   };
 }
@@ -308,6 +309,10 @@ async function handle(req, res) {
     state = newState();
     return send(res, 204);
   }
+  if (p === "/__face-consent-required" && req.method === "POST") {
+    state.faceConsentRequired = Boolean((await readJson(req)).enabled);
+    return send(res, 204);
+  }
   if (p === "/__passcode-display" && req.method === "POST") {
     state.passcodeDisplay = Boolean((await readJson(req)).enabled);
     return send(res, 204);
@@ -416,6 +421,9 @@ async function handle(req, res) {
     if (p === "/v1/public/guest/reservation/door-method" && req.method === "PUT") {
       const b = await readJson(req);
       if (b.method !== "FACE" && b.method !== "PASSCODE") return err(res, 400, "VALIDATION_FAILED", {}, [{ path: "body.method", code: "invalid" }]);
+      // 1.41.0：开关开着时，登记完的人没全员同意不能改回刷脸
+      if (b.method === "FACE" && state.faceConsentRequired && r.guests.some((x) => DONE.has(x.status) && !(x.faceConsent && !x.faceConsent.withdrawnAt)))
+        return err(res, 422, "INVALID_STATUS_TRANSITION", { from: "FACE_CONSENT_MISSING", to: "FACE" });
       if (r.doorMethod === "OTP") r.otp = null; // 平台作废终端上的 OTP（guestOtp/revoke）
       r.doorMethod = b.method;
       return send(res, 200, guestPasscode(r));
@@ -499,6 +507,8 @@ async function handle(req, res) {
         fg.faceConsent = { version: b.version, at: new Date().toISOString(), withdrawnAt: null };
       } else if (b.consent === false) {
         if (fg.faceConsent && !fg.faceConsent.withdrawnAt) fg.faceConsent = { ...fg.faceConsent, withdrawnAt: new Date().toISOString() };
+        // 开关开着：有人撤回 → 整间改密码（和撤回同一个事务，T4 #464）
+        if (state.faceConsentRequired && (r.doorMethod ?? "FACE") === "FACE") r.doorMethod = "PASSCODE";
       } else return err(res, 400, "VALIDATION_FAILED", {}, [{ path: "body.consent", code: "invalid" }]);
       return send(res, 200, publicGuest(fg, tok));
     }
@@ -575,7 +585,12 @@ async function handle(req, res) {
       if (name.includes("RETRY") && g.faceTries === 1) result = "RETRY";
       if (name.includes("FAIL")) result = g.faceTries >= 2 ? "FAILED" : "RETRY";
       g.faceMatch = result;
-      if (result === "PASS") g.status = "ONLINE_DONE";
+      if (result === "PASS") {
+        g.status = "ONLINE_DONE";
+        // 开关开着：线上登记完成那一刻还有人没同意刷脸 → 平台把预约改成密码（契约 1.41.0 setGuestFaceConsent 的说明）
+        const all = r.guestCount != null && r.guests.length >= r.guestCount && r.guests.every((x) => DONE.has(x.status));
+        if (state.faceConsentRequired && all && (r.doorMethod ?? "FACE") === "FACE" && r.guests.some((x) => !(x.faceConsent && !x.faceConsent.withdrawnAt))) r.doorMethod = "PASSCODE";
+      }
       if (result === "FAILED") g.status = "FAILED";
       return send(res, 200, { result, attemptsLeft: result === "RETRY" ? 2 - g.faceTries : 0, similarity: result === "PASS" ? 97.5 : 72.1, guest: publicGuest(g, tok) });
     }

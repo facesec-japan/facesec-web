@@ -1,9 +1,9 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { SimpleMarkdown } from "../../components/SimpleMarkdown";
 import { useI18n } from "../../i18n";
 import type { ApiClient, Schemas } from "../../lib/api";
 import { DoorMethodCard, TerminalButton } from "./DoorMethodCard";
-import { consentedGuests, everyoneAgreed, FACE_CONSENT_VERSION } from "./faceConsent";
+import { consentedGuests, everyoneAgreed, FACE_CONSENT_VERSION, hadFaceIntent, rememberFaceIntent, shouldAskFace } from "./faceConsent";
 import { FaceConsentStep, FaceWithdrawStep } from "./FaceConsentStep";
 import { isGuestDone } from "./progress";
 import type { DoorMethod } from "./guestOtp";
@@ -40,7 +40,18 @@ export function DonePage({
   const [method, setMethod] = useState<DoorMethod>(reservation.doorMethod ?? "FACE");
   // 同意、撤回以后平台回的住客（只用来判断还要不要问）
   const [guests, setGuests] = useState(() => reservation.guests.filter(isGuestDone));
-  const [view, setView] = useState<"done" | "consent" | "withdraw">(() => (method === "FACE" && !everyoneAgreed(guests) ? "consent" : "done"));
+  const [view, setView] = useState<"done" | "consent" | "withdraw">(() =>
+    shouldAskFace(method, guests, hadFaceIntent(reservation.id)) ? "consent" : "done",
+  );
+  // 换画面时回到最上面（小屏上标题会停在屏幕外，T20 第四次第 2 条）；第一次打开不动
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    window.scrollTo?.(0, 0);
+  }, [view]);
   // 换了开门方式以后让开门方式卡片重新取一次（密码要重新取）
   const [rev, setRev] = useState(0);
   const room = reservation.areaCode ?? roomCode;
@@ -50,7 +61,8 @@ export function DonePage({
     setMethod(m);
     setRev((n) => n + 1);
     setView("done");
-    window.scrollTo?.(0, 0);
+    // 答过了：不再因为「登记前是刷脸」去问
+    rememberFaceIntent(reservation.id, false);
   };
 
   if (view === "consent")

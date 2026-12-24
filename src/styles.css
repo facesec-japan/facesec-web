@@ -1072,3 +1072,10 @@ h2.title {
   width: 100%;
   margin-top: 8px;
 }
+
+/* 没勾就按「同意して…」时的提示：钮上面，褐色 15 号（T20） */
+.need-check {
+  color: #8a5200;
+  font-size: 15px;
+  margin: 8px 0 0;
+}

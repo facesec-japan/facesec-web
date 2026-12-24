@@ -34,3 +34,35 @@ export function joinNames(names: readonly string[], tag: string): string {
     return names.join(", ");
   }
 }
+
+/**
+ * 「登记前是刷脸」记在这台手机（这个标签页）上（T20 第四次验收第 1 条）：
+ * 开关 GUEST_FACE_CONSENT_REQUIRED 开着时，最后一位登记完的那一刻平台已经把预约改成密码（那时一定没人同意过），
+ * 页面只看 FACE 就永远不会问。所以登记过程中看到的是刷脸，就记一笔；完成页看到「密码＋谁都没答过」也照样问。答过一次就清掉。
+ * 房东事先选了密码的，登记中看到的就是密码，不记，不会误问。
+ */
+const intentKey = (reservationId: string) => `fs.guest.faceIntent.${reservationId}`;
+
+export function rememberFaceIntent(reservationId: string, face: boolean): void {
+  try {
+    if (face) sessionStorage.setItem(intentKey(reservationId), "1");
+    else sessionStorage.removeItem(intentKey(reservationId));
+  } catch {
+    // 无痕模式等存不了：退回到只看 FACE
+  }
+}
+
+export function hadFaceIntent(reservationId: string): boolean {
+  try {
+    return sessionStorage.getItem(intentKey(reservationId)) === "1";
+  } catch {
+    return false;
+  }
+}
+
+/** 完成页要不要先出 G8b */
+export function shouldAskFace(method: string, guests: readonly Guest[], intent: boolean): boolean {
+  if (method === "FACE") return !everyoneAgreed(guests);
+  // 平台在登记完成时改成了密码、而谁都没答过（同意、撤回都没有）→ 本来想刷脸，照样问
+  return method === "PASSCODE" && intent && guests.length > 0 && guests.every((g) => g.faceConsent == null);
+}

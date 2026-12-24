@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Schemas } from "../../lib/api";
-import { consentedGuests, everyoneAgreed, hasFaceConsent, joinNames } from "./faceConsent";
+import { consentedGuests, everyoneAgreed, hasFaceConsent, joinNames, shouldAskFace } from "./faceConsent";
 
 const g = (id: string, faceConsent: Schemas["Guest"]["faceConsent"] = null): Schemas["Guest"] =>
   ({ id, isPrimary: id === "a", status: "ONLINE_DONE", faceConsent }) as Schemas["Guest"];
@@ -28,5 +28,16 @@ describe("刷脸同意（G8b）", () => {
     expect(joinNames(["見本 太郎", "見本 次郎"], "ja")).toBe("見本 太郎、見本 次郎");
     expect(joinNames(["A", "B", "C"], "en")).toBe("A, B, and C");
     expect(joinNames(["A"], "en")).toBe("A");
+  });
+  it("完成页要不要先问：刷脸没全员同意；或平台改成了密码、登记前是刷脸、谁都没答过", () => {
+    expect(shouldAskFace("FACE", [g("a", ok), g("b")], false)).toBe(true);
+    expect(shouldAskFace("FACE", [g("a", ok)], false)).toBe(false);
+    // 开关开着：平台在登记完成时改成密码
+    expect(shouldAskFace("PASSCODE", [g("a"), g("b")], true)).toBe(true);
+    // 房东事先选了密码（登记前就不是刷脸）
+    expect(shouldAskFace("PASSCODE", [g("a"), g("b")], false)).toBe(false);
+    // 有人答过（撤回过）就不再问
+    expect(shouldAskFace("PASSCODE", [g("a", withdrawn), g("b")], true)).toBe(false);
+    expect(shouldAskFace("OTP", [g("a")], true)).toBe(false);
   });
 });

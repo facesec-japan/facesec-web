@@ -7,6 +7,7 @@ import { GuestList } from "./GuestList";
 import { GuestWizard } from "./GuestWizard";
 import { SetupStep } from "./SetupStep";
 import { TOKEN_INVALID_CODES } from "./session";
+import { rememberFaceIntent } from "./faceConsent";
 import { isAllDone, needsSetup } from "./progress";
 
 type Reservation = Schemas["GuestReservation"];
@@ -35,6 +36,8 @@ export function ReservationFlow({ client, portal, onTokenInvalid, onConsentOutda
       if (r.ok) {
         setReservation(r.data);
         setLoadError(null);
+        // 登记还没完时看到的开门方式：是刷脸就记一笔（完成那一刻平台可能已经改成密码，见 faceConsent.ts）
+        if (!isAllDone(r.data)) rememberFaceIntent(r.data.id, (r.data.doorMethod ?? "FACE") === "FACE");
       } else if (TOKEN_INVALID_CODES.has(r.code) || r.status === 401) {
         onTokenInvalid();
       } else {

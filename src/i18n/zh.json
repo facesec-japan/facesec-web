@@ -376,5 +376,9 @@
   "guest.faceWithdraw.kept": "住宿名簿（3 年）和核对证件用的人脸照片（90 天），保存到期限结束为止",
   "guest.faceWithdraw.note": "传到终端可能要一点时间。以后想再用刷脸，需要重新同意。",
   "guest.faceWithdraw.yes": "改成密码",
-  "guest.faceWithdraw.no": "继续用刷脸"
+  "guest.faceWithdraw.no": "继续用刷脸",
+  "guest.faceConsent.passcodeOne": "改用密码",
+  "guest.faceWithdraw.lead.one": "不再刷脸，改用密码开门。",
+  "guest.faceWithdraw.deleted.one": "会删除",
+  "guest.faceWithdraw.how.one": "用密码开门，下一页会显示"
 }

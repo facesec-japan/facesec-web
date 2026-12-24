@@ -171,14 +171,20 @@ export function FaceConsentStep({
       ) : null}
       {mixed ? null : (
         <>
+          {/* 没勾就按：提示放在钮上面、看得见（T20 第四次随手 4） */}
+          {needCheck ? (
+            <p className="need-check" role="alert">
+              {t("guest.faceConsent.needCheck")}
+            </p>
+          ) : null}
           <button type="button" className="primary" disabled={busy} onClick={() => void agree()}>
             {t("guest.faceConsent.submit")}
           </button>
-          {needCheck ? <p className="small muted center">{t("guest.faceConsent.needCheck")}</p> : null}
         </>
       )}
+      {/* 只有 1 位时不说「全員」（T20 第四次随手 5） */}
       <button type="button" className={mixed ? "primary" : "secondary"} disabled={busy} onClick={() => void passcode()}>
-        {t("guest.faceConsent.allPasscode")}
+        {t(guests.length > 1 ? "guest.faceConsent.allPasscode" : "guest.faceConsent.passcodeOne")}
       </button>
     </section>
   );
@@ -205,6 +211,8 @@ export function FaceWithdrawStep({
   const { t } = useI18n();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
+  // 只有 1 位时不说「全員」
+  const one = guests.length <= 1;
 
   async function yes() {
     setBusy(true);
@@ -219,15 +227,15 @@ export function FaceWithdrawStep({
   return (
     <section className="card face-withdraw" data-testid="face-withdraw">
       <h1 className="screen-title">{t("guest.faceWithdraw.title")}</h1>
-      <p>{t("guest.faceWithdraw.lead")}</p>
+      <p>{t(one ? "guest.faceWithdraw.lead.one" : "guest.faceWithdraw.lead")}</p>
       <dl className="consent-summary">
         <div>
           <dt>{t("guest.faceWithdraw.deleted.label")}</dt>
-          <dd>{t("guest.faceWithdraw.deleted")}</dd>
+          <dd>{t(one ? "guest.faceWithdraw.deleted.one" : "guest.faceWithdraw.deleted")}</dd>
         </div>
         <div>
           <dt>{t("guest.faceWithdraw.how.label")}</dt>
-          <dd>{t("guest.faceWithdraw.how")}</dd>
+          <dd>{t(one ? "guest.faceWithdraw.how.one" : "guest.faceWithdraw.how")}</dd>
         </div>
         <div>
           <dt>{t("guest.faceWithdraw.kept.label")}</dt>

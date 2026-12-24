@@ -361,7 +361,7 @@
   "guest.faceConsent.forOthers.title": "Each person must agree for themselves",
   "guest.faceConsent.forOthers.body": "Tick only the people who have told you they agree. Unless everyone agrees, everyone uses a passcode.",
   "guest.faceConsent.mixed.title": "Not everyone has agreed",
-  "guest.faceConsent.mixed.body": "{names} is not ticked, so everyone will use a passcode.",
+  "guest.faceConsent.mixed.body": "Not ticked: {names}. Everyone will use a passcode.",
   "guest.faceConsent.needCheck": "Tick each person who will use face unlock.",
   "guest.faceConsent.submit": "Agree and use face unlock",
   "guest.faceConsent.allPasscode": "Use a passcode for everyone",
@@ -376,5 +376,9 @@
   "guest.faceWithdraw.kept": "The guest register (3 years) and the face photo used to check your ID (90 days) are kept until those periods end",
   "guest.faceWithdraw.note": "It may take a little while to reach the terminals. To use face unlock again, you will need to agree again.",
   "guest.faceWithdraw.yes": "Change to a passcode",
-  "guest.faceWithdraw.no": "Keep face unlock"
+  "guest.faceWithdraw.no": "Keep face unlock",
+  "guest.faceConsent.passcodeOne": "Use a passcode",
+  "guest.faceWithdraw.lead.one": "Face unlock will stop, and you will use a passcode.",
+  "guest.faceWithdraw.deleted.one": "Deleted",
+  "guest.faceWithdraw.how.one": "Use the passcode shown on the next screen"
 }

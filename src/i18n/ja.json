@@ -376,5 +376,9 @@
   "guest.faceWithdraw.kept": "宿泊者名簿（3年）と、本人確認に使った顔写真（90日）は、期間が終わるまで保存します",
   "guest.faceWithdraw.note": "端末に届くまで、少し時間がかかることがあります。また顔で解錠にするときは、もう一度同意が必要です。",
   "guest.faceWithdraw.yes": "パスコードに変更する",
-  "guest.faceWithdraw.no": "顔で解錠のまま使う"
+  "guest.faceWithdraw.no": "顔で解錠のまま使う",
+  "guest.faceConsent.passcodeOne": "パスコードにする",
+  "guest.faceWithdraw.lead.one": "顔で解錠をやめて、パスコードで解錠します。",
+  "guest.faceWithdraw.deleted.one": "削除します",
+  "guest.faceWithdraw.how.one": "パスコードで開けます。次の画面に出ます"
 }
