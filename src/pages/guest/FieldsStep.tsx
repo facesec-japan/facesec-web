@@ -84,6 +84,7 @@ export function FieldsStep({
   guest,
   docType,
   analysis,
+  docRead,
   onSaved,
   onRetake,
   onWrongChoice,
@@ -94,6 +95,11 @@ export function FieldsStep({
   guest: Guest;
   docType: DocType;
   analysis: DocAnalysis | null;
+  /**
+   * 这次登记里证件读出来没有（从自拍退回来时 analysis 已经没了）：true 写「…から読み取った内容です」，
+   * false 写「読み取れなかったため、手入力」，null＝不知道（重开页面接着做）就两句都不写（T20 第十次：读到了却说读不出，住客以为出错）
+   */
+  docRead?: boolean | null;
   onSaved: (g: Guest) => void;
   onRetake: () => void;
   /** 「住所の答えや書類をまちがえたとき」→ G13 从头再来（T20 第 1 节） */
@@ -157,9 +163,9 @@ export function FieldsStep({
   return (
     <form onSubmit={submit} noValidate>
       <h1 className="screen-title">{t("guest.fields.title")}</h1>
-      {analysis ? (
+      {analysis || docRead === true ? (
         <p className="muted">{t("guest.fields.fromDoc", { doc: t(DOC_LABEL[docType]) })}</p>
-      ) : (
+      ) : docRead === null && guest.fields && "docType" in guest.fields ? null : (
         <InfoNotice>{t("guest.fields.manual")}</InfoNotice>
       )}
 

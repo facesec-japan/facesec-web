@@ -119,7 +119,6 @@
   "guest.privacy.capture": "入口・客室の端末で照合したときの撮影画像は、不正な入室の調査のため90日間保存し、その後削除します。当施設運営者は閲覧できません。",
   "guest.list.title": "宿泊者の登録",
   "guest.list.progress": "{done}/{total}名 登録済み",
-  "guest.list.everyone": "泊まる方は、お一人ずつ登録が必要です。同じリンクを、それぞれのスマートフォンで開いて登録できます。お子さまや、スマートフォンをお持ちでない方の分は、ここで登録できます。",
   "guest.list.primary": "宿泊者 {n}（代表者）",
   "guest.list.guestN": "宿泊者 {n}",
   "guest.list.start": "登録する",
@@ -388,7 +387,7 @@
   "guest.wizard.later": "あとで続ける（一覧に戻る）",
   "guest.done.count.one": "1名の登録が終わりました",
   "guest.done.count.two": "2名とも登録済み",
-  "guest.done.count.many": "{n}名とも登録済み",
+  "guest.done.count.many": "{n}名全員登録済み",
   "guest.status.started": "途中です",
   "guest.list.elsewhere.restart": "別のブラウザまたは端末で始まっています。そちらで続けるか、ここで最初からやり直せます。",
   "guest.list.elsewhere.link": "別のブラウザまたは端末で始まっています。運営者から届いたリンクを開くと、ここからやり直せます。",
@@ -408,7 +407,7 @@
   "guest.problem.notOpen.next": "運営者にご連絡ください。準備が整うと、同じリンクから登録できます。",
   "guest.setup.count": "ご予約人数：{n}名",
   "guest.setup.countWrong": "人数や日程が違うときは、運営者にご連絡ください。",
-  "guest.list.noCount": "運営者が人数を確認すると、ドアを開けられるようになります。",
+  "guest.list.noCount": "準備ができると、このページにドアの開け方が表示されます。",
   "guest.list.someoneElse": "ほかに泊まる方がいるとき",
   "licenses.title": "ライセンス",
   "licenses.lead": "このサービスは、次のオープンソースソフトウェアを使っています。",
@@ -426,5 +425,7 @@
   "guest.share.text": "{property}の宿泊者登録です。ご自分のスマートフォンで開いて、登録してください。はじめに、予約した方の電話番号の下4桁を入力します。",
   "guest.list.eachRegisters": "泊まる方は、お一人ずつ登録が必要です。",
   "guest.faceConsent.group.title": "お一人でも同意しない方がいるとき",
-  "guest.faceConsent.group.body": "全員がパスコードで解錠します。"
+  "guest.faceConsent.group.body": "全員がパスコードで解錠します。",
+  "guest.restart.others.title": "ご一緒の方が登録しているところかもしれません",
+  "guest.restart.others.body": "ほかの方のスマートフォンで進めている場合は、その内容が消えます。確かめてから進んでください。"
 }
