@@ -1024,3 +1024,51 @@ h2.title {
   font-size: 16px;
   font-weight: 700;
 }
+
+/* G8b 顔で解錠の同意：每人一行，左边姓名和「代表者」，右边勾选（T20 G08Face） */
+.notice-warn {
+  background: #fff7e6;
+  color: #7a4a00;
+}
+.notice-warn p {
+  margin: 4px 0 0;
+}
+.face-consent-who {
+  border: none;
+  padding: 0;
+  margin: 12px 0;
+}
+.face-consent-who legend {
+  font-weight: 700;
+  padding: 0;
+}
+.face-consent-who .statement {
+  margin: 6px 0 8px;
+}
+.face-consent-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.face-consent-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid #ebeef5;
+}
+.face-consent-list .who {
+  display: grid;
+  min-width: 0;
+}
+.face-consent-list .check {
+  flex: none;
+  min-height: 44px;
+  margin: 0;
+}
+.face-consent > button,
+.face-withdraw > button {
+  width: 100%;
+  margin-top: 8px;
+}

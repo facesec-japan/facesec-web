@@ -35,6 +35,15 @@ function totp(secret: string, ms = Date.now()): string {
 }
 const shot = (page: Page, name: string) => page.screenshot({ path: `test-results/screens/${name}.png`, fullPage: true });
 
+/** G8b（1.41.0）：全员登记完、开门方式是刷脸 → 每人勾「同意します」→「同意して、顔で解錠にする」 */
+async function agreeFace(page: Page, dd: Record<string, string>, name?: string) {
+  const fc = page.getByTestId("face-consent");
+  await expect(fc.getByRole("heading", { level: 1 })).toHaveText(dd["guest.faceConsent.title"]!);
+  for (const box of await fc.getByRole("checkbox").all()) await box.check();
+  if (name) await shot(page, name);
+  await fc.getByRole("button", { name: dd["guest.faceConsent.submit"] }).click();
+}
+
 test.beforeEach(async ({ request }) => {
   await request.post("http://localhost:4020/__reset");
 });
@@ -84,6 +93,7 @@ for (const { lang, locale, d } of LANGS) {
       await page.getByRole("button", { name: d["guest.selfie.start"] }).click();
       await page.getByRole("button", { name: d["guest.selfie.mockDone"] }).click();
 
+      await agreeFace(page, d, `${lang}-4a-face-consent`);
       await expect(page.getByRole("heading", { name: d["guest.done.title"] })).toBeVisible();
       // 终端按钮一律画日文原样；不是日文页时下面写意思和换语言（T20 12/23 16:15）
       await expect(page.getByTestId("arrival-steps").getByRole("img", { name: "顔で解錠" })).toBeVisible();
@@ -148,6 +158,7 @@ test.describe("住客页的分支（ja）", () => {
     await page.getByRole("button", { name: d["guest.fields.submit"] }).click();
     await page.getByRole("button", { name: d["guest.selfie.start"] }).click();
     await page.getByRole("button", { name: d["guest.selfie.mockDone"] }).click();
+    await agreeFace(page, d);
     await expect(page.getByRole("heading", { name: d["guest.done.title"] })).toBeVisible();
   });
 
@@ -322,6 +333,7 @@ test.describe("住客页的分支（ja）", () => {
     await page.getByRole("button", { name: d["guest.fields.submit"] }).click();
     await page.getByRole("button", { name: d["guest.selfie.start"] }).click();
     await page.getByRole("button", { name: d["guest.selfie.mockDone"] }).click();
+    await agreeFace(page, d);
     await expect(page.getByRole("heading", { name: d["guest.done.title"] })).toBeVisible();
 
     const door = page.getByTestId("door-method");
@@ -335,6 +347,15 @@ test.describe("住客页的分支（ja）", () => {
     await shot(page, "ja-5-face-steps");
 
     await door.getByRole("radio", { name: new RegExp("^" + d["guest.door.PASSCODE"]!) }).click();
+    // G12：同意过刷脸的人在 → 先说删掉什么、留下什么；「顔で解錠のまま使う」回去不改
+    const wd = page.getByTestId("face-withdraw");
+    await expect(wd.getByRole("heading", { level: 1 })).toHaveText(d["guest.faceWithdraw.title"]!);
+    await expect(wd).toContainText(d["guest.faceWithdraw.kept"]!);
+    await shot(page, "ja-5-face-withdraw");
+    await wd.getByRole("button", { name: d["guest.faceWithdraw.no"] }).click();
+    await expect(door.getByRole("radio", { name: new RegExp("^" + d["guest.door.FACE"]!) })).toHaveAttribute("aria-checked", "true");
+    await door.getByRole("radio", { name: new RegExp("^" + d["guest.door.PASSCODE"]!) }).click();
+    await page.getByTestId("face-withdraw").getByRole("button", { name: d["guest.faceWithdraw.yes"] }).click();
     await expect(page.getByTestId("passcode-code")).toHaveText("7KQ2MX");
     await expect(page.getByTestId("passcode").getByRole("img", { name: d["guest.door.PASSCODE"] })).toBeVisible();
     await expect(page.getByTestId("passcode")).toContainText(fill(d["guest.passcode.step.entrance"]!, { room: "101" }));
@@ -352,10 +373,47 @@ test.describe("住客页的分支（ja）", () => {
     await expect(page.getByText(d["guest.passcode.later"]!)).toBeVisible();
     await expect(page.getByTestId("passcode-code")).toHaveCount(0);
 
-    // 改回刷脸
+    // 改回刷脸：撤回过，要重新同意（G8b）
     await page.getByTestId("door-method").getByRole("radio", { name: new RegExp("^" + d["guest.door.FACE"]!) }).click();
+    await agreeFace(page, d);
     await expect(page.getByRole("heading", { name: d["guest.done.arrival"] })).toBeVisible();
+    await expect(page.getByTestId("door-method").getByRole("radio", { name: new RegExp("^" + d["guest.door.FACE"]!) })).toHaveAttribute("aria-checked", "true");
     await expect(page.getByText(d["guest.passcode.later"]!)).toHaveCount(0);
+  });
+
+  test("G8b：两个人只勾一个 → 写出谁没勾、主按钮换成「全員パスコードにする」→ 密码", async ({ page }) => {
+    await page.goto("/p/demo?room=101");
+    await page.getByLabel(d["guest.match.phoneLast4"]!, { exact: true }).fill("1234");
+    await page.getByRole("button", { name: d["guest.match.submit"] }).click();
+    await page.getByLabel(d["guest.setup.guestCount"]!).selectOption("2");
+    await page.getByLabel(d["guest.setup.consent.agree"]!).check();
+    await page.getByRole("button", { name: d["guest.setup.submitAgree"] }).click();
+    for (const name of ["SAMPLE HANAKO", "SAMPLE TARO"]) {
+      await page.getByRole("button", { name: d["guest.list.start"] }).first().click();
+      await page.getByRole("button", { name: d["guest.residency.no"] }).click();
+      await page.getByTestId("doc-input").setInputFiles(DOC);
+      await page.getByRole("button", { name: d["guest.doc.use"] }).click();
+      await page.getByLabel(d["guest.fields.fullName"]!).fill(name);
+      await page.getByRole("button", { name: d["guest.fields.submit"] }).click();
+      await page.getByRole("button", { name: d["guest.selfie.start"] }).click();
+      await page.getByRole("button", { name: d["guest.selfie.mockDone"] }).click();
+    }
+    const fc = page.getByTestId("face-consent");
+    await expect(fc).toBeVisible();
+    // 默认都不勾；替别人勾要本人同意
+    await expect(fc.getByRole("checkbox", { checked: true })).toHaveCount(0);
+    await expect(fc).toContainText(d["guest.faceConsent.forOthers.title"]!);
+    // 一个都没勾就按同意 → 提示要勾
+    await fc.getByRole("button", { name: d["guest.faceConsent.submit"] }).click();
+    await expect(fc.getByText(d["guest.faceConsent.needCheck"]!)).toBeVisible();
+    // 勾一个 → 写出谁没勾，主按钮只有「全員パスコードにする」
+    await fc.getByRole("listitem").filter({ hasText: "SAMPLE HANAKO" }).getByRole("checkbox").check();
+    await expect(page.getByTestId("face-consent-mixed")).toContainText("SAMPLE TARO");
+    await expect(fc.getByRole("button", { name: d["guest.faceConsent.submit"] })).toHaveCount(0);
+    await shot(page, "ja-4b-face-consent-mixed");
+    await fc.getByRole("button", { name: d["guest.faceConsent.allPasscode"] }).click();
+    await expect(page.getByRole("heading", { name: d["guest.done.title"] })).toBeVisible();
+    await expect(page.getByTestId("passcode-code")).toHaveText("7KQ2MX");
   });
 
   test("住客 OTP（契约 1.34.0）：选认证 App → 链接、二维码、密钥 → 输错 → 出新码 → 过 10 分钟自动重出 → 输对才改成 OTP → 本机不存密钥 → 换了终端重新登记 → 改回密码要确认", async ({ page, request }) => {
@@ -373,6 +431,7 @@ test.describe("住客页的分支（ja）", () => {
     await page.getByRole("button", { name: d["guest.fields.submit"] }).click();
     await page.getByRole("button", { name: d["guest.selfie.start"] }).click();
     await page.getByRole("button", { name: d["guest.selfie.mockDone"] }).click();
+    await agreeFace(page, d);
     await expect(page.getByRole("heading", { name: d["guest.done.title"] })).toBeVisible();
 
     const door = page.getByTestId("door-method");
@@ -521,6 +580,7 @@ test.describe("住客页的分支（ja）", () => {
     await page.getByRole("button", { name: d["guest.fields.submit"] }).click();
     await page.getByRole("button", { name: d["guest.selfie.start"] }).click();
     await page.getByRole("button", { name: d["guest.selfie.mockDone"] }).click();
+    await agreeFace(page, d);
     await expect(page.getByRole("heading", { name: d["guest.done.title"] })).toBeVisible();
   });
 
@@ -568,6 +628,7 @@ test.describe("住客页的分支（ja）", () => {
     await page.getByRole("button", { name: d["guest.fields.submit"] }).click();
     await page.getByRole("button", { name: d["guest.selfie.start"] }).click();
     await page.getByRole("button", { name: d["guest.selfie.mockDone"] }).click();
+    await agreeFace(page, d);
     await expect(page.getByRole("heading", { name: d["guest.done.title"] })).toBeVisible();
   });
 

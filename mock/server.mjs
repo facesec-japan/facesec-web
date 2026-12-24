@@ -7,6 +7,8 @@ import { randomUUID, createHash, createHmac, randomBytes } from "node:crypto";
 
 const TZ = "Asia/Tokyo";
 export const HOST_ENTRY_TOKEN = "demo-host-entry-token-0001";
+// 刷脸同意书的版本（平台 GUEST_FACE_CONSENT_VERSION）
+const FACE_CONSENT_VERSION = "1.0";
 const PROPERTY = "demo";
 const FIRST_CONSENT_VERSION = "2026-11-30";
 
@@ -473,6 +475,7 @@ async function handle(req, res) {
         editedFields: [],
         documentAccepted: false,
         faceMatch: null,
+        faceConsent: null,
         residesInJapan: Boolean(b.residesInJapan),
         terminalLanguage: b.terminalLanguage ?? "en",
         arrivedAt: null,
@@ -486,6 +489,19 @@ async function handle(req, res) {
     let g;
     // 住客这一行只有创建它的令牌（会话）能写：传证件、识别、确认字段、活体；别的令牌一律 404（和真平台一样，T4 #131、T11 G2）
     const guestOf = (id) => r.guests.find((x) => x.id === id && x.createdBy === tok);
+    // 刷脸同意（G8b，1.41.0）：这笔预约的人都能操作（不像证件、活体只认创建它的令牌）；撤回幂等
+    if ((mm = m(/^\/v1\/public\/guest\/guests\/([\w-]+)\/face-consent$/)) && req.method === "PUT") {
+      const fg = r.guests.find((x) => x.id === mm[1]);
+      if (!fg) return err(res, 404, "NOT_FOUND");
+      const b = await readJson(req);
+      if (b.consent === true) {
+        if (b.version !== FACE_CONSENT_VERSION) return err(res, 422, "CONSENT_REQUIRED", { version: FACE_CONSENT_VERSION });
+        fg.faceConsent = { version: b.version, at: new Date().toISOString(), withdrawnAt: null };
+      } else if (b.consent === false) {
+        if (fg.faceConsent && !fg.faceConsent.withdrawnAt) fg.faceConsent = { ...fg.faceConsent, withdrawnAt: new Date().toISOString() };
+      } else return err(res, 400, "VALIDATION_FAILED", {}, [{ path: "body.consent", code: "invalid" }]);
+      return send(res, 200, publicGuest(fg, tok));
+    }
     if ((mm = m(/^\/v1\/public\/guest\/guests\/([\w-]+)$/)) && req.method === "PUT") {
       if (!(g = guestOf(mm[1]))) return err(res, 404, "NOT_FOUND");
       const b = await readJson(req);

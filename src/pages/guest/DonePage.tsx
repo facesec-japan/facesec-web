@@ -3,6 +3,9 @@ import { SimpleMarkdown } from "../../components/SimpleMarkdown";
 import { useI18n } from "../../i18n";
 import type { ApiClient, Schemas } from "../../lib/api";
 import { DoorMethodCard, TerminalButton } from "./DoorMethodCard";
+import { consentedGuests, everyoneAgreed, FACE_CONSENT_VERSION } from "./faceConsent";
+import { FaceConsentStep, FaceWithdrawStep } from "./FaceConsentStep";
+import { isGuestDone } from "./progress";
 import type { DoorMethod } from "./guestOtp";
 import { ReservationSummary } from "./ReservationSummary";
 import { tenantHomePath, useSite } from "../portal/site";
@@ -13,7 +16,10 @@ import { tenantHomePath, useSite } from "../portal/site";
  */
 export const TENANT_PORTAL_READY = import.meta.env.VITE_TENANT_PORTAL === "1";
 
-/** 全员线上登记完成：开门方式（刷脸/密码）、入住须知、到场 Check-in 指引、「ほかの物件も見る」（门户页做好后） */
+/**
+ * 全员线上登记完成：开门方式（刷脸/密码）、入住须知、到场 Check-in 指引、「ほかの物件も見る」（门户页做好后）。
+ * 刷脸要每人单独同意（G8b，1.41.0）：开门方式是刷脸、登记完的人里有人没同意 → 先出 G8b；从刷脸改成密码 → 先出 G12。
+ */
 export function DonePage({
   client,
   portal,
@@ -32,6 +38,57 @@ export function DonePage({
   const { t } = useI18n();
   const site = useSite();
   const [method, setMethod] = useState<DoorMethod>(reservation.doorMethod ?? "FACE");
+  // 同意、撤回以后平台回的住客（只用来判断还要不要问）
+  const [guests, setGuests] = useState(() => reservation.guests.filter(isGuestDone));
+  const [view, setView] = useState<"done" | "consent" | "withdraw">(() => (method === "FACE" && !everyoneAgreed(guests) ? "consent" : "done"));
+  // 换了开门方式以后让开门方式卡片重新取一次（密码要重新取）
+  const [rev, setRev] = useState(0);
+  const room = reservation.areaCode ?? roomCode;
+
+  const settled = (m: DoorMethod, consent: boolean) => {
+    setGuests((gs) => gs.map((g) => ({ ...g, faceConsent: consent ? { version: FACE_CONSENT_VERSION, at: new Date().toISOString(), withdrawnAt: null } : null })));
+    setMethod(m);
+    setRev((n) => n + 1);
+    setView("done");
+    window.scrollTo?.(0, 0);
+  };
+
+  if (view === "consent")
+    return (
+      <FaceConsentStep
+        client={client}
+        guests={guests}
+        propertyName={portal.property.name}
+        roomCode={room}
+        method={method}
+        onFace={() => settled("FACE", true)}
+        onPasscode={() => settled("PASSCODE", false)}
+        onTokenInvalid={onTokenInvalid}
+      />
+    );
+  if (view === "withdraw")
+    return (
+      <FaceWithdrawStep
+        client={client}
+        guests={guests}
+        onDone={() => settled("PASSCODE", false)}
+        onCancel={() => setView("done")}
+        onTokenInvalid={onTokenInvalid}
+      />
+    );
+
+  const confirmChange = (from: DoorMethod, to: DoorMethod) => {
+    if (to === "FACE" && !everyoneAgreed(guests)) {
+      setView("consent");
+      return false;
+    }
+    if (from === "FACE" && to === "PASSCODE" && consentedGuests(guests).length > 0) {
+      setView("withdraw");
+      return false;
+    }
+    return true;
+  };
+
   return (
     <section className="card done">
       <div className="done-mark" aria-hidden="true">
@@ -41,11 +98,13 @@ export function DonePage({
       <p>{t("guest.done.body")}</p>
       <ReservationSummary reservation={reservation} timeZone={timeZone} showDeadline={false} />
       <DoorMethodCard
+        key={rev}
         client={client}
-        initial={reservation.doorMethod ?? "FACE"}
-        roomCode={reservation.areaCode ?? roomCode}
+        initial={method}
+        roomCode={room}
         timeZone={timeZone}
         onChange={setMethod}
+        confirmChange={confirmChange}
         onTokenInvalid={onTokenInvalid}
       />
       {method === "FACE" ? (
