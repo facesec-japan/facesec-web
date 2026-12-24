@@ -21,7 +21,7 @@ type PortalState = { kind: "loading" } | { kind: "error"; code: string } | { kin
 /** 住客页：房间链接 /p/{物件短 ID}?room={房间码}（整栋不带 room；运营方重发的带 t） */
 export function GuestApp() {
   const { property = "" } = useParams();
-  const [search] = useSearchParams();
+  const [search, setSearch] = useSearchParams();
   const room = parseRoom(search.get("room"));
   const linkToken = parseLinkToken(search.get("t"));
   const { lang, t, tError } = useI18n();
@@ -85,7 +85,23 @@ export function GuestApp() {
     <PortalContext.Provider value={p}>
     <BrandFrame brand={p.tenant}>
       {session.token ? (
-        <ReservationFlow client={client} portal={p} onTokenInvalid={session.invalidate} onConsentOutdated={() => setPortalRev((n) => n + 1)} room={room} />
+        <ReservationFlow
+          client={client}
+          portal={p}
+          onTokenInvalid={session.invalidate}
+          onConsentOutdated={() => setPortalRev((n) => n + 1)}
+          onSwitchReservation={() => {
+            session.leave();
+            // 运营方发的 t= 是那一笔的，别的预约对不上：从地址上拿掉（room= 留着）
+            if (linkToken) {
+              const next = new URLSearchParams(search);
+              next.delete("t");
+              setSearch(next, { replace: true });
+            }
+            window.scrollTo?.(0, 0);
+          }}
+          room={room}
+        />
       ) : (
         <>
           {/* 电脑：劝换手机的一屏。带 room=、t= 时放最上面；什么都不带的物件页先给人看介绍，放介绍后面（T20 验收 3） */}
@@ -101,7 +117,8 @@ export function GuestApp() {
             </p>
           ) : null}
           {session.expired ? <InfoNotice>{t("guest.session.expired")}</InfoNotice> : null}
-          {!onDesktopAnyway ? null : room || linkToken || registering || session.expired ? (
+          {session.switched ? <InfoNotice>{t("guest.switch.notice")}</InfoNotice> : null}
+          {!onDesktopAnyway ? null : room || linkToken || registering || session.expired || session.switched ? (
             <MatchForm client={publicClient} property={property} portal={p} room={room} linkToken={linkToken} onMatched={session.save} onProblem={setProblem} />
           ) : (
             <button type="button" className="primary" onClick={() => setRegistering(true)}>

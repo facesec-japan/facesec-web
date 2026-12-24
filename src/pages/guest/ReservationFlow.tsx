@@ -12,7 +12,7 @@ import { isAllDone, needsSetup } from "./progress";
 
 type Reservation = Schemas["GuestReservation"];
 
-type View = { kind: "auto" } | { kind: "setup" } | { kind: "list" } | { kind: "wizard"; guestId: string | null; index: number };
+type View = { kind: "auto" } | { kind: "setup" } | { kind: "list" } | { kind: "wizard"; guestId: string | null; index: number; restart?: boolean };
 
 interface Props {
   client: ApiClient;
@@ -22,10 +22,12 @@ interface Props {
   onConsentOutdated: () => void;
   /** 住客链接 ?room= 的房间码（公共入口上输的房间号） */
   room?: string;
+  /** 「別の予約を登録する」：这台手机忘掉这一笔，回到对预约 */
+  onSwitchReservation?: () => void;
 }
 
 /** 对上预约以后：人数和同意 → 住客列表 → 每位住客登记 → 完成 */
-export function ReservationFlow({ client, portal, onTokenInvalid, onConsentOutdated, room }: Props) {
+export function ReservationFlow({ client, portal, onTokenInvalid, onConsentOutdated, room, onSwitchReservation }: Props) {
   const { t, tError } = useI18n();
   const [reservation, setReservation] = useState<Reservation | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -48,6 +50,19 @@ export function ReservationFlow({ client, portal, onTokenInvalid, onConsentOutda
   );
   const fetchReservation = useCallback(() => run<Reservation>(client.GET("/public/guest/reservation", {})), [client]);
   const reload = useCallback(() => fetchReservation().then(apply), [fetchReservation, apply]);
+
+  // 回到这一页、手机重新亮起时自动取一次最新的（各自用手机登记：别人登记完了这里要看得到，T20 第 3 节）
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void reload();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("focus", onVisible);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("focus", onVisible);
+    };
+  }, [reload]);
 
   // client 跟着语言换，语言变了会重新取（入住须知等按 Accept-Language）
   useEffect(() => {
@@ -102,6 +117,7 @@ export function ReservationFlow({ client, portal, onTokenInvalid, onConsentOutda
         reservation={reservation}
         guestId={effective.guestId}
         index={effective.index}
+        restart={effective.restart}
         onClose={() => {
           setView({ kind: "list" });
           void reload();
@@ -112,21 +128,33 @@ export function ReservationFlow({ client, portal, onTokenInvalid, onConsentOutda
           void reload();
         }}
         onTokenInvalid={onTokenInvalid}
+        onSwitchReservation={onSwitchReservation}
       />
     );
   }
 
   if (isAllDone(reservation)) {
-    return <DonePage client={client} portal={portal} reservation={reservation} timeZone={tz} roomCode={room} onTokenInvalid={onTokenInvalid} />;
+    return (
+      <DonePage
+        client={client}
+        portal={portal}
+        reservation={reservation}
+        timeZone={tz}
+        roomCode={room}
+        onTokenInvalid={onTokenInvalid}
+        onSwitchReservation={onSwitchReservation}
+      />
+    );
   }
 
   return (
     <GuestList
       reservation={reservation}
       timeZone={tz}
-      onOpenGuest={(guestId, index) => setView({ kind: "wizard", guestId, index })}
-      onEditSetup={() => setView({ kind: "setup" })}
+      onOpenGuest={(guestId, index, opts) => setView({ kind: "wizard", guestId, index, restart: opts?.restart })}
       onRefresh={() => void reload()}
+      onSwitchReservation={onSwitchReservation}
+      propertyName={portal.property.name}
     />
   );
 }

@@ -1,5 +1,4 @@
 import { useState, type FormEvent } from "react";
-import { Field } from "../../components/Field";
 import { ErrorNotice } from "../../components/Notice";
 import { SimpleMarkdown } from "../../components/SimpleMarkdown";
 import { run, type ApiClient, type Schemas } from "../../lib/api";
@@ -10,7 +9,6 @@ import { ReservationSummary } from "./ReservationSummary";
 
 type Reservation = Schemas["GuestReservation"];
 
-const MAX_GUESTS = 20;
 
 /** 代表者：确认入住人数、同意住客登记的同意书 */
 export function SetupStep({
@@ -28,8 +26,6 @@ export function SetupStep({
   onConsentOutdated: () => void;
 }) {
   const { t, tError, lang, tag } = useI18n();
-  const min = Math.max(1, reservation.guests.length);
-  const [count, setCount] = useState(() => Math.max(min, reservation.guestCount ?? 1));
   const consent = portal.consent;
   const consentNeeded = reservation.consentRequired === true;
   const [agreed, setAgreed] = useState(false);
@@ -46,7 +42,8 @@ export function SetupStep({
     setError(null);
     const r = await run<Reservation>(
       client.PATCH("/public/guest/reservation", {
-        body: { guestCount: count, language: lang, ...(consentNeeded && consent ? { consentVersion: consent.version } : {}) },
+        // 人数不送（CR-20261224-1247：人数按预约，住客页不能改）
+        body: { language: lang, ...(consentNeeded && consent ? { consentVersion: consent.version } : {}) },
       }),
     );
     setBusy(false);
@@ -64,17 +61,13 @@ export function SetupStep({
       <h1 className="screen-title">{t("guest.setup.title")}</h1>
       <ReservationSummary reservation={reservation} timeZone={portal.property.timeZone} />
       <form onSubmit={submit}>
-        <Field label={t("guest.setup.guestCount")} hint={t("guest.setup.guestCount.hint")}>
-          {(p) => (
-            <select {...p} name="guestCount" value={count} onChange={(e) => setCount(Number(e.target.value))}>
-              {Array.from({ length: MAX_GUESTS - min + 1 }, (_, i) => min + i).map((n) => (
-                <option key={n} value={n}>
-                  {t("guest.setup.guestCount.option", { n })}
-                </option>
-              ))}
-            </select>
-          )}
-        </Field>
+        {/* 人数按预约（CR-1247）：只显示，不对的找运营者 */}
+        {reservation.guestCount != null ? (
+          <p className="setup-count" data-testid="setup-count">
+            <strong>{t("guest.setup.count", { n: reservation.guestCount })}</strong>
+          </p>
+        ) : null}
+        <p className="muted small">{t("guest.setup.countWrong")}</p>
 
         {consentNeeded ? (
           consent ? (

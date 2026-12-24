@@ -306,6 +306,13 @@ export function LiveCapture({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [docType]);
 
+  // 快门出来时要看得到（矮屏、工具栏多的浏览器上可能在下面）
+  const shutterRef = useRef<HTMLButtonElement>(null);
+  const showShutter = manual && !checking;
+  useEffect(() => {
+    if (showShutter) shutterRef.current?.scrollIntoView?.({ block: "nearest" });
+  }, [showShutter]);
+
   const message: MessageKey = checking ? "guest.capture.checking" : (serverHint ?? hintKey(hint.hint, hint.zone));
 
   return (
@@ -326,7 +333,7 @@ export function LiveCapture({
       </div>
       <div className="row">
         {manual && !checking ? (
-          <button className="primary" type="button" onClick={() => captureRef.current()}>
+          <button className="primary" type="button" ref={shutterRef} onClick={() => captureRef.current()}>
             {t("guest.capture.shutter")}
           </button>
         ) : null}

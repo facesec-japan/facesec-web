@@ -1452,7 +1452,10 @@ paths:
       tags:
         - public-guest
       operationId: updateGuestReservation
-      summary: 主住客确认入住人数和语言；同意住客登记的同意书
+      summary: 主住客选语言；同意住客登记的同意书（人数 1.41.0 起住客不能改）
+      description: |
+        **人数和入住退房时间只认预约**（老板 12/24 12:46，CR-20261224-1247）：住客页不出选人数，只显示 `GuestReservation.guestCount`。
+        `guestCount` 1.41.0 起作废：服务端忽略（记一行 warn，旧页面不报错），住客页上了新版以后下一版从契约里去掉、再带就 400。
       security:
         - guestAuth: []
       requestBody:
@@ -1466,6 +1469,8 @@ paths:
                   type: integer
                   minimum: 1
                   maximum: 20
+                  deprecated: true
+                  description: 1.41.0 起作废，服务端忽略（CR-20261224-1247）
                 language:
                   $ref: "#/components/schemas/Lang"
                 consentVersion:
@@ -1701,6 +1706,60 @@ paths:
                 - $ref: "#/components/schemas/GuestRegistryFields"
                 - $ref: "#/components/schemas/RenterFields"
               description: 预约 kind=ROOM（会议室租客）时用 RenterFields
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Guest"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /public/guest/guests/{guestId}/restart:
+    post:
+      tags:
+        - public-guest
+      operationId: restartGuest
+      summary: 住客「最初からやり直す」：清掉这位住客做到一半的东西，从头再来（1.41.0，CR-20261224-1028）
+      description: |
+        住客令牌，这笔预约的住客（不是的 404）。删证件图（REPLACED）、识别草稿、确认过的名簿、`editedFields`、`docType`，
+        `status` 回 NOT_STARTED，`residesInJapan` 换成请求里的（住址点错了也靠这个改），这位住客归这个会话。
+        **不清**：比对次数、`faceMatch`（两次没过的锁不能靠重来绕过）、`isPrimary`。不给人看以前填的任何东西。
+        登记完（ONLINE_DONE、MANUALLY_VERIFIED、ARRIVED）、`faceMatch=FAILED`、预约已取消或已退房 → 422 INVALID_STATUS_TRANSITION {from}；
+        这些走房东那边的 `POST /admin/guests/{guestId}/reset`。同一位住客 1 小时 5 次（429）。审计 `guest.restart`（不记姓名和证件内容）。
+        别的会话建的住客要不要只许带 linkToken 进来的会话重来：T11 定（见 CR）。
+      security:
+        - guestAuth: []
+      parameters:
+        - name: guestId
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/Id"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                - residesInJapan
+              properties:
+                residesInJapan:
+                  type: boolean
       responses:
         "200":
           description: OK
@@ -4125,6 +4184,9 @@ components:
           type:
             - integer
             - "null"
+          description: |
+            预约人数（房东、日历、导入、录入链接定的；住客不能改，CR-20261224-1247）。页面写「ご予約人数：N名」。
+            null＝预约里没有人数（Airbnb 日历读进来的常这样）：照样能登记、不设上限，但「全员登记完」要等房东填了人数才算。
         doorMethod:
           $ref: "#/components/schemas/DoorMethod"
         language:
@@ -4298,6 +4360,16 @@ components:
             - $ref: "#/components/schemas/GuestFaceConsent"
             - type: "null"
           description: 把脸登记到终端的同意（G8b，1.41.0，CR-20261224-0047）。null＝没同意过（老数据也是 null）。和 G2（证件比对）分开
+        canContinue:
+          type: boolean
+          description: |
+            1.41.0（CR-20261224-1028）。只在住客接口里回（后台不回）。这个会话能不能接着往下做：这个会话建的，
+            或者还没留下个人信息、会被这个会话接过来的。false 的住客页面不放进相机。
+        canRestart:
+          type: boolean
+          description: |
+            1.41.0（CR-20261224-1028）。只在住客接口里回。能不能「最初からやり直す」（`POST …/restart`）：
+            没登记完、`faceMatch` 不是 FAILED。两个都 false（登记完、比对两次没过）照旧写「请联系运营方」。
     GuestFaceConsent:
       type: object
       required:

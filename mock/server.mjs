@@ -97,9 +97,10 @@ function newState() {
   });
   return {
     reservations: [
-      res({ room: "101", checkInDate: today(), checkOutDate: today(2), phoneLast4: "1234", leadGuestName: "SAMPLE TARO", confirmationCode: "HMAAA11111" }),
-      res({ room: "102", checkInDate: today(), checkOutDate: today(1), phoneLast4: "5678", confirmationCode: "HMBBB22222", scenario: "retake" }),
-      res({ room: "102", checkInDate: today(), checkOutDate: today(3), phoneLast4: "5678", confirmationCode: "HMCCC33333" }),
+      // 人数按预约（CR-20261224-1247：住客页不能改）；测试要别的人数用 POST /__guest-count
+      res({ room: "101", checkInDate: today(), checkOutDate: today(2), phoneLast4: "1234", leadGuestName: "SAMPLE TARO", confirmationCode: "HMAAA11111", guestCount: 1 }),
+      res({ room: "102", checkInDate: today(), checkOutDate: today(1), phoneLast4: "5678", confirmationCode: "HMBBB22222", scenario: "retake", guestCount: 1 }),
+      res({ room: "102", checkInDate: today(), checkOutDate: today(3), phoneLast4: "5678", confirmationCode: "HMCCC33333", guestCount: 1 }),
       res({ room: "101", checkInDate: today(), checkOutDate: today(1), phoneLast4: "0000", confirmationCode: "HMDDD44444", locked: true }),
       res({ room: null, propertyCode: "01", checkInDate: today(), checkOutDate: today(1), phoneLast4: "4321", confirmationCode: "HMEEE55555" }),
       // 已过退房：平台照样发令牌（到期时刻已过），页面要说“已过退房日期”
@@ -113,6 +114,7 @@ function newState() {
     site: null, // GET /public/site：null＝404（平台公开面），"tenant"＝房东域名（POST /__site）
     passcodeDisplay: true, // 部署开关 GUEST_PASSCODE_DISPLAY（POST /__passcode-display 可以改；dev、staging 现在是关的）
     faceConsentRequired: false, // 开关 GUEST_FACE_CONSENT_REQUIRED（1.41.0；POST /__face-consent-required 可以改）：开着时登记完还有人没同意 → 改密码；没全员同意不能改回刷脸
+    termsBlocked: false, // 运营者还没同意利用规约（1.41.0 发16）：住客对预约 409 TERMS_VERSION_MISMATCH → E9（POST /__terms-blocked）
     guestOtp: false, // 住客 OTP（契约 1.34.0，ISSUE-20261213-2135；POST /__guest-otp 可以改）：物件开了、G1/G2 复测过了才 true
   };
 }
@@ -229,7 +231,7 @@ export function totp(secret, ms = Date.now()) {
 }
 
 // 模拟服务器内部用的字段不出现在响应里
-const INTERNAL = new Set(["scenario", "analyzed", "attempts", "docType", "faceTries", "noFaceDone", "createdBy", "otp", "otpEnrolls"]);
+const INTERNAL = new Set(["scenario", "analyzed", "attempts", "docType", "faceTries", "noFaceDone", "createdBy", "otp", "otpEnrolls", "hasDoc"]);
 /**
  * 和真平台一样（T4 PR #131，T11 G2）：完整 fields、editedFields 只给登记这位住客的令牌；
  * 同预约的其他令牌只看状态。
@@ -238,6 +240,10 @@ function publicGuest(g, tok) {
   const mine = g.createdBy === tok;
   const out = Object.fromEntries(Object.entries(g).filter(([k]) => !INTERNAL.has(k) && (mine || k !== "fields")));
   if (!mine) out.editedFields = [];
+  // 1.41.0（CR-1028）：这个会话能不能接着做（自己建的、或者还没留下个人信息会被接过来的）；能不能从头再来
+  const done = DONE.has(g.status);
+  out.canContinue = !done && (mine || !g.hasDoc);
+  out.canRestart = !done && g.faceMatch !== "FAILED";
   return out;
 }
 
@@ -313,8 +319,18 @@ async function handle(req, res) {
     state.faceConsentRequired = Boolean((await readJson(req)).enabled);
     return send(res, 204);
   }
+  if (p === "/__terms-blocked" && req.method === "POST") {
+    state.termsBlocked = Boolean((await readJson(req)).enabled);
+    return send(res, 204);
+  }
   if (p === "/__passcode-display" && req.method === "POST") {
     state.passcodeDisplay = Boolean((await readJson(req)).enabled);
+    return send(res, 204);
+  }
+  // 测试用：改预约人数（房东那边改的；住客页不能改，CR-1247）。count: null＝日历读进来没有人数
+  if (p === "/__guest-count" && req.method === "POST") {
+    const b = await readJson(req);
+    for (const x of state.reservations) if (x.phoneLast4 === b.phoneLast4) x.guestCount = b.count;
     return send(res, 204);
   }
   if (p === "/__guest-otp" && req.method === "POST") {
@@ -396,6 +412,7 @@ async function handle(req, res) {
     }
     if (!b.phoneLast4 && !b.confirmationCode && !b.leadGuestName) return err(res, 400, "VALIDATION_FAILED", {}, [{ path: "body.phoneLast4", code: "required" }]);
     if (b.phoneLast4 === "9999") return err(res, 429, "GUEST_MATCH_LOCKED", { retryAfterSeconds: 900 });
+    if (state.termsBlocked) return err(res, 409, "TERMS_VERSION_MISMATCH", { current: "2026-12-01" });
     let found = state.reservations.filter(
       (r) => r.property === PROPERTY && r.status !== "CANCELLED" && (b.checkInDate === undefined || r.checkInDate === b.checkInDate) && (!b.room || r.room === String(b.room).toUpperCase()),
     );
@@ -460,11 +477,8 @@ async function handle(req, res) {
     if (p === "/v1/public/guest/reservation/passcode" && req.method === "GET") return send(res, 200, guestPasscode(r));
     if (p === "/v1/public/guest/reservation" && req.method === "PATCH") {
       const b = await readJson(req);
-      if (b.guestCount !== undefined) {
-        if (!Number.isInteger(b.guestCount) || b.guestCount < Math.max(1, r.guests.length) || b.guestCount > 20)
-          return err(res, 422, "VALIDATION_FAILED", {}, [{ path: "body.guestCount", code: "out_of_range" }]);
-        r.guestCount = b.guestCount;
-      }
+      // 1.41.0（CR-1247）：guestCount deprecated，服务端忽略（人数按预约）
+      if (b.guestCount !== undefined) console.warn("[mock] PATCH reservation guestCount ignored (CR-1247)");
       if (b.language) r.language = b.language;
       if (b.consentVersion !== undefined) {
         if (b.consentVersion !== state.consentVersion) return err(res, 422, "CONSENT_REQUIRED", { version: state.consentVersion });
@@ -475,7 +489,8 @@ async function handle(req, res) {
     if (p === "/v1/public/guest/guests" && req.method === "POST") {
       const b = await readJson(req);
       if (r.consentVersion !== state.consentVersion) return err(res, 422, "CONSENT_REQUIRED", { version: state.consentVersion });
-      if (r.guestCount == null || r.guests.length >= r.guestCount) return err(res, 422, "GUEST_LIMIT_REACHED", { guestCount: r.guestCount ?? 0 });
+      // 没有人数（日历读进来的）：照样能登记，不设上限（CR-1247 第 4 条）
+      if (r.guestCount != null && r.guests.length >= r.guestCount) return err(res, 422, "GUEST_LIMIT_REACHED", { guestCount: r.guestCount });
       const g = {
         id: randomUUID(),
         isPrimary: Boolean(b.isPrimary) && !r.guests.some((x) => x.isPrimary),
@@ -496,7 +511,17 @@ async function handle(req, res) {
     }
     let g;
     // 住客这一行只有创建它的令牌（会话）能写：传证件、识别、确认字段、活体；别的令牌一律 404（和真平台一样，T4 #131、T11 G2）
-    const guestOf = (id) => r.guests.find((x) => x.id === id && x.createdBy === tok);
+    // T4 #471：还没留下个人信息（没传过证件）的住客，别的会话一写就接过来
+    const guestOf = (id) => {
+      const x = r.guests.find((y) => y.id === id);
+      if (!x) return undefined;
+      if (x.createdBy === tok) return x;
+      if (!x.hasDoc && !DONE.has(x.status)) {
+        x.createdBy = tok;
+        return x;
+      }
+      return undefined;
+    };
     // 刷脸同意（G8b，1.41.0）：这笔预约的人都能操作（不像证件、活体只认创建它的令牌）；撤回幂等
     if ((mm = m(/^\/v1\/public\/guest\/guests\/([\w-]+)\/face-consent$/)) && req.method === "PUT") {
       const fg = r.guests.find((x) => x.id === mm[1]);
@@ -511,6 +536,19 @@ async function handle(req, res) {
         if (state.faceConsentRequired && (r.doorMethod ?? "FACE") === "FACE") r.doorMethod = "PASSCODE";
       } else return err(res, 400, "VALIDATION_FAILED", {}, [{ path: "body.consent", code: "invalid" }]);
       return send(res, 200, publicGuest(fg, tok));
+    }
+    // 1.41.0（CR-1028）：住客自己从头再来——证件、草稿、名簿清掉，住址换成新的，归这个会话；比对次数、faceMatch 不清
+    if ((mm = m(/^\/v1\/public\/guest\/guests\/([\w-]+)\/restart$/)) && req.method === "POST") {
+      const x = r.guests.find((y) => y.id === mm[1]);
+      if (!x) return err(res, 404, "NOT_FOUND");
+      const b = await readJson(req);
+      if (typeof b.residesInJapan !== "boolean") return err(res, 400, "VALIDATION_FAILED", {}, [{ path: "body.residesInJapan", code: "required" }]);
+      if (DONE.has(x.status) || x.faceMatch === "FAILED") return err(res, 422, "INVALID_STATUS_TRANSITION", { from: x.faceMatch === "FAILED" ? "FACE_MATCH_FAILED" : x.status });
+      delete x.fields;
+      delete x.analyzed;
+      delete x.docType;
+      Object.assign(x, { status: "NOT_STARTED", editedFields: [], documentAccepted: false, residesInJapan: b.residesInJapan, createdBy: tok, hasDoc: false });
+      return send(res, 200, publicGuest(x, tok));
     }
     if ((mm = m(/^\/v1\/public\/guest\/guests\/([\w-]+)$/)) && req.method === "PUT") {
       if (!(g = guestOf(mm[1]))) return err(res, 404, "NOT_FOUND");
@@ -538,6 +576,7 @@ async function handle(req, res) {
       if (!["image/jpeg", "image/png"].includes(b.contentType)) return err(res, 400, "VALIDATION_FAILED", {}, [{ path: "body.contentType", code: "invalid" }]);
       const documentId = randomUUID();
       state.documents.set(documentId, { guestId: g.id, docType: b.docType, uploaded: false });
+      g.hasDoc = true;
       const origin = req.headers.origin ?? `http://${req.headers.host}`;
       g.status = "IN_PROGRESS";
       return send(res, 201, {

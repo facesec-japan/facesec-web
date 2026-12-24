@@ -41,3 +41,17 @@ test("开发者模式（capdebug=1）：合格也不自动拍、一开始就有�
   await page.getByTestId("cap-debug").getByRole("checkbox").check();
   await expect(page.getByRole("heading", { name: d["guest.fields.title"] })).toBeVisible({ timeout: 20_000 });
 });
+
+test("矮屏（iPhone Chrome 上下工具栏都在，390×600）：开发者模式一开始的快门不用滑就看得到（ISSUE-1619 老板真机）", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 600 });
+  await page.addInitScript(() => {
+    if (!location.search.includes("capdebug")) history.replaceState(null, "", location.pathname + (location.search ? location.search + "&" : "?") + "capdebug=1");
+  });
+  await toPassportStep(page);
+  const shutter = page.getByRole("button", { name: d["guest.capture.shutter"] });
+  await expect(shutter).toBeVisible({ timeout: 10_000 });
+  await expect(shutter).toBeInViewport();
+  const box = await page.getByTestId("live-capture").boundingBox();
+  expect(box!.height).toBeGreaterThanOrEqual(220);
+});
+

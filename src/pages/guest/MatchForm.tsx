@@ -5,7 +5,7 @@ import { run, type ApiClient, type Schemas } from "../../lib/api";
 import { todayIn } from "../../lib/dates";
 import { useI18n } from "../../i18n";
 import { ProblemPanel } from "./ProblemPanel";
-import { buildMatchBody, interpretMatch, validateMatch, type FormProblem, type MatchForm as Form, type MatchOutcome } from "./matchLogic";
+import { buildMatchBody, interpretMatch, LINK_TOKEN_SKIPS_DATE, validateMatch, type FormProblem, type MatchForm as Form, type MatchOutcome } from "./matchLogic";
 
 type GuestToken = Schemas["GuestToken"];
 
@@ -36,7 +36,7 @@ export function MatchForm({ client, property, portal, room, linkToken, onMatched
   const [outcome, setOutcome] = useState<MatchOutcome | null>(null);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
-    onProblem?.(outcome?.kind === "ended" || outcome?.kind === "linkLocked");
+    onProblem?.(outcome?.kind === "ended" || outcome?.kind === "linkLocked" || outcome?.kind === "notOpen");
   }, [outcome, onProblem]);
 
   const set = <K extends keyof Form>(k: K, v: Form[K]) => {
@@ -46,7 +46,7 @@ export function MatchForm({ client, property, portal, room, linkToken, onMatched
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    const pr = validateMatch(form, needsCode, !!linkToken);
+    const pr = validateMatch(form, needsCode, !!linkToken && LINK_TOKEN_SKIPS_DATE);
     setProblems(pr);
     if (pr.length) return;
     setBusy(true);
@@ -79,6 +79,19 @@ export function MatchForm({ client, property, portal, room, linkToken, onMatched
         title={t("guest.problem.linkLocked.title")}
         body={t("guest.problem.linkLocked.body")}
         next={t("guest.problem.linkLocked.next")}
+      />
+    );
+  }
+  if (outcome?.kind === "notOpen") {
+    // E9：运营者还没准备好（规约没同意）。不显示规约的错误原文（那是给房东的）
+    return (
+      <ProblemPanel
+        testId="problem-not-open"
+        icon="wait"
+        where={where}
+        title={t("guest.problem.notOpen.title")}
+        body={t("guest.problem.notOpen.body")}
+        next={t("guest.problem.notOpen.next")}
       />
     );
   }
@@ -128,7 +141,7 @@ export function MatchForm({ client, property, portal, room, linkToken, onMatched
       {/* 带 room= 或 t= 时这是最上面的一屏（T20 G1），用 h1；不带时物件名是 h1 */}
       {room || linkToken ? <h1 className="screen-title">{t("guest.match.title")}</h1> : <h2>{t("guest.match.title")}</h2>}
       <form onSubmit={submit} noValidate>
-        {linkToken ? null : (
+        {linkToken && LINK_TOKEN_SKIPS_DATE ? null : (
           <Field
             label={t("guest.match.checkInDate")}
             hint={t("guest.match.checkInDate.hint")}
