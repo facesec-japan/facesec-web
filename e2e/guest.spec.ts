@@ -790,7 +790,9 @@ test.describe("住客页的分支（ja）", () => {
     // 核对内容 → 拍证件
     await page.goBack();
     await expect(page.getByTestId("doc-input")).toBeAttached();
-    // 拍证件（传过了）→ 一览（还在登记页上）
+    // 拍证件（传过了）→ 从头再来（G13，这里什么都不删）→ 一览（还在登记页上）
+    await page.goBack();
+    await expect(page.getByTestId("restart")).toBeVisible();
     await page.goBack();
     await expect(page.getByRole("heading", { name: d["guest.list.title"] })).toBeVisible();
     expect(new URL(page.url()).pathname).toBe("/p/demo");
