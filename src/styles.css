@@ -1019,6 +1019,50 @@ h2.title {
   min-height: 44px;
 }
 
+/* 第三方许可页（T20 P5） */
+.license-list {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+}
+.license-list li {
+  border-bottom: 1px solid #ebeef5;
+}
+.license-list summary {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  align-items: center;
+  cursor: pointer;
+}
+.license-list .pkg {
+  overflow-wrap: anywhere;
+}
+.license-list .lic {
+  flex: none;
+  font-size: 14px;
+}
+.license-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  background: #f5f6f8;
+  padding: 8px;
+  border-radius: 6px;
+  max-height: 50vh;
+  overflow: auto;
+}
+.licenses-link {
+  margin-top: 16px;
+  text-align: center;
+  font-size: 14px;
+}
+.licenses-link a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
 /* 「別の予約を登録する」：页面最下面，不抢主按钮 */
 .switch-reservation {
   margin-top: 16px;

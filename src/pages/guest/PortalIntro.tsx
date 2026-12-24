@@ -1,3 +1,4 @@
+import { Link } from "react-router";
 import { SimpleMarkdown } from "../../components/SimpleMarkdown";
 import { InfoNotice } from "../../components/Notice";
 import { formatLocalTime } from "../../lib/dates";
@@ -42,6 +43,12 @@ export function PortalIntro({ portal, room, below = false }: { portal: Schemas["
           <SimpleMarkdown className="prose" text={portal.tenant.legalInfo} />
         </details>
       ) : null}
+      {/* 物件页最下面：第三方许可（T20 P5；登记的步骤里不放，所以 below 时不出） */}
+      {below ? null : (
+        <p className="licenses-link">
+          <Link to="/licenses">{t("licenses.title")}</Link>
+        </p>
+      )}
     </section>
   );
 }
