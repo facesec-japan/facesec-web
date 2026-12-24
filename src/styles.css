@@ -1083,3 +1083,17 @@ h2.title {
   align-items: center;
   min-height: 44px;
 }
+
+/* 一览下面「ご一緒の方は、ご自分のスマートフォンで」＋「リンクを送る」（T20 第 2 节） */
+.share-link {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid #ebeef5;
+}
+.share-link h2 {
+  font-size: 16px;
+  margin: 0 0 4px;
+}
+.share-link button {
+  width: 100%;
+}
