@@ -118,6 +118,8 @@ export function GuestWizard({
 
   // 本人同意了：全员都登记完、都同意了，而平台已经改成密码（开关开着时最后一位登记完那一刻），就改回刷脸（T20 第 4 节第 3 条）
   async function afterSelfConsent() {
+    // 本人在这台手机上答过了：这台不再因为「登记前是刷脸」去问（T20 第八次第 2 条 ①）
+    rememberFaceIntent(reservation.id, false);
     const r = await run<Reservation>(client.GET("/public/guest/reservation", {}));
     if (r.ok) {
       const done = r.data.guests.filter(isGuestDone);
@@ -316,6 +318,7 @@ export function GuestWizard({
           // 这里只送本人的同意；整间回到刷脸在下面 onFace 里判断
           method="FACE"
           groupNote={(reservation.guestCount ?? 2) > 1}
+          single
           onFace={() => void afterSelfConsent()}
           onPasscode={() => {
             // 选了密码：后面的人不再问

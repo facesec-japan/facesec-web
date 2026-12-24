@@ -429,10 +429,8 @@ test.describe("住客页的分支（ja）", () => {
     const fc = page.getByTestId("face-consent");
     await expect(fc).toBeVisible();
     await expect(fc.getByRole("button", { name: d["guest.faceConsent.passcodeOne"], exact: true })).toBeVisible();
-    // 没勾就按：提示在钮上面
-    await fc.getByRole("button", { name: d["guest.faceConsent.submit"] }).click();
-    await expect(fc.getByRole("alert").filter({ hasText: d["guest.faceConsent.needCheck"]! })).toBeVisible();
-    await fc.getByRole("checkbox").check();
+    // 单人版不用打勾：按「同意して、顔で解錠にする」就是同意（T20 第八次随手 7）
+    await expect(fc.getByRole("checkbox")).toHaveCount(0);
     await fc.getByRole("button", { name: d["guest.faceConsent.submit"] }).click();
     // 平台那边是密码 → 同意完改回刷脸
     const door = page.getByTestId("door-method");
@@ -484,6 +482,45 @@ test.describe("住客页的分支（ja）", () => {
     await expect(page.getByRole("heading", { name: d["guest.done.title"] })).toBeVisible();
     await expect(page.getByTestId("face-consent")).toHaveCount(0);
     await expect(page.getByTestId("door-method").getByRole("radio", { name: new RegExp("^" + d["guest.door.FACE"]!) })).toHaveAttribute("aria-checked", "true");
+  });
+
+  test("G8b 各自用手机（T20 第八次第 2 条）：A 同意、B 选密码 → A 再打开直接是密码，不再问、不能替 B 勾", async ({ page, browser, request }) => {
+    await request.post("http://localhost:4020/__guest-count", { data: { phoneLast4: "1234", count: 2 } });
+    const registerOn = async (p: typeof page, name: string, fresh: boolean) => {
+      if (fresh) {
+        await p.goto("/p/demo?room=101");
+        await p.getByLabel(d["guest.match.phoneLast4"]!, { exact: true }).fill("1234");
+        await p.getByRole("button", { name: d["guest.match.submit"] }).click();
+      }
+      await p.getByRole("button", { name: d["guest.list.start"] }).first().click();
+      await p.getByRole("button", { name: d["guest.residency.no"] }).click();
+      await p.getByTestId("doc-input").setInputFiles(DOC);
+      await p.getByRole("button", { name: d["guest.doc.use"] }).click();
+      await p.getByLabel(d["guest.fields.fullName"]!).fill(name);
+      await p.getByRole("button", { name: d["guest.fields.submit"] }).click();
+      await p.getByRole("button", { name: d["guest.selfie.start"] }).click();
+      await p.getByRole("button", { name: d["guest.selfie.mockDone"] }).click();
+    };
+    // 手机 A：同意
+    await page.goto("/p/demo?room=101");
+    await page.getByLabel(d["guest.match.phoneLast4"]!, { exact: true }).fill("1234");
+    await page.getByRole("button", { name: d["guest.match.submit"] }).click();
+    await page.getByLabel(d["guest.setup.consent.agree"]!).check();
+    await page.getByRole("button", { name: d["guest.setup.submitAgree"] }).click();
+    await registerOn(page, "SAMPLE A", false);
+    await page.getByTestId("face-consent").getByRole("button", { name: d["guest.faceConsent.submit"] }).click();
+    // 手机 B：选密码
+    const ctxB = await browser.newContext({ locale: "ja-JP" });
+    const b = await ctxB.newPage();
+    await registerOn(b, "SAMPLE B", true);
+    await b.getByTestId("face-consent").getByRole("button", { name: d["guest.faceConsent.passcodeOne"], exact: true }).click();
+    await expect(b.getByTestId("passcode-code")).toHaveText("7KQ2MX");
+    await ctxB.close();
+    // 手机 A 再打开：直接是密码
+    await page.reload();
+    await expect(page.getByRole("heading", { name: d["guest.done.title"] })).toBeVisible();
+    await expect(page.getByTestId("face-consent")).toHaveCount(0);
+    await expect(page.getByTestId("passcode-code")).toHaveText("7KQ2MX");
   });
 
   test("G8b：两个人只勾一个 → 写出谁没勾、主按钮换成「全員パスコードにする」→ 密码", async ({ page, request }) => {

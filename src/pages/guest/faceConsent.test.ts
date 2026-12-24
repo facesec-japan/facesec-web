@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Schemas } from "../../lib/api";
-import { consentedGuests, everyoneAgreed, hasFaceConsent, joinNames, shouldAskFace } from "./faceConsent";
+import { askableGuests, consentedGuests, everyoneAgreed, hasFaceConsent, joinNames, shouldAskFace } from "./faceConsent";
 
 const g = (id: string, faceConsent: Schemas["Guest"]["faceConsent"] = null): Schemas["Guest"] =>
   ({ id, isPrimary: id === "a", status: "ONLINE_DONE", faceConsent }) as Schemas["Guest"];
@@ -43,5 +43,18 @@ describe("刷脸同意（G8b）", () => {
     // 都答过了（同意）就不问
     expect(shouldAskFace("PASSCODE", [g("a", ok), g("b", ok)], true)).toBe(false);
     expect(shouldAskFace("OTP", [g("a")], true)).toBe(false);
+  });
+  it("完成页多人版只问这台手机登记的、还没答的人（T20 第八次第 2 条）", () => {
+    const mine = (id: string) => (x: Schemas["Guest"]) => x.id === id || x.id === "a";
+    // 刷脸：这台登的 a 没答 → 问 a；b 是别的手机登的，不问
+    expect(askableGuests("FACE", [g("a"), g("b")], true, mine("a")).map((x) => x.id)).toEqual(["a"]);
+    // A 同意了、B 选了密码 → A 再打开：不问
+    expect(askableGuests("PASSCODE", [g("a", ok), g("b")], true, mine("a"))).toEqual([]);
+    // A 没答、B 选了密码（没同意）→ 不问 A（整间反正是密码）
+    expect(askableGuests("PASSCODE", [g("a"), g("b")], true, mine("a"))).toEqual([]);
+    // A 没答、B 同意了、平台在最后一位登记完时改成了密码 → 问 A
+    expect(askableGuests("PASSCODE", [g("a"), g("b", ok)], true, mine("a")).map((x) => x.id)).toEqual(["a"]);
+    // 这台手机的意图清掉了（答过）→ 不问
+    expect(askableGuests("PASSCODE", [g("a"), g("b", ok)], false, mine("a"))).toEqual([]);
   });
 });

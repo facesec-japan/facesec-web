@@ -52,6 +52,8 @@ export function FaceConsentStep({
   roomCode,
   method,
   groupNote,
+  single,
+  othersAgreed = true,
   onFace,
   onPasscode,
   onTokenInvalid,
@@ -65,6 +67,10 @@ export function FaceConsentStep({
   method: string;
   /** 单人版（自拍完马上问本人）且同住不止一位：写「お一人でも同意しない方がいるとき、全員がパスコードで解錠します」 */
   groupNote?: boolean;
+  /** 单人版：不用打勾，按「同意して、顔で解錠にする」就是同意（T20 第八次随手 7） */
+  single?: boolean;
+  /** 不在这一屏的人（别的手机登记的）都同意过了：本人同意以后才改回刷脸 */
+  othersAgreed?: boolean;
   onFace: () => void;
   onPasscode: () => void;
   onTokenInvalid: () => void;
@@ -77,7 +83,7 @@ export function FaceConsentStep({
   const [needCheck, setNeedCheck] = useState(false);
 
   const labels = guests.map((g, i) => guestRole(t, g, i));
-  const missing = guests.map((g, i) => (checked.has(g.id) ? null : labels[i]!.name)).filter((x): x is string => x !== null);
+  const missing = single ? [] : guests.map((g, i) => (checked.has(g.id) ? null : labels[i]!.name)).filter((x): x is string => x !== null);
   const allChecked = missing.length === 0;
   // 勾了一部分：主按钮换成「全員パスコードにする」（G08Mixed）；一个都没勾时还是 G08Face 的样子
   const mixed = !allChecked && checked.size > 0;
@@ -102,7 +108,7 @@ export function FaceConsentStep({
     setBusy(true);
     setError(null);
     const ids = guests.filter((g) => !hasFaceConsent(g)).map((g) => g.id);
-    const e = (await putConsents(client, ids, true)) ?? (method === "FACE" ? null : await putMethod(client, "FACE"));
+    const e = (await putConsents(client, ids, true)) ?? (method === "FACE" || !othersAgreed ? null : await putMethod(client, "FACE"));
     setBusy(false);
     if (e) return fail(e);
     onFace();
@@ -149,10 +155,12 @@ export function FaceConsentStep({
                 <strong>{labels[i]!.name}</strong>
                 {labels[i]!.role ? <span className="muted small">{labels[i]!.role}</span> : null}
               </span>
-              <label className="check">
-                <input type="checkbox" checked={checked.has(g.id)} disabled={busy} onChange={(e) => toggle(g.id, e.target.checked)} />
-                <span>{t("guest.faceConsent.agree")}</span>
-              </label>
+              {single ? null : (
+                <label className="check">
+                  <input type="checkbox" checked={checked.has(g.id)} disabled={busy} onChange={(e) => toggle(g.id, e.target.checked)} />
+                  <span>{t("guest.faceConsent.agree")}</span>
+                </label>
+              )}
             </li>
           ))}
         </ul>

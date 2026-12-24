@@ -3,7 +3,7 @@ import { SimpleMarkdown } from "../../components/SimpleMarkdown";
 import { useI18n } from "../../i18n";
 import type { ApiClient, Schemas } from "../../lib/api";
 import { DoorMethodCard, TerminalButton } from "./DoorMethodCard";
-import { consentedGuests, everyoneAgreed, FACE_CONSENT_VERSION, hadFaceIntent, rememberFaceIntent, shouldAskFace } from "./faceConsent";
+import { askableGuests, consentedGuests, everyoneAgreed, FACE_CONSENT_VERSION, hadFaceIntent, hasFaceConsent, rememberFaceIntent } from "./faceConsent";
 import { FaceConsentStep, FaceWithdrawStep } from "./FaceConsentStep";
 import type { DoorMethod } from "./guestOtp";
 import { SwitchReservation } from "./GuestList";
@@ -43,10 +43,10 @@ export function DonePage({
   const [method, setMethod] = useState<DoorMethod>(reservation.doorMethod ?? "FACE");
   // 同意、撤回以后平台回的住客（只用来判断还要不要问）
   const [guests, setGuests] = useState(() => reservation.guests.filter(isGuestDone));
-  const [view, setView] = useState<"done" | "consent" | "withdraw">(() =>
-    shouldAskFace(method, guests, hadFaceIntent(reservation.id)) ? "consent" : "done",
-  );
-  // 换画面时回到最上面（T20 第四次第 2 条）；第一次进完成页也回到最上面（T20 第五次第 4 条）
+  // 多人版 G8b 只问这台手机登记的、还没答的人（T20 第八次第 2 条）
+  const [asking, setAsking] = useState(() => askableGuests(method, guests, hadFaceIntent(reservation.id)));
+  const [view, setView] = useState<"done" | "consent" | "withdraw">(() => (asking.length > 0 ? "consent" : "done"));
+  // 换画面时回到最上面，第一次进完成页、G8b 也一样（T20 第四次第 2 条、第五次第 4 条）
   useEffect(() => {
     window.scrollTo?.(0, 0);
   }, [view]);
@@ -67,7 +67,8 @@ export function DonePage({
     return (
       <FaceConsentStep
         client={client}
-        guests={guests}
+        guests={asking}
+        othersAgreed={guests.filter((g) => !asking.includes(g)).every(hasFaceConsent)}
         propertyName={portal.property.name}
         roomCode={room}
         method={method}
@@ -89,6 +90,8 @@ export function DonePage({
 
   const confirmChange = (from: DoorMethod, to: DoorMethod) => {
     if (to === "FACE" && !everyoneAgreed(guests)) {
+      // 自己改回刷脸：这台手机登记的人里没同意的都问（别的手机登记的、没同意的，平台会挡：FACE_CONSENT_MISSING）
+      setAsking(guests.filter((g) => !hasFaceConsent(g)));
       setView("consent");
       return false;
     }
