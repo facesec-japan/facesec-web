@@ -18,6 +18,13 @@ export function PortalIntro({ portal, room, below = false }: { portal: Schemas["
       {room ? <p className="room-badge">{t("guest.portal.room", { room })}</p> : null}
       {portal.tenant.welcome ? <p className="welcome">{portal.tenant.welcome}</p> : null}
       <dl className="facts">
+        {/* 1.41.0（法2）：届出／許可番号，按种类写名目 */}
+        {p.permit ? (
+          <div data-testid="permit">
+            <dt>{t(`portal.permit.${p.permit.kind}`)}</dt>
+            <dd>{p.permit.number}</dd>
+          </div>
+        ) : null}
         <div>
           <dt>{t("guest.portal.checkIn")}</dt>
           <dd>{formatLocalTime(p.checkInTime)}</dd>

@@ -1,3 +1,4 @@
+import { lawKey, usePortal } from "./portalContext";
 import { ProblemPanel } from "./ProblemPanel";
 import { useEffect, useRef, useState } from "react";
 import { ErrorNotice, InfoNotice, Loading } from "../../components/Notice";
@@ -85,6 +86,7 @@ export function DocumentStep({
   onOtherDevice: () => void;
 }) {
   const { t, tError } = useI18n();
+  const portal = usePortal();
   const resident = residesInJapan;
   const [docType, setDocType] = useState<DocType | null>(resident ? null : "PASSPORT");
   const [phase, setPhase] = useState<Phase>({ kind: "pick" });
@@ -238,7 +240,7 @@ export function DocumentStep({
         <li>{t("guest.doc.tip.light")}</li>
         <li>{t("guest.doc.tip.corners")}</li>
       </ul>
-      <p className="muted small">{t(type === "PASSPORT" ? "guest.privacy.passport" : "guest.privacy.japaneseId")}</p>
+      <p className="muted small">{(type === "PASSPORT" ? t("guest.privacy.passport", { law: t(lawKey(portal)) }) : t("guest.privacy.japaneseId"))}</p>
     </>
   );
 

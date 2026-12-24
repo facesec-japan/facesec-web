@@ -100,13 +100,41 @@ export function TenantHome({ slug }: { slug: string }) {
           </ul>
         )}
 
-        {entity.length > 0 || tenant.legalInfo ? (
+        {tenant.operator || entity.length > 0 || tenant.legalInfo ? (
           <section className="operator" data-testid="operator">
             <h2>{t("portal.operator")}</h2>
-            {entity.map((v, i) => (
-              <p key={i}>{v}</p>
-            ))}
-            {tenant.legalInfo ? <SimpleMarkdown className="prose" text={tenant.legalInfo} /> : null}
+            {tenant.operator ? (
+              // 1.41.0（法1）：每行写名目；个人房东不回地址
+              <dl className="facts">
+                {(
+                  [
+                    ["portal.operator.name", tenant.operator.name],
+                    ["portal.operator.representative", tenant.operator.representative],
+                    ["portal.operator.address", tenant.operator.address],
+                    ["portal.operator.phone", tenant.operator.phone],
+                    ["portal.operator.email", tenant.operator.email],
+                  ] as const
+                )
+                  .filter(([, v]) => v)
+                  .map(([k, v]) => (
+                    <div key={k}>
+                      <dt>{t(k)}</dt>
+                      <dd>{v}</dd>
+                    </div>
+                  ))}
+              </dl>
+            ) : (
+              entity.map((v, i) => <p key={i}>{v}</p>)
+            )}
+            {tenant.operator?.privacyPolicyUrl ? (
+              <p>
+                <a href={tenant.operator.privacyPolicyUrl} rel="noopener">
+                  {t("portal.operator.privacy")}
+                </a>
+              </p>
+            ) : null}
+            {/* 有了结构化的运营者（1.41.0）就不再出旧的自由文字，免得同一件事写两遍、还可能对不上 */}
+            {tenant.legalInfo && !tenant.operator ? <SimpleMarkdown className="prose" text={tenant.legalInfo} /> : null}
           </section>
         ) : null}
 
