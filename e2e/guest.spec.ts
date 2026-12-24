@@ -1026,6 +1026,8 @@ test.describe("住客页的分支（ja）", () => {
     expect(await page.evaluate(() => navigator.clipboard.readText())).toContain("/p/demo?room=101");
     // 手机 A 登记自己
     await registerOn(page, "SAMPLE A", false);
+    // 自拍过了马上问本人（G8b 单人版）
+    await agreeFace(page, d);
     await expect(page.getByTestId("guest-list").getByRole("heading", { level: 1 })).toHaveText(d["guest.list.mineDone"]!);
     await expect(page.getByTestId("list-sub")).toHaveText(d["guest.list.remaining.one"]!);
     // 自己登完：下一位的「登録する」是白底，「リンクを送る」是绿色（T20 第八次随手 4）
