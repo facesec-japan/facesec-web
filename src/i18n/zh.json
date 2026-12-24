@@ -424,5 +424,7 @@
   "guest.share.button": "发送链接",
   "guest.share.copied": "链接已复制，请粘贴到消息里发送。",
   "guest.share.text": "这是 {property} 的住客登记。请用自己的手机打开并登记。开头要填预订人手机号的最后 4 位。",
-  "guest.list.eachRegisters": "入住的每个人都要登记。"
+  "guest.list.eachRegisters": "入住的每个人都要登记。",
+  "guest.faceConsent.group.title": "只要有一位不同意",
+  "guest.faceConsent.group.body": "全员都用密码开门。"
 }

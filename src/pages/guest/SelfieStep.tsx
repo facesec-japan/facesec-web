@@ -42,6 +42,7 @@ export function SelfieStep({
   client,
   guest,
   onFinished,
+  onPassed,
   onRetakeDocument,
   onTokenInvalid,
   onOtherDevice,
@@ -49,6 +50,8 @@ export function SelfieStep({
   client: ApiClient;
   guest: Guest;
   onFinished: () => void;
+  /** 比对通过（平台回的这位住客）。没给就和 onFinished 一样 */
+  onPassed?: (g: Guest) => void;
   /** 证件那边的问题（证件上找不到人脸、证件没被接受）：回到拍证件这一步 */
   onRetakeDocument: (code: string) => void;
   onTokenInvalid: () => void;
@@ -95,7 +98,10 @@ export function SelfieStep({
       client.POST("/public/guest/guests/{guestId}/liveness/{sessionId}/complete", { params: { path: { guestId: guest.id, sessionId } } }),
     );
     if (!r.ok) return fail(r.code, r.status, { kind: "intro" });
-    if (r.data.result === "PASS") onFinished();
+    if (r.data.result === "PASS") {
+      if (onPassed && r.data.guest) onPassed(r.data.guest);
+      else onFinished();
+    }
     else if (r.data.result === "RETRY") setPhase({ kind: "retry", attemptsLeft: r.data.attemptsLeft });
     else setPhase({ kind: "failed" });
   }
