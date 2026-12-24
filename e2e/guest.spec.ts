@@ -142,6 +142,10 @@ test.describe("住客页的分支（ja）", () => {
     await b.getByRole("button", { name: d["guest.doc.use"] }).click();
     await expect(b.getByRole("heading", { name: d["guest.problem.otherDevice.title"] })).toBeVisible();
     await shot(b, "ja-other-device");
+    // 这一屏也有出口（ISSUE-20261224-0953）：「別の予約に切り替える」→ 回到对预约
+    await b.getByTestId("problem-other-device").getByRole("button", { name: d["guest.switch.link"] }).click();
+    await b.getByTestId("switch-reservation").getByRole("button", { name: d["guest.switch.yes"] }).click();
+    await expect(b.getByText(d["guest.switch.notice"]!)).toBeVisible();
     await ctxB.close();
 
     // 端末 A 照样能接着做完

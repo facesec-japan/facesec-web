@@ -102,12 +102,13 @@ export function SwitchReservation({ onSwitch }: { onSwitch: () => void }) {
   return (
     <div className="notice notice-info switch-reservation" data-testid="switch-reservation">
       <p>{t("guest.switch.confirm")}</p>
-      <div className="row">
-        <button className="secondary" type="button" onClick={() => setAsking(false)}>
-          {t("common.cancel")}
-        </button>
+      {/* 上下排、一样宽（T20 #47 随手 2：左右排时一高一矮） */}
+      <div className="stack">
         <button className="primary" type="button" onClick={onSwitch}>
           {t("guest.switch.yes")}
+        </button>
+        <button className="secondary" type="button" onClick={() => setAsking(false)}>
+          {t("common.cancel")}
         </button>
       </div>
     </div>

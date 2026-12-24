@@ -111,6 +111,7 @@ export function ReservationFlow({ client, portal, onTokenInvalid, onConsentOutda
           void reload();
         }}
         onTokenInvalid={onTokenInvalid}
+        onSwitchReservation={onSwitchReservation}
       />
     );
   }

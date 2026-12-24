@@ -41,9 +41,9 @@
   "guest.problem.faceMismatch.title": "同じ方かどうかを確認できませんでした",
   "guest.problem.faceMismatch.body": "書類の写真と顔写真が一致しませんでした。写真が古いときや、暗い場所では、うまくいかないことがあります。",
   "guest.problem.faceMismatch.next": "運営者がご本人を確認すると、登録が終わります。到着の前に運営者にご連絡ください。",
-  "guest.problem.otherDevice.title": "別のスマートフォンで登録中です",
-  "guest.problem.otherDevice.body": "この方の登録は、別のスマートフォンで始まっています。",
-  "guest.problem.otherDevice.next": "始めたスマートフォンで続けてください。続けられないときは、運営者にご連絡ください。",
+  "guest.problem.otherDevice.title": "別のブラウザまたは端末で登録中です",
+  "guest.problem.otherDevice.body": "この方の登録は、別のブラウザまたは端末で始まっています。",
+  "guest.problem.otherDevice.next": "始めたブラウザで続けてください。続けられないときは、運営者にご連絡ください。",
   "guest.problem.offline.title": "通信できませんでした",
   "guest.problem.offline.body": "写真を送れませんでした。撮った写真は、この画面に残っています。",
   "guest.problem.offline.next": "電波の良い場所で、もう一度送ってください。",
@@ -328,7 +328,7 @@
   "portal.operator": "運営者情報",
   "portal.managementLogin": "管理者ログイン",
   "guest.switch.link": "別の予約に切り替える",
-  "guest.switch.confirm": "このスマホで、別のご予約を確認します。いまのご予約の登録内容は消えません。もう一度確認すれば、続きから登録できます。",
+  "guest.switch.confirm": "別のご予約を確認します。いまのご予約の登録内容は消えません。もう一度確認すれば、続きから登録できます。",
   "guest.switch.yes": "別の予約を確認する",
   "guest.switch.notice": "別のご予約を確認してください。さきほどのご予約も、もう一度確認すれば続きから登録できます。"
 }

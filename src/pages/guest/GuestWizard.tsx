@@ -1,4 +1,5 @@
 import { ProblemPanel } from "./ProblemPanel";
+import { SwitchReservation } from "./GuestList";
 import { useState } from "react";
 import { ErrorNotice } from "../../components/Notice";
 import { run, type ApiClient, type Schemas } from "../../lib/api";
@@ -33,6 +34,7 @@ export function GuestWizard({
   onClose,
   onConsentOutdated,
   onTokenInvalid,
+  onSwitchReservation,
 }: {
   client: ApiClient;
   reservation: Reservation;
@@ -42,6 +44,8 @@ export function GuestWizard({
   /** 添加住客时回 CONSENT_REQUIRED（同意书换了版本）：回到人数和同意 */
   onConsentOutdated: () => void;
   onTokenInvalid: () => void;
+  /** E6 那屏也给「別の予約に切り替える」（ISSUE-20261224-0953：这台浏览器记着的那笔接不上时，要有出口） */
+  onSwitchReservation?: () => void;
 }) {
   const { t, tError, lang } = useI18n();
   const existing = guestId ? reservation.guests.find((g) => g.id === guestId) ?? null : null;
@@ -139,9 +143,12 @@ export function GuestWizard({
           body={t("guest.problem.otherDevice.body")}
           next={t("guest.problem.otherDevice.next")}
           actions={
-            <button className="secondary" type="button" onClick={onClose}>
-              {t("guest.wizard.back")}
-            </button>
+            <>
+              <button className="secondary" type="button" onClick={onClose}>
+                {t("guest.wizard.back")}
+              </button>
+              {onSwitchReservation ? <SwitchReservation onSwitch={onSwitchReservation} /> : null}
+            </>
           }
         />
       ) : null}

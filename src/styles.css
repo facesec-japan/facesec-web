@@ -1023,6 +1023,8 @@ h2.title {
 .switch-reservation.notice {
   text-align: left;
 }
-.switch-reservation .row {
+.switch-reservation .stack {
+  display: grid;
+  gap: 8px;
   margin-top: 8px;
 }
