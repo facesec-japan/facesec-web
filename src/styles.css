@@ -617,7 +617,11 @@ select:focus-visible {
   position: relative;
   width: 100%;
   aspect-ratio: 3 / 4;
-  max-height: 70vh;
+  /* 「撮影」按钮要在屏幕里（ISSUE-1619 老板真机：iPhone Chrome 上下工具栏都在时按钮在屏幕外）：
+     svh＝工具栏都出来时的高度，减掉页头、标题、按钮那一行；不认 svh 的旧浏览器用 60vh */
+  max-height: 60vh;
+  max-height: calc(100svh - 260px);
+  min-height: 220px;
   overflow: hidden;
   border-radius: 12px;
   background: #000;
