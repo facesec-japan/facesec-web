@@ -26,7 +26,6 @@ export async function toPassportStep(page: Page, reservation: "plain" | "retake"
     await page.getByLabel(d["guest.match.confirmationCode"]!).fill("HMBBB22222");
     await page.getByRole("button", { name: d["guest.match.submit"] }).click();
   }
-  await page.getByLabel(d["guest.setup.guestCount"]!).selectOption("1");
   await page.getByLabel(d["guest.setup.consent.agree"]!).check();
   await page.getByRole("button", { name: d["guest.setup.submitAgree"] }).click();
   await page.getByRole("button", { name: d["guest.list.start"] }).click();

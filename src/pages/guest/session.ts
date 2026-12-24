@@ -13,6 +13,8 @@ export interface SessionState {
   token: GuestToken | undefined;
   /** 保存过的令牌到期或被平台作废了：回到对预约时提示一句，不让页面不声不响地回到输入框 */
   expired: boolean;
+  /** 住客自己点了「別の予約を登録する」：回到对预约时说一句前一笔还能接着做 */
+  switched?: boolean;
 }
 
 export function loadSession(key: string, now = Date.now()): SessionState {
@@ -44,7 +46,15 @@ export function useGuestSession(property: string, room: string | undefined) {
     remove(key);
     setState({ token: undefined, expired: true });
   }, [key]);
-  return { token: state.token, expired: state.expired, save, invalidate };
+  /**
+   * 「別の予約を登録する」（T2 12/23：一台手机连着登记几笔、前台共用平板）：这台手机忘掉这一笔，回到对预约。
+   * 平台上的登记不动，再对一次就能接着做。
+   */
+  const leave = useCallback(() => {
+    remove(key);
+    setState({ token: undefined, expired: false, switched: true });
+  }, [key]);
+  return { token: state.token, expired: state.expired, switched: state.switched === true, save, invalidate, leave };
 }
 
 /** 令牌失效（过期、作废）时接口返回的错误码 */

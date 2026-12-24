@@ -617,7 +617,11 @@ select:focus-visible {
   position: relative;
   width: 100%;
   aspect-ratio: 3 / 4;
-  max-height: 70vh;
+  /* 「撮影」按钮要在屏幕里（ISSUE-1619 老板真机：iPhone Chrome 上下工具栏都在时按钮在屏幕外）：
+     svh＝工具栏都出来时的高度，减掉页头、标题、按钮那一行；不认 svh 的旧浏览器用 60vh */
+  max-height: 60vh;
+  max-height: calc(100svh - 260px);
+  min-height: 220px;
   overflow: hidden;
   border-radius: 12px;
   background: #000;
@@ -1013,4 +1017,87 @@ h2.title {
   display: inline-flex;
   align-items: center;
   min-height: 44px;
+}
+
+/* 「別の予約を登録する」：页面最下面，不抢主按钮 */
+.switch-reservation {
+  margin-top: 16px;
+  text-align: center;
+}
+.switch-reservation.notice {
+  text-align: left;
+}
+.switch-reservation .stack {
+  display: grid;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+/* 房东首页「← 登録に戻る」（ISSUE-0953）；点得到的地方 44 高（T20 第五次第 5 条） */
+.back-step {
+  margin: 0 0 4px;
+}
+.back-step a,
+.back-step .link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+/* 登记每一步最下面「あとで続ける（一覧に戻る）」 */
+.later {
+  margin-top: 16px;
+  text-align: center;
+}
+.later .link {
+  min-height: 44px;
+}
+
+/* 完成页：人数＋「宿泊者を追加」放上面一行；最下面两行普通的字（T20 第五次，画板 G9、G10） */
+.done-count {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin: 8px 0 16px;
+  font-weight: 700;
+}
+.add-guest {
+  display: grid;
+  gap: 4px;
+}
+.add-guest button {
+  min-height: 44px;
+  padding: 0 16px;
+  width: auto;
+}
+.done-links {
+  margin-top: 24px;
+  text-align: center;
+}
+.done-links .switch-reservation {
+  margin-top: 0;
+}
+.other-properties {
+  margin: 0;
+  text-align: center;
+}
+.other-properties a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+
+/* 一览下面「ご一緒の方は、ご自分のスマートフォンで」＋「リンクを送る」（T20 第 2 节） */
+.share-link {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid #ebeef5;
+}
+.share-link h2 {
+  font-size: 16px;
+  margin: 0 0 4px;
+}
+.share-link button {
+  width: 100%;
 }
