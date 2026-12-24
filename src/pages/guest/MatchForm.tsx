@@ -36,7 +36,7 @@ export function MatchForm({ client, property, portal, room, linkToken, onMatched
   const [outcome, setOutcome] = useState<MatchOutcome | null>(null);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
-    onProblem?.(outcome?.kind === "ended" || outcome?.kind === "linkLocked");
+    onProblem?.(outcome?.kind === "ended" || outcome?.kind === "linkLocked" || outcome?.kind === "notOpen");
   }, [outcome, onProblem]);
 
   const set = <K extends keyof Form>(k: K, v: Form[K]) => {
@@ -79,6 +79,19 @@ export function MatchForm({ client, property, portal, room, linkToken, onMatched
         title={t("guest.problem.linkLocked.title")}
         body={t("guest.problem.linkLocked.body")}
         next={t("guest.problem.linkLocked.next")}
+      />
+    );
+  }
+  if (outcome?.kind === "notOpen") {
+    // E9：运营者还没准备好（规约没同意）。不显示规约的错误原文（那是给房东的）
+    return (
+      <ProblemPanel
+        testId="problem-not-open"
+        icon="wait"
+        where={where}
+        title={t("guest.problem.notOpen.title")}
+        body={t("guest.problem.notOpen.body")}
+        next={t("guest.problem.notOpen.next")}
       />
     );
   }

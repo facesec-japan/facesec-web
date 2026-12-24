@@ -57,6 +57,8 @@ describe("对预约", () => {
     const fail = (code: string, params = {}) => ({ ok: false as const, status: 422, code, params });
     expect(interpretMatch(fail("GUEST_MATCH_NEEDS_CODE")).kind).toBe("needsCode");
     expect(interpretMatch(fail("GUEST_MATCH_NOT_FOUND")).kind).toBe("notFound");
+    // 1.41.0 发16：运营者还没同意规约 → E9
+    expect(interpretMatch({ ok: false as const, status: 409, code: "TERMS_VERSION_MISMATCH", params: {} }).kind).toBe("notOpen");
     expect(interpretMatch(fail("GUEST_LINK_LOCKED")).kind).toBe("linkLocked");
     expect(interpretMatch(fail("GUEST_MATCH_LOCKED", { retryAfterSeconds: 61 }))).toEqual({ kind: "rateLimited", retryAfterMinutes: 2 });
     expect(interpretMatch(fail("UPSTREAM_UNAVAILABLE")).kind).toBe("error");

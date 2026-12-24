@@ -134,6 +134,11 @@ describe("模拟服务器符合契约 1.8.0", () => {
     const missing = await g("put", "/public/guest/guests/{guestId}", `/public/guest/guests/${j.id}`, { fullName: "SAMPLE", nationality: "VNM", birthDate: "1999-09-09", docType: "RESIDENCE_CARD", docNumber: "AB0000000CD" });
     expect(missing.json.error.code).toBe("VALIDATION_FAILED");
     expect((await g("post", "/public/guest/guests", "/public/guest/guests", {})).json.error.code).toBe("GUEST_LIMIT_REACHED");
+    // 1.41.0（CR-1028）：从头再来——住址点错了也靠它改；登记完的不行
+    const rs = await g("post", "/public/guest/guests/{guestId}/restart", `/public/guest/guests/${j.id}/restart`, { residesInJapan: false });
+    expect(rs.json.residesInJapan).toBe(false);
+    expect(rs.json.canContinue).toBe(true);
+    expect((await g("post", "/public/guest/guests/{guestId}/restart", `/public/guest/guests/${p.id}/restart`, { residesInJapan: true })).json.error.code).toBe("INVALID_STATUS_TRANSITION");
 
     const end = await g("get", "/public/guest/reservation", "/public/guest/reservation");
     expect(end.json.guests).toHaveLength(2);

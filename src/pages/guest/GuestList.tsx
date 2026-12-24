@@ -3,6 +3,7 @@ import { useI18n, type MessageKey } from "../../i18n";
 import type { Schemas } from "../../lib/api";
 import { ReservationSummary } from "./ReservationSummary";
 import { doneCount, guestSlots, isGuestDone } from "./progress";
+import { operatorPhone, usePortal } from "./portalContext";
 
 type Reservation = Schemas["GuestReservation"];
 type Guest = Schemas["Guest"];
@@ -27,13 +28,15 @@ export function GuestList({
 }: {
   reservation: Reservation;
   timeZone: string;
-  onOpenGuest: (guestId: string | null, index: number) => void;
+  /** restart：「最初からやり直す」から開く（G13） */
+  onOpenGuest: (guestId: string | null, index: number, opts?: { restart?: boolean }) => void;
   onRefresh: () => void;
   onSwitchReservation?: () => void;
   /** 「リンクを送る」时话里的物件名 */
   propertyName: string;
 }) {
   const { t } = useI18n();
+  const phone = operatorPhone(usePortal());
   const slots = guestSlots(reservation);
   const total = slots.length;
   // 这台手机（这个会话）登记完了的人：名字只回给登记的那个会话（T4 #131），看得到 fields 的就是自己登的
@@ -68,12 +71,36 @@ export function GuestList({
             <div className="slot-head">
               <span className="slot-name">{slotLabel(t, g, i, reservation.guestCount == null && i > 0)}</span>
               <span className={`badge badge-${(g?.status ?? "NOT_STARTED").toLowerCase()}`}>
-                {/* 比对两次不过（E5）：等运营者当面确认，不再出「続きから登録する」 */}
-                {g?.faceMatch === "FAILED" ? t("guest.status.waitOperator") : t(STATUS_KEY[g?.status ?? "NOT_STARTED"])}
+                {/* 比对两次不过（E5）：等运营者当面确认，不再出「続きから登録する」；别处开始的写「途中です」（G3） */}
+                {g?.faceMatch === "FAILED"
+                  ? t("guest.status.waitOperator")
+                  : g && elsewhere(g)
+                    ? t("guest.status.started")
+                    : t(STATUS_KEY[g?.status ?? "NOT_STARTED"])}
               </span>
             </div>
-            {g?.status === "FAILED" || g?.faceMatch === "FAILED" ? (
+            {g?.faceMatch === "FAILED" ? (
+              <>
+                <p className="muted">{t("guest.list.faceFailed")}</p>
+                <CallOperator phone={phone} />
+              </>
+            ) : g?.status === "FAILED" ? (
               <p className="muted">{t("guest.contactOperator")}</p>
+            ) : g && elsewhere(g) ? (
+              // G3：别的浏览器或端末开始的、这个会话接不上（1.41.0 canContinue=false）→ 一览里就说清楚，不放进相机
+              g.canRestart ? (
+                <>
+                  <p className="muted">{t("guest.list.elsewhere.restart")}</p>
+                  <button className="secondary" type="button" onClick={() => onOpenGuest(g.id, i, { restart: true })}>
+                    {t("guest.restart.button")}
+                  </button>
+                </>
+              ) : (
+                <>
+                  <p className="muted">{t("guest.list.elsewhere.link")}</p>
+                  <CallOperator phone={phone} />
+                </>
+              )
             ) : g && isGuestDone(g) ? null : (
               // 自己登记完了：下一位的钮不再是绿色大钮（不像要他接着按），绿色给「リンクを送る」（T20 第八次随手 4）
               <button className={i === next && !mineDone ? "primary" : "secondary"} type="button" onClick={() => onOpenGuest(g?.id ?? null, i)}>
@@ -172,5 +199,20 @@ export function SwitchReservation({ onSwitch }: { onSwitch: () => void }) {
         </button>
       </div>
     </div>
+  );
+}
+
+/** 别的浏览器或端末开始的、这个会话接不上（老平台没有这个字段时照旧当能接着做） */
+function elsewhere(g: Guest): boolean {
+  return !isGuestDone(g) && g.canContinue === false;
+}
+
+function CallOperator({ phone }: { phone: string | null }) {
+  const { t } = useI18n();
+  if (!phone) return <p className="muted">{t("guest.contactOperator")}</p>;
+  return (
+    <a className="button-like secondary" href={`tel:${phone.replace(/[^0-9+]/g, "")}`}>
+      {t("guest.problem.call")}
+    </a>
   );
 }

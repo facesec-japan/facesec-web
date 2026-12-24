@@ -86,6 +86,7 @@ export function FieldsStep({
   analysis,
   onSaved,
   onRetake,
+  onWrongChoice,
   onTokenInvalid,
   onOtherDevice,
 }: {
@@ -95,6 +96,8 @@ export function FieldsStep({
   analysis: DocAnalysis | null;
   onSaved: (g: Guest) => void;
   onRetake: () => void;
+  /** 「住所の答えや書類をまちがえたとき」→ G13 从头再来（T20 第 1 节） */
+  onWrongChoice?: () => void;
   onTokenInvalid: () => void;
   /** 这位住客已经在别的端末上开始登记（平台回 404） */
   onOtherDevice: () => void;
@@ -231,6 +234,13 @@ export function FieldsStep({
           {busy ? t("common.sending") : t("guest.fields.submit")}
         </button>
       </div>
+      {onWrongChoice ? (
+        <p className="later">
+          <button className="link small" type="button" onClick={onWrongChoice}>
+            {t("guest.fields.wrongChoice")}
+          </button>
+        </p>
+      ) : null}
     </form>
   );
 }

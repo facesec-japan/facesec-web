@@ -80,6 +80,8 @@ export type MatchOutcome =
   | { kind: "needsCode" }
   | { kind: "notFound" }
   | { kind: "linkLocked" }
+  /** 运营者还没同意利用规约（1.41.0 发16）：住客这边没错，等运营者（E9） */
+  | { kind: "notOpen" }
   | { kind: "rateLimited"; retryAfterMinutes: number | undefined }
   | { kind: "error"; code: string; params: Record<string, unknown> };
 
@@ -98,6 +100,8 @@ export function interpretMatch(res: ApiResult<GuestToken>, now = Date.now()): Ma
       return { kind: "notFound" };
     case "GUEST_LINK_LOCKED":
       return { kind: "linkLocked" };
+    case "TERMS_VERSION_MISMATCH":
+      return { kind: "notOpen" };
     case "GUEST_MATCH_LOCKED":
     case "RATE_LIMITED": {
       const s = Number(res.params.retryAfterSeconds);
