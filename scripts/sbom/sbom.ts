@@ -182,42 +182,137 @@ export function buildBom(i: BuildInput): BuildResult {
   };
 }
 
-/** 第三方许可清单的固定说明：中文给内部核对，英文给页面（许可证原文本来是英文；T7 12/24 09:37） */
+/** 一个包能读到的许可相关文字（CLI 从包里读） */
+export interface PkgTexts {
+  /** LICENSE／COPYING 原文 */
+  license?: string;
+  /** NOTICE 原文（Apache-2.0 第 4 条 (d) 要求随着给；T21 12/24） */
+  notice?: string;
+  /** package.json 的 author（字符串或 {name}），包里没带 MIT 原文时补著作权那一行用 */
+  author?: string;
+}
+
+/** package.json 的 author → 名字（npm 的「名字 <邮箱> (网址)」写法去掉邮箱、网址；对象取 name） */
+export function authorName(raw: unknown): string | undefined {
+  const v = typeof raw === "string" ? raw : raw && typeof raw === "object" && typeof (raw as { name?: unknown }).name === "string" ? (raw as { name: string }).name : undefined;
+  const n = v?.replace(/<[^>]*>/g, "").replace(/\([^)]*\)/g, "").replace(/\s+/g, " ").trim();
+  return n || undefined;
+}
+
+/** MIT 标准文本（SPDX）；包里没带原文时用 package.json 的作者补著作权行（T21 12/24：只给网址不够） */
+export function mitText(author: string): string {
+  return [
+    "MIT License",
+    "",
+    `Copyright (c) ${author}`,
+    "",
+    "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:",
+    "",
+    "The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.",
+    "",
+    "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.",
+  ].join("\n");
+}
+
+/** 第三方许可清单的固定说明：中文给内部核对，英文给页面（许可证原文本来是英文；T7、T21 12/24） */
 export type NoticeLang = "zh" | "en";
-const NOTICE_TEXT: Record<NoticeLang, { title: (name: string, version: string) => string; count: (n: number) => string; noText: string; textAt: string; unstated: string; sep: string }> = {
+const NOTICE_TEXT: Record<
+  NoticeLang,
+  {
+    title: (name: string, version: string) => string;
+    count: (n: number) => string;
+    pkgs: string;
+    texts: string;
+    notices: string;
+    used: (n: number) => string;
+    text: string;
+    notice: string;
+    standard: string;
+    standardMit: string;
+    none: (url: string) => string;
+    unstated: string;
+  }
+> = {
   zh: {
     title: (n, v) => `# 第三方许可（${n} ${v}）`,
-    count: (n) => `生产依赖 ${n} 个，从 SBOM 生成（scripts/sbom/sbom-cli.ts）。`,
-    noText: "包里没有许可证文件",
-    textAt: "许可证原文：",
+    count: (n) => `生产依赖 ${n} 个，从 SBOM 生成（scripts/sbom/sbom-cli.ts）。一样的许可证原文只印一次。`,
+    pkgs: "## 包",
+    texts: "## 许可证原文",
+    notices: "## NOTICE",
+    used: (n) => `${n} 个包`,
+    text: "原文",
+    notice: "NOTICE",
+    standard: "包里没带原文，附标准原文",
+    standardMit: "包里没带原文，用标准原文和 package.json 的作者补",
+    none: (u) => `包里没带原文，也没有标准原文可补；见 ${u}`,
     unstated: "（没写）",
-    sep: "；",
   },
   en: {
     title: (n, v) => `# Third-party licenses (${n} ${v})`,
-    count: (n) => `${n} production dependencies, generated from the SBOM.`,
-    noText: "No license file in the package",
-    textAt: "License text: ",
+    count: (n) => `${n} production dependencies, generated from the SBOM. Identical license texts are printed once.`,
+    pkgs: "## Packages",
+    texts: "## License texts",
+    notices: "## Notices",
+    used: (n) => `${n} package${n === 1 ? "" : "s"}`,
+    text: "text",
+    notice: "notice",
+    standard: "the package ships no license file; standard text attached",
+    standardMit: "the package ships no license file; standard text with the author from package.json",
+    none: (u) => `the package ships no license file and no standard text is available; see ${u}`,
     unstated: "(not stated)",
-    sep: "; ",
   },
 };
 
-/** 第三方许可清单（Markdown）：生产依赖（本机装了的），每个一节：名字、版本、许可证、许可证原文（包里没有原文的，附 SPDX 的原文地址） */
-export function notices(bom: Bom, readLicenseText: (name: string, version: string) => string | undefined, lang: NoticeLang = "zh"): string {
+const norm = (t: string) => t.replace(/\r\n?/g, "\n").replace(/[ \t]+$/gm, "").trim();
+const fence = (t: string) => "```\n" + t.replace(/```/g, "ˋˋˋ") + "\n```";
+
+/**
+ * 第三方许可清单（Markdown）：生产依赖（本机装了的）。
+ * 先列包（名字、版本、许可证、用哪份原文、有没有 NOTICE），再把原文、NOTICE 各印一次（一样的合并）。
+ * 包里没带原文：Apache-2.0 附标准原文（standard.apache），MIT 用标准原文＋作者补；别的写 SPDX 地址。
+ */
+export function notices(bom: Bom, read: (name: string, version: string) => PkgTexts | undefined, lang: NoticeLang = "zh", standard: { apache?: string } = {}): string {
   const T = NOTICE_TEXT[lang];
   const libs = bom.components.filter(
     (c) => c.type === "library" && c.scope === "required" && !(c.properties ?? []).some((p) => p.name === "facesec:installed" && p.value === "false"),
   );
+  const ids = (c: CdxComponent) =>
+    (c.licenses ?? []).flatMap((l) => ("expression" in l ? l.expression.replace(/[()]/g, " ").split(/\s+/).filter((t) => t && !/^(AND|OR|WITH)$/.test(t)) : []));
   const lic = (c: CdxComponent) => (c.licenses ?? []).map((l) => ("expression" in l ? l.expression : l.license.name)).join(" ") || T.unstated;
-  const out = [T.title(bom.metadata.component.name, bom.metadata.component.version), "", T.count(libs.length), ""];
+
+  const texts: { body: string; users: string[] }[] = [];
+  const notes: { body: string; users: string[] }[] = [];
+  const slot = (list: { body: string; users: string[] }[], body: string, user: string) => {
+    let i = list.findIndex((x) => x.body === body);
+    if (i < 0) i = list.push({ body, users: [] }) - 1;
+    list[i]!.users.push(user);
+    return i + 1;
+  };
+  const lines: string[] = [];
   for (const c of libs) {
-    const text = readLicenseText(c.name, c.version)?.trim();
-    // 包里没带许可证文件、但写了标准 SPDX 许可证的：附上 SPDX 的原文地址
-    const ids = (c.licenses ?? []).flatMap((l) => ("expression" in l ? l.expression.replace(/[()]/g, " ").split(/\s+/).filter((t) => t && !/^(AND|OR|WITH)$/.test(t)) : []));
-    const spdx = ids.length ? `${T.sep}${T.textAt}${ids.map((id) => `https://spdx.org/licenses/${id}.html`).join(lang === "zh" ? "、" : ", ")}` : "";
-    const none = lang === "zh" ? `（${T.noText}${spdx}）` : `(${T.noText}${spdx})`;
-    out.push(`## ${c.name}@${c.version} — ${lic(c)}`, "", text ? "```\n" + text.replace(/```/g, "ˋˋˋ") + "\n```" : none, "");
+    const who = `${c.name}@${c.version}`;
+    const r = read(c.name, c.version) ?? {};
+    const id = ids(c);
+    let body = r.license ? norm(r.license) : undefined;
+    let how = "";
+    if (!body && id.length === 1 && id[0] === "Apache-2.0" && standard.apache) {
+      body = norm(standard.apache);
+      how = T.standard;
+    } else if (!body && id.length === 1 && id[0] === "MIT" && r.author?.trim()) {
+      body = mitText(r.author.trim());
+      how = T.standardMit;
+    }
+    const parts = [`- ${who} — ${lic(c)}`];
+    if (body) parts.push(`${T.text} [L${slot(texts, body, who)}]`);
+    else parts.push(T.none(id.map((x) => `https://spdx.org/licenses/${x}.html`).join(", ") || "-"));
+    if (r.notice?.trim()) parts.push(`${T.notice} [N${slot(notes, norm(r.notice), who)}]`);
+    lines.push(parts.join(" — ") + (how ? (lang === "zh" ? `（${how}）` : ` (${how})`) : ""));
   }
-  return out.join("\n");
+  const out = [T.title(bom.metadata.component.name, bom.metadata.component.version), "", T.count(libs.length), "", T.pkgs, "", ...lines, "", T.texts, ""];
+  texts.forEach((x, i) => out.push(`### [L${i + 1}] — ${T.used(x.users.length)}: ${x.users.join(", ")}`, "", fence(x.body), ""));
+  if (notes.length) {
+    out.push(T.notices, "");
+    notes.forEach((x, i) => out.push(`### [N${i + 1}] — ${x.users.join(", ")}`, "", fence(x.body), ""));
+  }
+  return out.join("\n").trimEnd();
 }
