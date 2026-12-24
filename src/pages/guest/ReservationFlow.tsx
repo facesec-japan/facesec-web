@@ -135,7 +135,6 @@ export function ReservationFlow({ client, portal, onTokenInvalid, onConsentOutda
       reservation={reservation}
       timeZone={tz}
       onOpenGuest={(guestId, index) => setView({ kind: "wizard", guestId, index })}
-      onEditSetup={() => setView({ kind: "setup" })}
       onRefresh={() => void reload()}
       onSwitchReservation={onSwitchReservation}
     />

@@ -22,14 +22,12 @@ export function GuestList({
   reservation,
   timeZone,
   onOpenGuest,
-  onEditSetup,
   onRefresh,
   onSwitchReservation,
 }: {
   reservation: Reservation;
   timeZone: string;
   onOpenGuest: (guestId: string | null, index: number) => void;
-  onEditSetup: () => void;
   onRefresh: () => void;
   onSwitchReservation?: () => void;
 }) {
@@ -43,13 +41,17 @@ export function GuestList({
     <section className="card">
       <h1 className="screen-title">{t("guest.list.title")}</h1>
       <ReservationSummary reservation={reservation} timeZone={timeZone} />
-      <p className="progress-line">{t("guest.list.progress", { done: doneCount(reservation), total })}</p>
+      {reservation.guestCount != null ? (
+        <p className="progress-line">{t("guest.list.progress", { done: doneCount(reservation), total })}</p>
+      ) : null}
       <InfoNotice>{t("guest.list.everyone")}</InfoNotice>
+      {/* 预约里没有人数（日历读进来的）：房东填了人数才算全员登记完（CR-1247 第 4 条） */}
+      {reservation.guestCount == null ? <InfoNotice>{t("guest.list.noCount")}</InfoNotice> : null}
       <ol className="guest-slots">
         {slots.map((g, i) => (
           <li key={g?.id ?? `empty-${i}`} className={`slot ${g && isGuestDone(g) ? "done" : ""}`}>
             <div className="slot-head">
-              <span className="slot-name">{slotLabel(t, g, i)}</span>
+              <span className="slot-name">{slotLabel(t, g, i, reservation.guestCount == null && i > 0)}</span>
               <span className={`badge badge-${(g?.status ?? "NOT_STARTED").toLowerCase()}`}>
                 {/* 比对两次不过（E5）：等运营者当面确认，不再出「続きから登録する」 */}
                 {g?.faceMatch === "FAILED" ? t("guest.status.waitOperator") : t(STATUS_KEY[g?.status ?? "NOT_STARTED"])}
@@ -65,10 +67,8 @@ export function GuestList({
           </li>
         ))}
       </ol>
+      {/* 「人数を変更する」は出さない（CR-20261224-1247：人数按预约，住客页不能改） */}
       <div className="row">
-        <button className="link" type="button" onClick={onEditSetup}>
-          {t("guest.list.changeCount")}
-        </button>
         <button className="link" type="button" onClick={onRefresh}>
           {t("common.refresh")}
         </button>
@@ -78,7 +78,8 @@ export function GuestList({
   );
 }
 
-function slotLabel(t: (k: MessageKey, p?: Record<string, unknown>) => string, g: Guest | null, i: number): string {
+function slotLabel(t: (k: MessageKey, p?: Record<string, unknown>) => string, g: Guest | null, i: number, open = false): string {
+  if (!g && open) return t("guest.list.someoneElse");
   const name = g?.fields && "fullName" in g.fields ? g.fields.fullName : "";
   const base = i === 0 ? t("guest.list.primary", { n: i + 1 }) : t("guest.list.guestN", { n: i + 1 });
   return name ? `${base} · ${name}` : base;

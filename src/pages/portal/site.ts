@@ -48,3 +48,15 @@ export function relativeHref(url: string): string {
     return url;
   }
 }
+
+/**
+ * 从住客的完成页去房东首页时带上「回来的地址」（?back=），房东首页上出「← 登録に戻る」（ISSUE-20261224-0953）。
+ * 只认本站的住客页路径（/p/…），别的一律不要（不做开放跳转）。
+ */
+export function safeBackPath(v: string | null): string | null {
+  if (!v || !/^\/p\/[A-Za-z0-9_-]{1,64}(\?[A-Za-z0-9_=&%-]{0,200})?$/.test(v)) return null;
+  return v;
+}
+export function withBack(path: string, back: string): string {
+  return `${path}${path.includes("?") ? "&" : "?"}back=${encodeURIComponent(back)}`;
+}

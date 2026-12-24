@@ -1,10 +1,10 @@
 import { ProblemPanel } from "./ProblemPanel";
 import { SwitchReservation } from "./GuestList";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ErrorNotice } from "../../components/Notice";
 import { run, type ApiClient, type Schemas } from "../../lib/api";
 import { terminalLanguageForPage } from "../../lib/languages";
-import { useI18n } from "../../i18n";
+import { useI18n, type MessageKey } from "../../i18n";
 import { DocumentStep } from "./DocumentStep";
 import { FieldsStep } from "./FieldsStep";
 import { SelfieStep } from "./SelfieStep";
@@ -18,7 +18,8 @@ type DocType = Schemas["DocType"];
 
 type Step =
   | { kind: "residency" }
-  | { kind: "document"; guest: Guest; reason?: string }
+  /** guest 为 null：住址选了、住客还没建（真要传证件时才建，选错了能退回去，ISSUE-20261224-0953） */
+  | { kind: "document"; guest: Guest | null; residesInJapan: boolean; reason?: string }
   | { kind: "fields"; guest: Guest; docType: DocType; analysis: DocAnalysis | null }
   | { kind: "selfie"; guest: Guest }
   | { kind: "contact" }
@@ -59,18 +60,33 @@ export function GuestWizard({
     else setError(code);
   };
 
-  async function chooseResidency(residesInJapan: boolean) {
-    setBusy(true);
+  // 选「有／没有日本住址」时先不建住客：住址在平台上一建就改不了（证件种类跟着它），点错了就退不回去（ISSUE-20261224-0953 老板真机）。
+  // 真要传第一张证件时才 POST /public/guest/guests；同一时间只建一次
+  const creating = useRef<Promise<Guest | null> | null>(null);
+  function chooseResidency(residesInJapan: boolean) {
     setError(null);
-    const isPrimary = index === 0 && !reservation.guests.some((g) => g.isPrimary);
-    const r = await run<Guest>(
-      client.POST("/public/guest/guests", {
-        body: { isPrimary, residesInJapan, terminalLanguage: terminalLanguageForPage(lang) },
-      }),
-    );
-    setBusy(false);
-    if (r.ok) setStep({ kind: "document", guest: r.data });
-    else fail(r.code, r.status);
+    creating.current = null;
+    setStep({ kind: "document", guest: null, residesInJapan });
+  }
+  function ensureGuest(residesInJapan: boolean): Promise<Guest | null> {
+    creating.current ??= (async () => {
+      setBusy(true);
+      const isPrimary = index === 0 && !reservation.guests.some((g) => g.isPrimary);
+      const r = await run<Guest>(
+        client.POST("/public/guest/guests", {
+          body: { isPrimary, residesInJapan, terminalLanguage: terminalLanguageForPage(lang) },
+        }),
+      );
+      setBusy(false);
+      if (!r.ok) {
+        creating.current = null;
+        fail(r.code, r.status);
+        return null;
+      }
+      setStep((s) => (s.kind === "document" ? { ...s, guest: r.data } : s));
+      return r.data;
+    })();
+    return creating.current;
   }
 
   const otherDevice = () => {
@@ -80,11 +96,60 @@ export function GuestWizard({
 
   const title = index === 0 ? t("guest.list.primary", { n: index + 1 }) : t("guest.list.guestN", { n: index + 1 });
 
+  // 换一步就回到最上面（T20 第五次第 4 条：小屏上标题会停在屏幕外）
+  useEffect(() => {
+    window.scrollTo?.(0, 0);
+  }, [step.kind]);
+
+  // 手机自带的「返回」也照下面的表走，不要一下退出整个登记（T20 第 1 节）：进来时压一层，按了返回就回上一步，还在登记里就再压一层
+  const closing = useRef(false);
+  const close = () => {
+    closing.current = true;
+    // 自己压的那层还在最上面：退掉它（popstate 来的时候这里已经关了，不会再回上一步）
+    if ((history.state as { fsGuestWizard?: boolean } | null)?.fsGuestWizard) history.back();
+    onClose();
+  };
+  const goBackRef = useRef<() => void>(() => undefined);
+  useEffect(() => {
+    if (!(history.state as { fsGuestWizard?: boolean } | null)?.fsGuestWizard) history.pushState({ fsGuestWizard: true }, "");
+    const onPop = () => {
+      if (closing.current) return;
+      goBackRef.current();
+      if (!closing.current) history.pushState({ fsGuestWizard: true }, "");
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+
+  // 左上角只放一个：回上一步（T20 `住客登记_退回和重来_v0.1.md` 第 1 节）。想先停下的用最下面的「あとで続ける」
+  const back = backOf(step);
+  const goBack = () => {
+    setError(null);
+    if (back.to === "list") close();
+    else if (back.to === "residency") setStep({ kind: "residency" });
+    else if (back.to === "document" && step.kind === "fields") setStep({ kind: "document", guest: step.guest, residesInJapan: step.guest.residesInJapan === true });
+    else if (back.to === "fields" && step.kind === "selfie") {
+      const g = step.guest;
+      const docType = g.fields && "docType" in g.fields ? (g.fields.docType as DocType) : g.residesInJapan ? "DRIVERS_LICENSE" : "PASSPORT";
+      setStep({ kind: "fields", guest: g, docType, analysis: null });
+    }
+  };
+  useEffect(() => {
+    goBackRef.current = () => {
+      // popstate 时自己压的那层已经没了：回一览时不要再 history.back()
+      if (backOf(step).to === "list") {
+        closing.current = true;
+        onClose();
+      } else goBack();
+    };
+  });
+  const showLater = step.kind === "document" || step.kind === "fields" || step.kind === "selfie";
+
   return (
     <section className="card wizard">
       <div className="wizard-head">
-        <button className="link" type="button" onClick={onClose}>
-          ← {t("guest.wizard.back")}
+        <button className="link" type="button" disabled={busy} onClick={goBack} data-testid="wizard-back">
+          ← {t(back.label)}
         </button>
         <span className="muted">{title}</span>
       </div>
@@ -113,9 +178,11 @@ export function GuestWizard({
           key={step.reason ?? "first"}
           client={client}
           guest={step.guest}
+          residesInJapan={step.residesInJapan}
+          ensureGuest={() => ensureGuest(step.residesInJapan)}
           reason={step.reason}
           onUnreadableLimit={() => setStep({ kind: "contact" })}
-          onAnalyzed={(docType, analysis) => setStep({ kind: "fields", guest: step.guest, docType, analysis })}
+          onAnalyzed={(g, docType, analysis) => setStep({ kind: "fields", guest: g, docType, analysis })}
           onTokenInvalid={onTokenInvalid}
           onOtherDevice={otherDevice}
         />
@@ -128,7 +195,7 @@ export function GuestWizard({
           docType={step.docType}
           analysis={step.analysis}
           onSaved={(g) => setStep({ kind: "selfie", guest: g })}
-          onRetake={() => setStep({ kind: "document", guest: step.guest })}
+          onRetake={() => setStep({ kind: "document", guest: step.guest, residesInJapan: step.guest.residesInJapan === true })}
           onTokenInvalid={onTokenInvalid}
           onOtherDevice={otherDevice}
         />
@@ -144,7 +211,7 @@ export function GuestWizard({
           next={t("guest.problem.otherDevice.next")}
           actions={
             <>
-              <button className="secondary" type="button" onClick={onClose}>
+              <button className="secondary" type="button" onClick={close}>
                 {t("guest.wizard.back")}
               </button>
               {onSwitchReservation ? <SwitchReservation onSwitch={onSwitchReservation} /> : null}
@@ -162,7 +229,7 @@ export function GuestWizard({
           body={t("guest.problem.docUnreadable.body")}
           next={t("guest.problem.docUnreadable.next")}
           actions={
-            <button className="secondary" type="button" onClick={onClose}>
+            <button className="secondary" type="button" onClick={close}>
               {t("guest.problem.otherGuests")}
             </button>
           }
@@ -173,26 +240,41 @@ export function GuestWizard({
         <SelfieStep
           client={client}
           guest={step.guest}
-          onFinished={onClose}
+          onFinished={close}
           onRetakeDocument={(code) => {
             // 证件上没找到人脸也算一次“读不出”
             if (code === "DOCUMENT_UNREADABLE" && addUnreadable(step.guest.id) >= UNREADABLE_LIMIT) setStep({ kind: "contact" });
-            else setStep({ kind: "document", guest: step.guest, reason: code });
+            else setStep({ kind: "document", guest: step.guest, residesInJapan: step.guest.residesInJapan === true, reason: code });
           }}
           onTokenInvalid={onTokenInvalid}
           onOtherDevice={otherDevice}
         />
+      ) : null}
+      {showLater ? (
+        <p className="later">
+          <button className="link" type="button" onClick={close}>
+            {t("guest.wizard.later")}
+          </button>
+        </p>
       ) : null}
     </section>
   );
 }
 
 /** 接着上次的地方：已确认字段且证件已被接受 → 自拍；否则 → 重拍证件 */
+/** 左上角「回上一步」去哪（T20 第 1 节的表）。传过证件以后回住址要从头再来（G13，等 CR-1028 的 restart），现在先回一览 */
+function backOf(step: Step): { to: "list" | "residency" | "document" | "fields"; label: MessageKey } {
+  if (step.kind === "document" && !step.guest) return { to: "residency", label: "guest.wizard.backToResidency" };
+  if (step.kind === "fields") return { to: "document", label: "guest.doc.retake" };
+  if (step.kind === "selfie") return { to: "fields", label: "guest.wizard.backToFields" };
+  return { to: "list", label: "guest.wizard.back" };
+}
+
 function resumeStep(g: Guest | null): Step {
   if (!g) return { kind: "residency" };
   if (unreadableCount(g.id) >= UNREADABLE_LIMIT) return { kind: "contact" };
   if (g.fields && "docType" in g.fields && g.documentAccepted !== false) return { kind: "selfie", guest: g };
-  return { kind: "document", guest: g };
+  return { kind: "document", guest: g, residesInJapan: g.residesInJapan === true };
 }
 
 type DotStep = Exclude<Step["kind"], "contact" | "otherDevice">;
