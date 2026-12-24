@@ -1079,3 +1079,71 @@ h2.title {
   font-size: 15px;
   margin: 8px 0 0;
 }
+/* 「別の予約を登録する」：页面最下面，不抢主按钮 */
+.switch-reservation {
+  margin-top: 16px;
+  text-align: center;
+}
+.switch-reservation.notice {
+  text-align: left;
+}
+.switch-reservation .stack {
+  display: grid;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+/* 房东首页「← 登録に戻る」（ISSUE-0953）；点得到的地方 44 高（T20 第五次第 5 条） */
+.back-step {
+  margin: 0 0 4px;
+}
+.back-step a,
+.back-step .link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+/* 登记每一步最下面「あとで続ける（一覧に戻る）」 */
+.later {
+  margin-top: 16px;
+  text-align: center;
+}
+.later .link {
+  min-height: 44px;
+}
+
+/* 完成页：人数＋「宿泊者を追加」放上面一行；最下面两行普通的字（T20 第五次，画板 G9、G10） */
+.done-count {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin: 8px 0 16px;
+  font-weight: 700;
+}
+.add-guest {
+  display: grid;
+  gap: 4px;
+}
+.add-guest button {
+  min-height: 44px;
+  padding: 0 16px;
+  width: auto;
+}
+.done-links {
+  margin-top: 24px;
+  text-align: center;
+}
+.done-links .switch-reservation {
+  margin-top: 0;
+}
+.other-properties {
+  margin: 0;
+  text-align: center;
+}
+.other-properties a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
