@@ -6,6 +6,10 @@ import { run, type ApiClient, type Schemas } from "../../lib/api";
 import { terminalLanguageForPage } from "../../lib/languages";
 import { useI18n, type MessageKey } from "../../i18n";
 import { DocumentStep } from "./DocumentStep";
+import { FaceConsentStep } from "./FaceConsentStep";
+import { everyoneAgreed, rememberFaceIntent } from "./faceConsent";
+import { usePortal } from "./portalContext";
+import { isGuestDone } from "./progress";
 import { FieldsStep } from "./FieldsStep";
 import { SelfieStep } from "./SelfieStep";
 import { TOKEN_INVALID_CODES } from "./session";
@@ -22,6 +26,8 @@ type Step =
   | { kind: "document"; guest: Guest | null; residesInJapan: boolean; reason?: string }
   | { kind: "fields"; guest: Guest; docType: DocType; analysis: DocAnalysis | null }
   | { kind: "selfie"; guest: Guest }
+  /** G8b 单人版：自拍通过以后马上问本人（T20 `住客登记_各自用手机登记_v0.1.md` 第 4 节） */
+  | { kind: "selfConsent"; guest: Guest }
   | { kind: "contact" }
   /** 这位住客已经在别的端末（别的住客令牌）上开始登记：平台只让那个端末改（T11 G2），这里不能接着做 */
   | { kind: "otherDevice" };
@@ -49,6 +55,9 @@ export function GuestWizard({
   onSwitchReservation?: () => void;
 }) {
   const { t, tError, lang } = useI18n();
+  const portal = usePortal();
+  // 开门方式是刷脸时，自拍通过以后马上问本人（同意刷脸，G8b 单人版）。房东或别人已经选了密码的不问
+  const askSelf = (reservation.doorMethod ?? "FACE") === "FACE";
   const existing = guestId ? reservation.guests.find((g) => g.id === guestId) ?? null : null;
   const [step, setStep] = useState<Step>(() => resumeStep(existing));
   const [error, setError] = useState<string | null>(null);
@@ -87,6 +96,18 @@ export function GuestWizard({
       return r.data;
     })();
     return creating.current;
+  }
+
+  // 本人同意了：全员都登记完、都同意了，而平台已经改成密码（开关开着时最后一位登记完那一刻），就改回刷脸（T20 第 4 节第 3 条）
+  async function afterSelfConsent() {
+    const r = await run<Reservation>(client.GET("/public/guest/reservation", {}));
+    if (r.ok) {
+      const done = r.data.guests.filter(isGuestDone);
+      const all = r.data.guestCount != null && done.length >= r.data.guestCount;
+      if (all && everyoneAgreed(done) && r.data.doorMethod && r.data.doorMethod !== "FACE")
+        await run(client.PUT("/public/guest/reservation/door-method", { body: { method: "FACE" } }));
+    }
+    close();
   }
 
   const otherDevice = () => {
@@ -153,7 +174,7 @@ export function GuestWizard({
         </button>
         <span className="muted">{title}</span>
       </div>
-      {step.kind !== "contact" && step.kind !== "otherDevice" ? <StepDots step={step.kind} /> : null}
+      {step.kind !== "contact" && step.kind !== "otherDevice" && step.kind !== "selfConsent" ? <StepDots step={step.kind} /> : null}
       {error ? <ErrorNotice>{tError(error)}</ErrorNotice> : null}
 
       {step.kind === "residency" ? (
@@ -236,11 +257,31 @@ export function GuestWizard({
         />
       ) : null}
 
+      {step.kind === "selfConsent" ? (
+        <FaceConsentStep
+          client={client}
+          guests={[step.guest]}
+          propertyName={portal?.property.name ?? ""}
+          roomCode={reservation.areaCode ?? undefined}
+          // 这里只送本人的同意；整间回到刷脸在下面 onFace 里判断
+          method="FACE"
+          groupNote={(reservation.guestCount ?? 2) > 1}
+          onFace={() => void afterSelfConsent()}
+          onPasscode={() => {
+            // 选了密码：后面的人不再问
+            rememberFaceIntent(reservation.id, false);
+            close();
+          }}
+          onTokenInvalid={onTokenInvalid}
+        />
+      ) : null}
+
       {step.kind === "selfie" ? (
         <SelfieStep
           client={client}
           guest={step.guest}
           onFinished={close}
+          onPassed={(g) => (askSelf ? setStep({ kind: "selfConsent", guest: g }) : close())}
           onRetakeDocument={(code) => {
             // 证件上没找到人脸也算一次“读不出”
             if (code === "DOCUMENT_UNREADABLE" && addUnreadable(step.guest.id) >= UNREADABLE_LIMIT) setStep({ kind: "contact" });
@@ -277,7 +318,7 @@ function resumeStep(g: Guest | null): Step {
   return { kind: "document", guest: g, residesInJapan: g.residesInJapan === true };
 }
 
-type DotStep = Exclude<Step["kind"], "contact" | "otherDevice">;
+type DotStep = Exclude<Step["kind"], "contact" | "otherDevice" | "selfConsent">;
 const ORDER: DotStep[] = ["residency", "document", "fields", "selfie"];
 
 function StepDots({ step }: { step: DotStep }) {

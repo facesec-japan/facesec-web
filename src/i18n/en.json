@@ -392,5 +392,7 @@
   "guest.setup.count": "Guests on the reservation: {n}",
   "guest.setup.countWrong": "If the number of guests or the dates are wrong, please contact your host.",
   "guest.list.noCount": "You can unlock the door once your host confirms the number of guests.",
-  "guest.list.someoneElse": "If someone else is staying"
+  "guest.list.someoneElse": "If someone else is staying",
+  "guest.faceConsent.group.title": "If anyone in your group does not agree",
+  "guest.faceConsent.group.body": "Everyone will use a passcode."
 }

@@ -392,5 +392,7 @@
   "guest.setup.count": "ご予約人数：{n}名",
   "guest.setup.countWrong": "人数や日程が違うときは、運営者にご連絡ください。",
   "guest.list.noCount": "運営者が人数を確認すると、ドアを開けられるようになります。",
-  "guest.list.someoneElse": "ほかに泊まる方がいるとき"
+  "guest.list.someoneElse": "ほかに泊まる方がいるとき",
+  "guest.faceConsent.group.title": "お一人でも同意しない方がいるとき",
+  "guest.faceConsent.group.body": "全員がパスコードで解錠します。"
 }

@@ -392,5 +392,7 @@
   "guest.setup.count": "预约人数：{n} 位",
   "guest.setup.countWrong": "人数或日期不对的话，请联系运营方。",
   "guest.list.noCount": "运营方确认人数以后，就可以开门了。",
-  "guest.list.someoneElse": "还有其他人入住时"
+  "guest.list.someoneElse": "还有其他人入住时",
+  "guest.faceConsent.group.title": "只要有一位不同意",
+  "guest.faceConsent.group.body": "全员都用密码开门。"
 }
