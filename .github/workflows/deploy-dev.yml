@@ -140,7 +140,9 @@ jobs:
           api=$(curl -s -o /dev/null -w '%{http_code}' "$WEB/v1/__no_such_path__" || true)
           case "$api" in 401|404) ;; *) echo "::error::/v1 经 CloudFront 没到 API（$api）"; exit 1 ;; esac
           # 第三方许可清单（/licenses 页读的）
-          curl -fsS "$WEB/third-party-licenses.txt" | head -1 | grep -q '^# Third-party licenses' || { echo "::error::/third-party-licenses.txt 不是许可清单"; exit 1; }
+          # 先存下来再看第一行（curl | head 在 pipefail 下 curl 会因为管道被关掉而报错，12/24 #52 部署时碰到）
+          curl -fsS "$WEB/third-party-licenses.txt" -o "$RUNNER_TEMP/tpl.txt" || { echo "::error::/third-party-licenses.txt 取不到"; exit 1; }
+          head -1 "$RUNNER_TEMP/tpl.txt" | grep -q '^# Third-party licenses' || { echo "::error::/third-party-licenses.txt 不是许可清单"; exit 1; }
           # 链接里有令牌：Referrer-Policy 必须是 no-referrer
           curl -sI "$WEB/" | grep -qi '^referrer-policy: *no-referrer' || { echo "::error::缺 Referrer-Policy: no-referrer"; exit 1; }
           echo "$WEB → 首页、/p、/host-entry 200；/v1 → $api；响应头 OK"
