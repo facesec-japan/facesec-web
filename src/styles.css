@@ -293,6 +293,8 @@ fieldset.segmented input {
   font-weight: 600;
 }
 .check input {
+  /* 被旁边的字挤扁（T20 验收：12×24）→ 不让它缩 */
+  flex: none;
   width: 24px;
   height: 24px;
   margin-top: 2px;
@@ -997,4 +999,28 @@ h2.title {
   .sk {
     animation: none;
   }
+}
+
+/* 流程里（卡片里）的整页提示不再套一层框（T20 验收 E4–E6） */
+.card .problem.card {
+  border: none;
+  box-shadow: none;
+  padding: 0;
+  background: transparent;
+}
+/* 房东首页「Airbnb で見る」点得到的地方 44 高 */
+.property-card a.small {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+
+/* 页脚「お困りのときは」的电话：点得到的地方 44 高，16px 粗体，带电话图标（T20 看 #44） */
+.help-phone a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  font-size: 16px;
+  font-weight: 700;
 }

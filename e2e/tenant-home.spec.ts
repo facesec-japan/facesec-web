@@ -23,6 +23,11 @@ test("房东首页 /t/{租户}：名称、介绍、全部物件（链接只用�
   await expect(page.getByTestId("operator")).toContainText("東京都台東区浅草");
   // 1.41.0：运营者每行有名目
   await expect(page.getByTestId("operator").getByText(d["portal.operator.representative"]!)).toBeVisible();
+  // 有了结构化的运营者，旧的自由文字不再出
+  await expect(page.getByTestId("operator")).not.toContainText("届出番号 M000000000");
+  // 页脚的电话 44 高
+  const help = page.locator(".help-phone a");
+  if (await help.count()) expect((await help.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   await expect(page.getByRole("link", { name: d["portal.managementLogin"] })).toHaveCount(0);
   await expect(page.getByText("Tech service by FaceSec")).toBeVisible();
   await page.screenshot({ path: "test-results/screens/ja-tenant-home.png", fullPage: true });

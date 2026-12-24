@@ -48,7 +48,8 @@ export function GuestList({
             <div className="slot-head">
               <span className="slot-name">{slotLabel(t, g, i)}</span>
               <span className={`badge badge-${(g?.status ?? "NOT_STARTED").toLowerCase()}`}>
-                {t(STATUS_KEY[g?.status ?? "NOT_STARTED"])}
+                {/* 比对两次不过（E5）：等运营者当面确认，不再出「続きから登録する」 */}
+                {g?.faceMatch === "FAILED" ? t("guest.status.waitOperator") : t(STATUS_KEY[g?.status ?? "NOT_STARTED"])}
               </span>
             </div>
             {g?.status === "FAILED" || g?.faceMatch === "FAILED" ? (

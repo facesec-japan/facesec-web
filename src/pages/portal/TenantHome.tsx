@@ -123,7 +123,8 @@ export function TenantHome({ slug }: { slug: string }) {
                 </a>
               </p>
             ) : null}
-            {tenant.legalInfo ? <SimpleMarkdown className="prose" text={tenant.legalInfo} /> : null}
+            {/* 有了结构化的运营者（1.41.0）就不再出旧的自由文字，免得同一件事写两遍、还可能对不上 */}
+            {tenant.legalInfo && !tenant.operator ? <SimpleMarkdown className="prose" text={tenant.legalInfo} /> : null}
           </section>
         ) : null}
 

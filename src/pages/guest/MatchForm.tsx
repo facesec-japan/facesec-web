@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Field } from "../../components/Field";
 import { ErrorNotice, InfoNotice } from "../../components/Notice";
 import { run, type ApiClient, type Schemas } from "../../lib/api";
@@ -16,10 +16,12 @@ interface Props {
   room: string | undefined;
   linkToken: string | undefined;
   onMatched: (t: GuestToken) => void;
+  /** 出了整页的错（预约已结束、链接锁了）：外面就不接物件介绍 */
+  onProblem?: (problem: boolean) => void;
 }
 
 /** 选入住日期 + 手机号后 4 位（或代表者姓名）对上预约；同房间同一天对上多个时再要确认码 */
-export function MatchForm({ client, property, portal, room, linkToken, onMatched }: Props) {
+export function MatchForm({ client, property, portal, room, linkToken, onMatched, onProblem }: Props) {
   const { t, tError } = useI18n();
   const [form, setForm] = useState<Form>(() => ({
     // 运营方发来的链接（带 t=）多半是提前几天打开的：不预填今天，免得没改日期就「找不到预约」（ISSUE-20261223-0630 第 1 项）
@@ -33,6 +35,9 @@ export function MatchForm({ client, property, portal, room, linkToken, onMatched
   const [problems, setProblems] = useState<FormProblem[]>([]);
   const [outcome, setOutcome] = useState<MatchOutcome | null>(null);
   const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    onProblem?.(outcome?.kind === "ended" || outcome?.kind === "linkLocked");
+  }, [outcome, onProblem]);
 
   const set = <K extends keyof Form>(k: K, v: Form[K]) => {
     setForm((f) => ({ ...f, [k]: v }));
