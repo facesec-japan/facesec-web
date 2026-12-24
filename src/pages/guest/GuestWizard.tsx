@@ -9,7 +9,7 @@ import { DocumentStep } from "./DocumentStep";
 import { FieldsStep } from "./FieldsStep";
 import { SelfieStep } from "./SelfieStep";
 import { TOKEN_INVALID_CODES } from "./session";
-import { addUnreadable, unreadableCount, UNREADABLE_LIMIT } from "./unreadable";
+import { addUnreadable, resetUnreadable, unreadableCount, UNREADABLE_LIMIT } from "./unreadable";
 
 type Reservation = Schemas["GuestReservation"];
 type Guest = Schemas["Guest"];
@@ -17,7 +17,10 @@ type DocAnalysis = Schemas["DocAnalysis"];
 type DocType = Schemas["DocType"];
 
 type Step =
-  | { kind: "residency" }
+  /** restartOf：从头再来（G13）时，选了住址才调 restart（在 G4 退出去的什么都没删） */
+  | { kind: "residency"; restartOf?: string }
+  /** G13 从头再来：说清楚会删掉什么、留下什么 */
+  | { kind: "restart"; guestId: string }
   /** guest 为 null：住址选了、住客还没建（真要传证件时才建，选错了能退回去，ISSUE-20261224-0953） */
   | { kind: "document"; guest: Guest | null; residesInJapan: boolean; reason?: string }
   | { kind: "fields"; guest: Guest; docType: DocType; analysis: DocAnalysis | null }
@@ -36,6 +39,7 @@ export function GuestWizard({
   onConsentOutdated,
   onTokenInvalid,
   onSwitchReservation,
+  restart,
 }: {
   client: ApiClient;
   reservation: Reservation;
@@ -47,10 +51,12 @@ export function GuestWizard({
   onTokenInvalid: () => void;
   /** E6 那屏也给「別の予約に切り替える」（ISSUE-20261224-0953：这台浏览器记着的那笔接不上时，要有出口） */
   onSwitchReservation?: () => void;
+  /** 一览里点「最初からやり直す」进来（G3 → G13） */
+  restart?: boolean;
 }) {
   const { t, tError, lang } = useI18n();
   const existing = guestId ? reservation.guests.find((g) => g.id === guestId) ?? null : null;
-  const [step, setStep] = useState<Step>(() => resumeStep(existing));
+  const [step, setStep] = useState<Step>(() => (restart && existing ? { kind: "restart", guestId: existing.id } : resumeStep(existing)));
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -63,9 +69,21 @@ export function GuestWizard({
   // 选「有／没有日本住址」时先不建住客：住址在平台上一建就改不了（证件种类跟着它），点错了就退不回去（ISSUE-20261224-0953 老板真机）。
   // 真要传第一张证件时才 POST /public/guest/guests；同一时间只建一次
   const creating = useRef<Promise<Guest | null> | null>(null);
-  function chooseResidency(residesInJapan: boolean) {
+  async function chooseResidency(residesInJapan: boolean) {
     setError(null);
     creating.current = null;
+    if (step.kind === "residency" && step.restartOf) {
+      // G13 之后：选了住址才真的清掉（CR-20261224-1028 POST …/restart）
+      setBusy(true);
+      const r = await run<Guest>(
+        client.POST("/public/guest/guests/{guestId}/restart", { params: { path: { guestId: step.restartOf } }, body: { residesInJapan } }),
+      );
+      setBusy(false);
+      if (!r.ok) return fail(r.code, r.status);
+      resetUnreadable(r.data.id);
+      setStep({ kind: "document", guest: r.data, residesInJapan });
+      return;
+    }
     setStep({ kind: "document", guest: null, residesInJapan });
   }
   function ensureGuest(residesInJapan: boolean): Promise<Guest | null> {
@@ -107,6 +125,7 @@ export function GuestWizard({
     setError(null);
     if (back.to === "list") onClose();
     else if (back.to === "residency") setStep({ kind: "residency" });
+    else if (back.to === "restart" && step.kind === "document" && step.guest) setStep({ kind: "restart", guestId: step.guest.id });
     else if (back.to === "document" && step.kind === "fields") setStep({ kind: "document", guest: step.guest, residesInJapan: step.guest.residesInJapan === true });
     else if (back.to === "fields" && step.kind === "selfie") {
       const g = step.guest;
@@ -124,8 +143,38 @@ export function GuestWizard({
         </button>
         <span className="muted">{title}</span>
       </div>
-      {step.kind !== "contact" && step.kind !== "otherDevice" ? <StepDots step={step.kind} /> : null}
+      {step.kind !== "contact" && step.kind !== "otherDevice" && step.kind !== "restart" ? <StepDots step={step.kind} /> : null}
       {error ? <ErrorNotice>{tError(error)}</ErrorNotice> : null}
+
+      {step.kind === "restart" ? (
+        // G13 从头再来（T20 `住客登记_退回和重来_v0.1.md` 第 3 节）：这里什么都不删，选了住址才删
+        <div data-testid="restart">
+          <h1 className="screen-title">{t("guest.restart.title", { who: title })}</h1>
+          <p>{t("guest.restart.lead")}</p>
+          <dl className="consent-summary">
+            <div>
+              <dt>{t("guest.restart.deleted.label")}</dt>
+              <dd>{t("guest.restart.deleted")}</dd>
+            </div>
+            <div>
+              <dt>{t("guest.restart.kept.label")}</dt>
+              <dd>{t("guest.restart.kept")}</dd>
+            </div>
+            <div>
+              <dt>{t("guest.restart.again.label")}</dt>
+              <dd>{t("guest.restart.again")}</dd>
+            </div>
+          </dl>
+          <div className="stack">
+            <button className="primary" type="button" onClick={() => setStep({ kind: "residency", restartOf: step.guestId })}>
+              {t("guest.restart.button")}
+            </button>
+            <button className="secondary" type="button" onClick={onClose}>
+              {t("guest.wizard.back")}
+            </button>
+          </div>
+        </div>
+      ) : null}
 
       {step.kind === "residency" ? (
         <div>
@@ -167,6 +216,7 @@ export function GuestWizard({
           analysis={step.analysis}
           onSaved={(g) => setStep({ kind: "selfie", guest: g })}
           onRetake={() => setStep({ kind: "document", guest: step.guest, residesInJapan: step.guest.residesInJapan === true })}
+          onWrongChoice={step.guest.canRestart === false ? undefined : () => setStep({ kind: "restart", guestId: step.guest.id })}
           onTokenInvalid={onTokenInvalid}
           onOtherDevice={otherDevice}
         />
@@ -233,9 +283,11 @@ export function GuestWizard({
 }
 
 /** 接着上次的地方：已确认字段且证件已被接受 → 自拍；否则 → 重拍证件 */
-/** 左上角「回上一步」去哪（T20 第 1 节的表）。传过证件以后回住址要从头再来（G13，等 CR-1028 的 restart），现在先回一览 */
-function backOf(step: Step): { to: "list" | "residency" | "document" | "fields"; label: MessageKey } {
+/** 左上角「回上一步」去哪（T20 `住客登记_退回和重来_v0.1.md` 第 1 节的表） */
+function backOf(step: Step): { to: "list" | "residency" | "document" | "fields" | "restart"; label: MessageKey } {
   if (step.kind === "document" && !step.guest) return { to: "residency", label: "guest.wizard.backToResidency" };
+  // 传过证件以后回住址：从头再来（G13，CR-1028）
+  if (step.kind === "document" && step.guest && step.guest.canRestart !== false) return { to: "restart", label: "guest.wizard.backToResidency" };
   if (step.kind === "fields") return { to: "document", label: "guest.doc.retake" };
   if (step.kind === "selfie") return { to: "fields", label: "guest.wizard.backToFields" };
   return { to: "list", label: "guest.wizard.back" };
@@ -248,7 +300,7 @@ function resumeStep(g: Guest | null): Step {
   return { kind: "document", guest: g, residesInJapan: g.residesInJapan === true };
 }
 
-type DotStep = Exclude<Step["kind"], "contact" | "otherDevice">;
+type DotStep = Exclude<Step["kind"], "contact" | "otherDevice" | "restart">;
 const ORDER: DotStep[] = ["residency", "document", "fields", "selfie"];
 
 function StepDots({ step }: { step: DotStep }) {

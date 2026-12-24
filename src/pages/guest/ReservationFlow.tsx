@@ -11,7 +11,7 @@ import { isAllDone, needsSetup } from "./progress";
 
 type Reservation = Schemas["GuestReservation"];
 
-type View = { kind: "auto" } | { kind: "setup" } | { kind: "list" } | { kind: "wizard"; guestId: string | null; index: number };
+type View = { kind: "auto" } | { kind: "setup" } | { kind: "list" } | { kind: "wizard"; guestId: string | null; index: number; restart?: boolean };
 
 interface Props {
   client: ApiClient;
@@ -101,6 +101,7 @@ export function ReservationFlow({ client, portal, onTokenInvalid, onConsentOutda
         reservation={reservation}
         guestId={effective.guestId}
         index={effective.index}
+        restart={effective.restart}
         onClose={() => {
           setView({ kind: "list" });
           void reload();
@@ -150,7 +151,7 @@ export function ReservationFlow({ client, portal, onTokenInvalid, onConsentOutda
     <GuestList
       reservation={reservation}
       timeZone={tz}
-      onOpenGuest={(guestId, index) => setView({ kind: "wizard", guestId, index })}
+      onOpenGuest={(guestId, index, opts) => setView({ kind: "wizard", guestId, index, restart: opts?.restart })}
       onEditSetup={() => setView({ kind: "setup" })}
       onRefresh={() => void reload()}
       onSwitchReservation={onSwitchReservation}

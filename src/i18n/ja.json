@@ -353,5 +353,22 @@
   "portal.operator.address": "所在地",
   "portal.operator.phone": "電話番号",
   "portal.operator.email": "メール",
-  "portal.operator.privacy": "プライバシーポリシー"
+  "portal.operator.privacy": "プライバシーポリシー",
+  "guest.status.started": "途中です",
+  "guest.list.elsewhere.restart": "別のブラウザまたは端末で始まっています。そちらで続けるか、ここで最初からやり直せます。",
+  "guest.list.elsewhere.link": "別のブラウザまたは端末で始まっています。運営者から届いたリンクを開くと、ここからやり直せます。",
+  "guest.list.faceFailed": "書類の写真と顔を照合できませんでした。運営者にご連絡ください。",
+  "guest.restart.button": "最初からやり直す",
+  "guest.restart.title": "{who}の登録を、最初からやり直しますか",
+  "guest.restart.lead": "住所の質問から、もう一度始めます。",
+  "guest.restart.deleted.label": "消えるもの",
+  "guest.restart.deleted": "この方の書類の写真と、入力した内容。元に戻せません",
+  "guest.restart.kept.label": "そのまま残るもの",
+  "guest.restart.kept": "ご予約と、ほかの方の登録",
+  "guest.restart.again.label": "もう一度必要なもの",
+  "guest.restart.again": "書類の撮影と、顔写真の撮影",
+  "guest.fields.wrongChoice": "住所の答えや書類をまちがえたとき",
+  "guest.problem.notOpen.title": "まだ登録を受け付けていません",
+  "guest.problem.notOpen.body": "この施設のオンライン登録は、現在準備中です。入力内容に問題はありません。",
+  "guest.problem.notOpen.next": "運営者にご連絡ください。準備が整うと、同じリンクから登録できます。"
 }

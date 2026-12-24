@@ -353,5 +353,22 @@
   "portal.operator.address": "地址",
   "portal.operator.phone": "电话",
   "portal.operator.email": "邮箱",
-  "portal.operator.privacy": "隐私政策"
+  "portal.operator.privacy": "隐私政策",
+  "guest.status.started": "登记到一半",
+  "guest.list.elsewhere.restart": "这位的登记是在别的浏览器或手机上开始的。可以回到那边继续，也可以在这里从头再来。",
+  "guest.list.elsewhere.link": "这位的登记是在别的浏览器或手机上开始的。打开运营方发给您的链接，就可以在这里从头再来。",
+  "guest.list.faceFailed": "证件照片和人脸没能对上。请联系运营方。",
+  "guest.restart.button": "从头再来",
+  "guest.restart.title": "{who}要从头登记吗？",
+  "guest.restart.lead": "从住址那一题重新开始。",
+  "guest.restart.deleted.label": "会删掉",
+  "guest.restart.deleted": "这位的证件照片和填的内容，找不回来",
+  "guest.restart.kept.label": "会留着",
+  "guest.restart.kept": "预约，和其他人的登记",
+  "guest.restart.again.label": "要重新做",
+  "guest.restart.again": "拍证件，拍人脸",
+  "guest.fields.wrongChoice": "住址或证件选错了",
+  "guest.problem.notOpen.title": "登记还没有开放",
+  "guest.problem.notOpen.body": "这家住处的线上登记还在准备中，您填的内容没有问题。",
+  "guest.problem.notOpen.next": "请联系房东。准备好以后，用同一个链接就能登记。"
 }

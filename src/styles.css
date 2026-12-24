@@ -1092,3 +1092,10 @@ h2.title {
   font-size: 16px;
   font-weight: 700;
 }
+
+/* G13 从头再来：两个钮上下排 */
+.wizard .stack {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+}

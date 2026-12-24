@@ -353,5 +353,22 @@
   "portal.operator.address": "Address",
   "portal.operator.phone": "Phone",
   "portal.operator.email": "Email",
-  "portal.operator.privacy": "Privacy policy"
+  "portal.operator.privacy": "Privacy policy",
+  "guest.status.started": "In progress",
+  "guest.list.elsewhere.restart": "This was started in another browser or on another device. Continue there, or start over here.",
+  "guest.list.elsewhere.link": "This was started in another browser or on another device. Open the link your host sent you to start over here.",
+  "guest.list.faceFailed": "We could not match your face with the ID photo. Please contact your host.",
+  "guest.restart.button": "Start over",
+  "guest.restart.title": "Start over for {who}?",
+  "guest.restart.lead": "You will start again from the address question.",
+  "guest.restart.deleted.label": "What will be deleted",
+  "guest.restart.deleted": "This guest’s ID photo and details. This cannot be undone.",
+  "guest.restart.kept.label": "What stays",
+  "guest.restart.kept": "Your reservation and the other guests’ registration",
+  "guest.restart.again.label": "What you will need again",
+  "guest.restart.again": "Photos of the ID and the face",
+  "guest.fields.wrongChoice": "Chose the wrong address or document?",
+  "guest.problem.notOpen.title": "Registration is not open yet",
+  "guest.problem.notOpen.body": "Online registration for this property is still being set up. Nothing is wrong with what you entered.",
+  "guest.problem.notOpen.next": "Please contact your host. Once it is ready, you can register from the same link."
 }
