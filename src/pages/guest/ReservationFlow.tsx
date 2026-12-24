@@ -127,22 +127,6 @@ export function ReservationFlow({ client, portal, onTokenInvalid, onConsentOutda
         roomCode={room}
         onTokenInvalid={onTokenInvalid}
         onSwitchReservation={onSwitchReservation}
-        onAddGuest={async () => {
-          const r = await run<Reservation>(
-            client.PATCH("/public/guest/reservation", { body: { guestCount: Math.max(reservation.guestCount ?? 0, reservation.guests.length) + 1 } }),
-          );
-          if (r.ok) {
-            apply(r);
-            setView({ kind: "list" });
-            window.scrollTo?.(0, 0);
-            return null;
-          }
-          if (TOKEN_INVALID_CODES.has(r.code) || r.status === 401) {
-            onTokenInvalid();
-            return null;
-          }
-          return r.code;
-        }}
       />
     );
   }
@@ -152,7 +136,6 @@ export function ReservationFlow({ client, portal, onTokenInvalid, onConsentOutda
       reservation={reservation}
       timeZone={tz}
       onOpenGuest={(guestId, index, opts) => setView({ kind: "wizard", guestId, index, restart: opts?.restart })}
-      onEditSetup={() => setView({ kind: "setup" })}
       onRefresh={() => void reload()}
       onSwitchReservation={onSwitchReservation}
     />

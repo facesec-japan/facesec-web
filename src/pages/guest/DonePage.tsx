@@ -24,7 +24,6 @@ export function DonePage({
   roomCode,
   onTokenInvalid,
   onSwitchReservation,
-  onAddGuest,
 }: {
   client: ApiClient;
   portal: Schemas["PropertyPortal"];
@@ -33,8 +32,6 @@ export function DonePage({
   roomCode: string | undefined;
   onTokenInvalid: () => void;
   onSwitchReservation?: () => void;
-  /** 「宿泊者を追加する」：人数 +1 回到一览（ISSUE-20261224-0953：一开始人数选少了，名簿要记全员） */
-  onAddGuest?: () => Promise<string | null>;
 }) {
   const { t } = useI18n();
   const site = useSite();
@@ -52,10 +49,9 @@ export function DonePage({
       <h1 className="screen-title">{t("guest.done.title")}</h1>
       <p>{t("guest.done.body")}</p>
       <ReservationSummary reservation={reservation} timeZone={timeZone} showDeadline={false} />
-      {/* 「N名とも登録済み」＋「宿泊者を追加」放在最上面（T20 第五次第 2 条，画板 G9、G10：老板就是在这里找第二个人） */}
+      {/* 「N名とも登録済み」放在最上面（T20 画板 G9、G10）。不放「宿泊者を追加」：人数按预约（CR-20261224-1247） */}
       <div className="done-count" data-testid="done-count">
         <span>{done === 1 ? t("guest.done.count.one") : done === 2 ? t("guest.done.count.two") : t("guest.done.count.many", { n: done })}</span>
-        {onAddGuest ? <AddGuest onAdd={onAddGuest} /> : null}
       </div>
       <DoorMethodCard
         client={client}
@@ -112,31 +108,3 @@ export function DonePage({
   );
 }
 
-function AddGuest({ onAdd }: { onAdd: () => Promise<string | null> }) {
-  const { t, tError } = useI18n();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  return (
-    <div className="add-guest">
-      <button
-        type="button"
-        className="secondary"
-        disabled={busy}
-        onClick={async () => {
-          setBusy(true);
-          setError(null);
-          const e = await onAdd();
-          setBusy(false);
-          if (e) setError(e);
-        }}
-      >
-        {t("guest.done.addGuest")}
-      </button>
-      {error ? (
-        <p className="error" role="alert">
-          {tError(error)}
-        </p>
-      ) : null}
-    </div>
-  );
-}
