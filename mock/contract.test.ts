@@ -134,7 +134,11 @@ describe("模拟服务器符合契约 1.8.0", () => {
     expect((await g("put", "/public/guest/guests/{guestId}/face-consent", `/public/guest/guests/${p.id}/face-consent`, { consent: false })).status).toBe(200);
 
     // 日本居住者：在留卡读不出 → 手填；住址必填
-    const j = (await g("post", "/public/guest/guests", "/public/guest/guests", { residesInJapan: true })).json;
+    // 1.42.0（CR-1702）：这个会话已经有本人 → 第二位要 consentByProxy（G4），没送 422 {byProxy: true}
+    const np = (await g("post", "/public/guest/guests", "/public/guest/guests", { residesInJapan: true })).json;
+    expect(np.error.code).toBe("CONSENT_REQUIRED");
+    expect(np.error.params.byProxy).toBe(true);
+    const j = (await g("post", "/public/guest/guests", "/public/guest/guests", { residesInJapan: true, consentByProxy: true })).json;
     const d2 = (await g("post", "/public/guest/guests/{guestId}/documents", `/public/guest/guests/${j.id}/documents`, { docType: "RESIDENCE_CARD", contentType: "image/jpeg" })).json;
     await fetch(d2.upload.url.replace(/^https?:\/\/[^/]+/, base), { method: "PUT", headers: d2.upload.headers, body: new Uint8Array([1]) });
     expect((await g("post", "/public/guest/documents/{documentId}/analyze", `/public/guest/documents/${d2.documentId}/analyze`)).json.error.code).toBe("DOCUMENT_UNREADABLE");

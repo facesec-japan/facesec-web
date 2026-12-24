@@ -2,7 +2,7 @@
 openapi: 3.1.0
 info:
   title: FaceSec Platform API
-  version: 1.41.0
+  version: 1.42.0
   summary: 无人值守门店与民宿平台的全部接口（公开、B 端、管理、平台、设备、回调）。
   description: |
     契约正本。分组文件（public / host / admin / platform / device / webhooks）由 scripts/bundle.mjs 合并成 dist/openapi.yaml。
@@ -1660,6 +1660,13 @@ paths:
                   description: 在日本有住址 → 驾照、个人编号卡正面或在留卡（图像比对后删除）；否则护照（存复印件）
                 terminalLanguage:
                   $ref: "#/components/schemas/TerminalLanguage"
+                consentByProxy:
+                  type: boolean
+                  default: false
+                  description: |
+                    1.42.0（CR-20261224-1702，发22）。这个会话名下**现在没有本人**（它加的、非代勾、还在的住客）→ 这位就是本人，必须 false，
+                    而且这个会话要已经同意现行同意书，否则 422 CONSENT_REQUIRED {version}。已经有本人 → 这位是替别人登记，必须 true
+                    （页面 G4 勾了「本人の同意を得た」才送），没送 → 422 CONSENT_REQUIRED {version, byProxy: true}，页面出 G4。
       responses:
         "201":
           description: OK
@@ -1672,7 +1679,7 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
         "422":
-          description: GUEST_LIMIT_REACHED、CONSENT_REQUIRED
+          description: GUEST_LIMIT_REACHED、CONSENT_REQUIRED（params.byProxy=true＝要先勾 G4）
           content:
             application/json:
               schema:
@@ -4193,6 +4200,7 @@ components:
           $ref: "#/components/schemas/Lang"
         consentRequired:
           type: boolean
+          description: 1.42.0 起按**这个会话（这台手机）**算：这个会话还没同意现行版本的同意书（CR-20261224-1702）。以前是整笔预约。换版以后又是 true；已登记完的住客不回头要求
         checkInGuide:
           type: string
           description: 入住须知（到场 Check-in 指引）
@@ -4360,6 +4368,26 @@ components:
             - $ref: "#/components/schemas/GuestFaceConsent"
             - type: "null"
           description: 把脸登记到终端的同意（G8b，1.41.0，CR-20261224-0047）。null＝没同意过（老数据也是 null）。和 G2（证件比对）分开
+        consent:
+          description: |
+            1.42.0（CR-20261224-1702）。这位住客的同意书（G2）是谁、什么时候同意的。**只在后台、房东接口里回**，住客接口不回。
+            byProxy：false＝本人勾的，true＝同住的人代勾（勾了「本人の同意を得た」），null＝不知道（1.42.0 以前的老数据，从预约那条补的）。
+          oneOf:
+            - type: object
+              required:
+                - version
+                - consentedAt
+                - byProxy
+              properties:
+                version:
+                  type: string
+                consentedAt:
+                  $ref: "#/components/schemas/Timestamp"
+                byProxy:
+                  type:
+                    - boolean
+                    - "null"
+            - type: "null"
         canContinue:
           type: boolean
           description: |

@@ -426,5 +426,12 @@
   "guest.share.text": "这是 {property} 的住客登记。请用自己的手机打开并登记。开头要填预订人手机号的最后 4 位。",
   "guest.list.eachRegisters": "入住的每个人都要登记。",
   "guest.faceConsent.group.title": "只要有一位不同意",
-  "guest.faceConsent.group.body": "全员都用密码开门。"
+  "guest.faceConsent.group.body": "全员都用密码开门。",
+  "guest.proxy.title": "登记{who}",
+  "guest.proxy.lead": "在这里替小孩或没有手机的人登记。",
+  "guest.proxy.agree": "我已向这位住客说明“个人信息的处理”，并得到了同意",
+  "guest.proxy.agree.child": "小孩的话，是监护人的同意。",
+  "guest.proxy.readAgain": "再看一遍内容",
+  "guest.proxy.residency": "这位住客在日本有住址吗？",
+  "guest.proxy.needCheck": "请先得到同意，再继续"
 }
