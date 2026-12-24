@@ -703,7 +703,8 @@ test.describe("住客页的分支（ja）", () => {
     await expect(page.getByTestId("setup-count")).toHaveCount(0);
     await page.getByLabel(d["guest.setup.consent.agree"]!).check();
     await page.getByRole("button", { name: d["guest.setup.submitAgree"] }).click();
-    await expect(page.getByText(d["guest.list.noCount"]!)).toBeVisible();
+    // 还没登记：「泊まる方は、お一人ずつ登録が必要です。」
+    await expect(page.getByTestId("list-sub")).toHaveText(d["guest.list.eachRegisters"]!);
     await page.getByRole("button", { name: d["guest.list.start"] }).click();
     await page.getByRole("button", { name: d["guest.residency.no"] }).click();
     await page.getByTestId("doc-input").setInputFiles(DOC);
@@ -715,6 +716,8 @@ test.describe("住客页的分支（ja）", () => {
     await expect(page.getByTestId("guest-list")).toBeVisible();
     await expect(page.locator(".guest-slots li")).toHaveCount(2);
     await expect(page.locator(".guest-slots li").nth(1)).toContainText(d["guest.list.someoneElse"]!);
+    // 登记完了：「準備ができると、このページにドアの開け方が表示されます。」
+    await expect(page.getByTestId("list-sub")).toHaveText(d["guest.list.noCount"]!);
   });
 
   test("自拍那一步回上一步：「内容の確認に戻る」，填好的还在；换一步回到最上面", async ({ page }) => {
@@ -787,6 +790,8 @@ test.describe("住客页的分支（ja）", () => {
     await page.getByLabel(d["guest.setup.consent.agree"]!).check();
     await page.getByRole("button", { name: d["guest.setup.submitAgree"] }).click();
     await expect(page.getByTestId("guest-list").getByRole("heading", { level: 1 })).toHaveText(fill(d["guest.list.titleCount"]!, { n: 2 }));
+    // 进一览时在最上面（T20 第八次第 1 条）
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
     await expect(page.getByTestId("list-sub")).toHaveText(d["guest.list.sub"]!);
     // リンクを送る（这个浏览器没有分享 → 复制）
     await page.getByTestId("share-link").getByRole("button", { name: d["guest.share.button"] }).click();
@@ -796,6 +801,9 @@ test.describe("住客页的分支（ja）", () => {
     await registerOn(page, "SAMPLE A", false);
     await expect(page.getByTestId("guest-list").getByRole("heading", { level: 1 })).toHaveText(d["guest.list.mineDone"]!);
     await expect(page.getByTestId("list-sub")).toHaveText(d["guest.list.remaining.one"]!);
+    // 自己登完：下一位的「登録する」是白底，「リンクを送る」是绿色（T20 第八次随手 4）
+    await expect(page.getByRole("button", { name: d["guest.list.start"] })).toHaveClass(/secondary/);
+    await expect(page.getByTestId("share-link").getByRole("button")).toHaveClass(/primary/);
     await shot(page, "ja-g3-mine-done");
     // 手机 B 登记自己 → 全员完成
     const ctxB = await browser.newContext({ locale: "ja-JP" });

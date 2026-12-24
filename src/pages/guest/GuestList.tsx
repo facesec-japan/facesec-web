@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useI18n, type MessageKey } from "../../i18n";
 import type { Schemas } from "../../lib/api";
 import { ReservationSummary } from "./ReservationSummary";
@@ -40,6 +40,10 @@ export function GuestList({
   const mineDone = reservation.guests.some((g) => isGuestDone(g) && !!g.fields && "fullName" in g.fields);
   const count = reservation.guestCount;
   const left = count == null ? null : Math.max(0, count - doneCount(reservation));
+  // 进一览时回到最上面（同意以后停在页面下半截，标题看不到：T20 第八次第 1 条）
+  useEffect(() => {
+    window.scrollTo?.(0, 0);
+  }, []);
   // 下一个要登记的：第一个没做完的已添加住客，否则第一个空格
   const next = slots.findIndex((g) => g === null || (!isGuestDone(g) && g.status !== "FAILED"));
 
@@ -51,7 +55,7 @@ export function GuestList({
       </h1>
       <p data-testid="list-sub">
         {count == null
-          ? t("guest.list.noCount")
+          ? t(mineDone ? "guest.list.noCount" : "guest.list.eachRegisters")
           : mineDone && left
             ? t(left === 1 ? "guest.list.remaining.one" : "guest.list.remaining.many", { k: left })
             : t("guest.list.sub")}
@@ -71,7 +75,8 @@ export function GuestList({
             {g?.status === "FAILED" || g?.faceMatch === "FAILED" ? (
               <p className="muted">{t("guest.contactOperator")}</p>
             ) : g && isGuestDone(g) ? null : (
-              <button className={i === next ? "primary" : "secondary"} type="button" onClick={() => onOpenGuest(g?.id ?? null, i)}>
+              // 自己登记完了：下一位的钮不再是绿色大钮（不像要他接着按），绿色给「リンクを送る」（T20 第八次随手 4）
+              <button className={i === next && !mineDone ? "primary" : "secondary"} type="button" onClick={() => onOpenGuest(g?.id ?? null, i)}>
                 {g ? t("guest.list.continue") : t("guest.list.start")}
               </button>
             )}
@@ -84,7 +89,7 @@ export function GuestList({
           {t("common.refresh")}
         </button>
       </div>
-      <ShareLink propertyName={propertyName} />
+      <ShareLink propertyName={propertyName} primary={mineDone} />
       {onSwitchReservation ? <SwitchReservation onSwitch={onSwitchReservation} /> : null}
     </section>
   );
@@ -94,7 +99,7 @@ export function GuestList({
  * 「ご一緒の方は、ご自分のスマートフォンで」＋「リンクを送る」（T20 第 2 节）：同住的人用同一个链接各自登记（老板 12/24 12:46）。
  * 手机自己的分享；没有的浏览器改成复制。分享的是这台手机打开的网址（带 t= 的照带）；话里不写手机号，只说会问什么。
  */
-function ShareLink({ propertyName }: { propertyName: string }) {
+function ShareLink({ propertyName, primary }: { propertyName: string; primary: boolean }) {
   const { t } = useI18n();
   const [copied, setCopied] = useState(false);
   async function send() {
@@ -120,7 +125,7 @@ function ShareLink({ propertyName }: { propertyName: string }) {
     <div className="share-link" data-testid="share-link">
       <h2>{t("guest.share.title")}</h2>
       <p className="muted">{t("guest.share.body")}</p>
-      <button type="button" className="secondary" onClick={() => void send()}>
+      <button type="button" className={primary ? "primary" : "secondary"} onClick={() => void send()}>
         {t("guest.share.button")}
       </button>
       {copied ? (
