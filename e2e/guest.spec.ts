@@ -1124,6 +1124,8 @@ test.describe("住客页的分支（ja）", () => {
     await page.getByRole("button", { name: d["guest.selfie.start"] }).click();
     await page.getByRole("button", { name: d["guest.selfie.mockDone"] }).click();
     await agreeFace(page, d);
+    // 回到一览（登记结束时会退掉自己压的那层历史，等它退完再 reload）
+    await expect(page.getByTestId("guest-list")).toBeVisible();
     // 页面忘了谁是本人（令牌还在）
     await page.evaluate(() => {
       for (const k of Object.keys(localStorage)) {
@@ -1148,6 +1150,60 @@ test.describe("住客页的分支（ja）", () => {
     await page.getByTestId("doc-input").setInputFiles(DOC);
     await page.getByRole("button", { name: d["guest.doc.use"] }).click();
     await expect(page.getByRole("heading", { name: d["guest.fields.title"] })).toBeVisible();
+  });
+
+  test("G4：页面记着的「本人」平台不认（T4 #500 回 400 self_first）→ 忘掉，照本人再送一次", async ({ page, browser, request }) => {
+    await request.post("http://localhost:4020/__guest-count", { data: { phoneLast4: "1234", count: 2 } });
+    // 手机 B 先登记自己（传了证件就建好了住客）
+    const ctxB = await browser.newContext({ locale: "ja-JP" });
+    const b = await ctxB.newPage();
+    await b.goto("/p/demo?room=101");
+    await b.getByLabel(d["guest.match.phoneLast4"]!, { exact: true }).fill("1234");
+    await b.getByRole("button", { name: d["guest.match.submit"] }).click();
+    await agreeG2(b, d);
+    await b.getByRole("button", { name: d["guest.list.start"] }).first().click();
+    await chooseResidency(b, d);
+    await b.getByTestId("doc-input").setInputFiles(DOC);
+    await b.getByRole("button", { name: d["guest.doc.use"] }).click();
+    await expect(b.getByRole("heading", { name: d["guest.fields.title"] })).toBeVisible();
+    const other = await b.evaluate(() => {
+      for (const k of Object.keys(localStorage)) {
+        const v = JSON.parse(localStorage.getItem(k) ?? "null");
+        if (v && typeof v === "object" && typeof v.principalGuestId === "string") return v.principalGuestId as string;
+      }
+      return null;
+    });
+    expect(other).not.toBeNull();
+    await ctxB.close();
+    // 手机 A：页面错记成「本人是 B 那位」→ 出 G4；平台说 A 还没有本人 → 照本人再送，能往下走
+    await page.goto("/p/demo?room=101");
+    await page.getByLabel(d["guest.match.phoneLast4"]!, { exact: true }).fill("1234");
+    await page.getByRole("button", { name: d["guest.match.submit"] }).click();
+    await agreeG2(page, d);
+    await page.evaluate((id) => {
+      for (const k of Object.keys(localStorage)) {
+        if (!k.startsWith("fs.guest.")) continue;
+        const v = JSON.parse(localStorage.getItem(k) ?? "null");
+        if (v && typeof v === "object" && typeof v.token === "string") localStorage.setItem(k, JSON.stringify({ ...v, principalGuestId: id }));
+      }
+    }, other);
+    await page.reload();
+    await page.getByRole("button", { name: d["guest.list.start"] }).first().click();
+    await expect(page.getByTestId("proxy")).toBeVisible();
+    await chooseResidency(page, d);
+    await page.getByTestId("doc-input").setInputFiles(DOC);
+    await page.getByRole("button", { name: d["guest.doc.use"] }).click();
+    await expect(page.getByRole("heading", { name: d["guest.fields.title"] })).toBeVisible();
+    // 记住的本人换成了这位（再加的人才出 G4）
+    const mine = await page.evaluate(() => {
+      for (const k of Object.keys(localStorage)) {
+        const v = JSON.parse(localStorage.getItem(k) ?? "null");
+        if (v && typeof v === "object" && typeof v.principalGuestId === "string") return v.principalGuestId as string;
+      }
+      return null;
+    });
+    expect(mine).not.toBeNull();
+    expect(mine).not.toBe(other);
   });
 
   test("切换语言：页面马上换，已填的不丢", async ({ page }) => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { hasPrincipalHere, needsProxyConsent } from "./proxy";
+import { hasPrincipalHere, needsProxyConsent, selfFirst } from "./proxy";
 
 describe("G4 替别人登记（CR-20261224-1702）", () => {
   const guests = [{ id: "a" }, { id: "b" }];
@@ -20,5 +20,13 @@ describe("G4 替别人登记（CR-20261224-1702）", () => {
     expect(needsProxyConsent("CONSENT_REQUIRED", { version: "1.3" })).toBe(false);
     expect(needsProxyConsent("CONSENT_REQUIRED", { version: "1.3", byProxy: false })).toBe(false);
     expect(needsProxyConsent("GUEST_LIMIT_REACHED", { byProxy: true })).toBe(false);
+  });
+
+  it("平台说这个会话还没有本人（T4 #500：400 VALIDATION_FAILED consentByProxy／self_first）", () => {
+    expect(selfFirst("VALIDATION_FAILED", [{ path: "consentByProxy", code: "self_first" }])).toBe(true);
+    expect(selfFirst("VALIDATION_FAILED", [{ path: "body.consentByProxy", code: "self_first" }])).toBe(true);
+    expect(selfFirst("VALIDATION_FAILED", [{ path: "isPrimary", code: "primary_exists" }])).toBe(false);
+    expect(selfFirst("VALIDATION_FAILED", undefined)).toBe(false);
+    expect(selfFirst("CONSENT_REQUIRED", [{ path: "consentByProxy", code: "self_first" }])).toBe(false);
   });
 });

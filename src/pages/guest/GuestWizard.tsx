@@ -12,7 +12,7 @@ import { everyoneAgreed, rememberFaceIntent } from "./faceConsent";
 import { usePortal } from "./portalContext";
 import { isGuestDone } from "./progress";
 import { FieldsStep } from "./FieldsStep";
-import { hasPrincipalHere, needsProxyConsent } from "./proxy";
+import { hasPrincipalHere, needsProxyConsent, selfFirst } from "./proxy";
 import { SelfieStep } from "./SelfieStep";
 import { TOKEN_INVALID_CODES } from "./session";
 import { addUnreadable, resetUnreadable, unreadableCount, UNREADABLE_LIMIT } from "./unreadable";
@@ -117,11 +117,20 @@ export function GuestWizard({
     creating.current ??= (async () => {
       setBusy(true);
       const isPrimary = index === 0 && !reservation.guests.some((g) => g.isPrimary);
-      const r = await run<Guest>(
-        client.POST("/public/guest/guests", {
-          body: { isPrimary, residesInJapan, terminalLanguage: terminalLanguageForPage(lang), ...(proxy ? { consentByProxy: true } : {}) },
-        }),
-      );
+      const add = (byProxy: boolean) =>
+        run<Guest>(
+          client.POST("/public/guest/guests", {
+            body: { isPrimary, residesInJapan, terminalLanguage: terminalLanguageForPage(lang), ...(byProxy ? { consentByProxy: true } : {}) },
+          }),
+        );
+      let asProxy = proxy;
+      let r = await add(asProxy);
+      if (!r.ok && asProxy && selfFirst(r.code, r.fields)) {
+        // 页面记着的本人，平台说已经不算这个会话的本人了（比如被别的手机接过去）：忘掉，这位照本人再送一次
+        onPrincipal?.(null);
+        asProxy = false;
+        r = await add(false);
+      }
       setBusy(false);
       if (!r.ok) {
         creating.current = null;
@@ -135,7 +144,7 @@ export function GuestWizard({
         fail(r.code, r.status);
         return null;
       }
-      if (!proxy) onPrincipal?.(r.data.id);
+      if (!asProxy) onPrincipal?.(r.data.id);
       setStep((s) => (s.kind === "document" ? { ...s, guest: r.data } : s));
       return r.data;
     })();

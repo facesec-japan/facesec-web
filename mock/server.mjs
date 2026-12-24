@@ -492,13 +492,13 @@ async function handle(req, res) {
     if (p === "/v1/public/guest/guests" && req.method === "POST") {
       const b = await readJson(req);
       if (state.sessionConsent.get(tok) !== state.consentVersion) return err(res, 422, "CONSENT_REQUIRED", { version: state.consentVersion });
-      // 没有人数（日历读进来的）：照样能登记，不设上限（CR-1247 第 4 条）
-      if (r.guestCount != null && r.guests.length >= r.guestCount) return err(res, 422, "GUEST_LIMIT_REACHED", { guestCount: r.guestCount });
       // 1.42.0（CR-1702）：这个会话名下现在有没有本人（它加的、不是代勾的、还在的住客）。有 → 这位是替别人登记，要 consentByProxy: true
       const hasPrincipal = r.guests.some((x) => x.createdBy === tok && x.consentByProxy === false);
       if (hasPrincipal && b.consentByProxy !== true) return err(res, 422, "CONSENT_REQUIRED", { version: state.consentVersion, byProxy: true });
-      // 没有本人却说代勾：平台的回法还没定（问了 T4），模拟服务器先照「byProxy: false」回
-      if (!hasPrincipal && b.consentByProxy === true) return err(res, 422, "CONSENT_REQUIRED", { version: state.consentVersion, byProxy: false });
+      // 没有本人却说代勾：照 T4 #500 回 400（先查本人、后查人数，和 #500 一样）
+      if (!hasPrincipal && b.consentByProxy === true) return err(res, 400, "VALIDATION_FAILED", {}, [{ path: "consentByProxy", code: "self_first" }]);
+      // 没有人数（日历读进来的）：照样能登记，不设上限（CR-1247 第 4 条）
+      if (r.guestCount != null && r.guests.length >= r.guestCount) return err(res, 422, "GUEST_LIMIT_REACHED", { guestCount: r.guestCount });
       const g = {
         id: randomUUID(),
         isPrimary: Boolean(b.isPrimary) && !r.guests.some((x) => x.isPrimary),
