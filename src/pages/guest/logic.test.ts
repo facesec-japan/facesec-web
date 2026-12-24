@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildMatchBody, interpretMatch, normalizePhone, parseLinkToken, parseRoom, validateMatch, type MatchForm } from "./matchLogic";
+import { buildMatchBody, interpretMatch, LINK_TOKEN_SKIPS_DATE, normalizePhone, parseLinkToken, parseRoom, validateMatch, type MatchForm } from "./matchLogic";
 import { guestSlots, isAllDone, needsSetup } from "./progress";
 import { initialForm, nationalityDefaulted, toFields, validateFields } from "./FieldsStep";
 import { loadSession, loadToken, sessionKey } from "./session";
@@ -43,7 +43,9 @@ describe("对预约", () => {
 
   it("请求体：带房间和重发参数，只在要确认码时带确认码", () => {
     expect(buildMatchBody(form({ confirmationCode: "HM1" }), { room: "101" }, false)).toEqual({ checkInDate: "2026-12-01", phoneLast4: "1234", room: "101" });
+    // 带 t= 不问日期要等 platform #463（LINK_TOKEN_SKIPS_DATE），关着时照旧带日期
     expect(buildMatchBody(form({ confirmationCode: " HM1 " }), { linkToken: "t1" }, true)).toEqual({
+      ...(LINK_TOKEN_SKIPS_DATE ? {} : { checkInDate: "2026-12-01" }),
       phoneLast4: "1234",
       confirmationCode: "HM1",
       linkToken: "t1",

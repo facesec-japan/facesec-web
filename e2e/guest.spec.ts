@@ -154,10 +154,14 @@ test.describe("住客页的分支（ja）", () => {
     await expect(page.getByRole("heading", { name: d["guest.done.title"] })).toBeVisible();
   });
 
-  test("运营方发的链接（带 t=）：不问入住日期，后 4 位就能对上（1.41.0，CR-20261224-0044）", async ({ page }) => {
+  test("运营方发的链接（带 t=）：入住日期不预填今天，要住客自己选（不问日期要等 platform #463，LINK_TOKEN_SKIPS_DATE）", async ({ page }) => {
     await page.goto("/p/demo?room=101&t=LINKTOKEN0001");
-    await expect(page.getByLabel(d["guest.match.checkInDate"]!, { exact: true })).toHaveCount(0);
+    const date = page.getByLabel(d["guest.match.checkInDate"]!, { exact: true });
+    await expect(date).toHaveValue("");
     await page.getByLabel(d["guest.match.phoneLast4"]!, { exact: true }).fill("1234");
+    await page.getByRole("button", { name: d["guest.match.submit"] }).click();
+    await expect(page.getByText(d["guest.match.checkInDate.invalid"]!)).toBeVisible();
+    await date.fill(new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10));
     await page.getByRole("button", { name: d["guest.match.submit"] }).click();
     await expect(page.getByLabel(d["guest.setup.consent.agree"]!)).toBeVisible();
     await page.evaluate(() => localStorage.clear());
@@ -598,6 +602,7 @@ test.describe("住客页的分支（ja）", () => {
   test("別の予約に切り替える：问一次 → 回到对预约（带 t= 的从地址拿掉）→ 再对上前一笔能接着做", async ({ page, request }) => {
     await request.post("http://localhost:4020/__guest-count", { data: { phoneLast4: "1234", count: 2 } });
     await page.goto("/p/demo?room=101&t=LINKTOKEN0001");
+    await page.getByLabel(d["guest.match.checkInDate"]!, { exact: true }).fill(new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10));
     await page.getByLabel(d["guest.match.phoneLast4"]!, { exact: true }).fill("1234");
     await page.getByRole("button", { name: d["guest.match.submit"] }).click();
     await page.getByLabel(d["guest.setup.consent.agree"]!).check();
