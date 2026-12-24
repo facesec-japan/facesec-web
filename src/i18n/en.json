@@ -424,5 +424,7 @@
   "guest.share.button": "Send the link",
   "guest.share.copied": "Link copied. Paste it into a message to send it.",
   "guest.share.text": "Guest registration for {property}. Please open this on your own phone and register. You will first enter the last 4 digits of the phone number of the person who booked.",
-  "guest.list.eachRegisters": "Everyone staying needs to register."
+  "guest.list.eachRegisters": "Everyone staying needs to register.",
+  "guest.faceConsent.group.title": "If anyone in your group does not agree",
+  "guest.faceConsent.group.body": "Everyone will use a passcode."
 }

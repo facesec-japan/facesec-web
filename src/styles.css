@@ -1055,45 +1055,37 @@ h2.title {
   font-size: 15px;
   margin: 8px 0 0;
 }
-
 /* 「別の予約を登録する」：页面最下面，不抢主按钮 */
 .switch-reservation {
   margin-top: 16px;
   text-align: center;
 }
-
 .switch-reservation.notice {
   text-align: left;
 }
-
 .switch-reservation .stack {
   display: grid;
   gap: 8px;
   margin-top: 8px;
 }
-
 /* 房东首页「← 登録に戻る」（ISSUE-0953）；点得到的地方 44 高（T20 第五次第 5 条） */
 .back-step {
   margin: 0 0 4px;
 }
-
 .back-step a,
 .back-step .link {
   display: inline-flex;
   align-items: center;
   min-height: 44px;
 }
-
 /* 登记每一步最下面「あとで続ける（一覧に戻る）」 */
 .later {
   margin-top: 16px;
   text-align: center;
 }
-
 .later .link {
   min-height: 44px;
 }
-
 /* 完成页：人数＋「宿泊者を追加」放上面一行；最下面两行普通的字（T20 第五次，画板 G9、G10） */
 .done-count {
   display: flex;
@@ -1104,56 +1096,46 @@ h2.title {
   margin: 8px 0 16px;
   font-weight: 700;
 }
-
 .add-guest {
   display: grid;
   gap: 4px;
 }
-
 .add-guest button {
   min-height: 44px;
   padding: 0 16px;
   width: auto;
 }
-
 .done-links {
   margin-top: 24px;
   text-align: center;
 }
-
 .done-links .switch-reservation {
   margin-top: 0;
 }
-
 .other-properties {
   margin: 0;
   text-align: center;
 }
-
 .other-properties a {
   display: inline-flex;
   align-items: center;
   min-height: 44px;
 }
-
 /* G13 从头再来：两个钮上下排 */
 .wizard .stack {
   display: grid;
   gap: 8px;
   margin-top: 12px;
 }
-
 /* 第三方许可页（T20 P5） */
 .license-list {
   list-style: none;
   margin: 12px 0 0;
   padding: 0;
 }
-
 .license-list li {
   border-bottom: 1px solid #ebeef5;
 }
-
 .license-list summary {
   display: flex;
   justify-content: space-between;
@@ -1162,16 +1144,13 @@ h2.title {
   align-items: center;
   cursor: pointer;
 }
-
 .license-list .pkg {
   overflow-wrap: anywhere;
 }
-
 .license-list .lic {
   flex: none;
   font-size: 14px;
 }
-
 .license-text {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -1182,31 +1161,34 @@ h2.title {
   max-height: 50vh;
   overflow: auto;
 }
-
 .licenses-link {
   margin-top: 16px;
   text-align: center;
   font-size: 14px;
 }
-
 .licenses-link a {
   display: inline-flex;
   align-items: center;
   min-height: 44px;
 }
-
 /* 一览下面「ご一緒の方は、ご自分のスマートフォンで」＋「リンクを送る」（T20 第 2 节） */
 .share-link {
   margin-top: 20px;
   padding-top: 16px;
   border-top: 1px solid #ebeef5;
 }
-
 .share-link h2 {
   font-size: 16px;
   margin: 0 0 4px;
 }
-
 .share-link button {
   width: 100%;
+}
+
+/* 登记流程卡片里的 G8b 单人版：不再套一层卡片 */
+.wizard .face-consent.card {
+  border: none;
+  box-shadow: none;
+  padding: 0;
+  background: transparent;
 }

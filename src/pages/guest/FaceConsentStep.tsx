@@ -51,6 +51,7 @@ export function FaceConsentStep({
   propertyName,
   roomCode,
   method,
+  groupNote,
   onFace,
   onPasscode,
   onTokenInvalid,
@@ -62,6 +63,8 @@ export function FaceConsentStep({
   roomCode: string | undefined;
   /** 现在的开门方式：不是 FACE 时同意完了再改成 FACE */
   method: string;
+  /** 单人版（自拍完马上问本人）且同住不止一位：写「お一人でも同意しない方がいるとき、全員がパスコードで解錠します」 */
+  groupNote?: boolean;
   onFace: () => void;
   onPasscode: () => void;
   onTokenInvalid: () => void;
@@ -162,6 +165,10 @@ export function FaceConsentStep({
       ) : guests.length > 1 ? (
         <InfoNotice>
           <strong>{t("guest.faceConsent.forOthers.title")}</strong> {t("guest.faceConsent.forOthers.body")}
+        </InfoNotice>
+      ) : groupNote ? (
+        <InfoNotice>
+          <strong>{t("guest.faceConsent.group.title")}</strong> {t("guest.faceConsent.group.body")}
         </InfoNotice>
       ) : null}
       {error ? (
