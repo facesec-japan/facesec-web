@@ -182,19 +182,42 @@ export function buildBom(i: BuildInput): BuildResult {
   };
 }
 
+/** 第三方许可清单的固定说明：中文给内部核对，英文给页面（许可证原文本来是英文；T7 12/24 09:37） */
+export type NoticeLang = "zh" | "en";
+const NOTICE_TEXT: Record<NoticeLang, { title: (name: string, version: string) => string; count: (n: number) => string; noText: string; textAt: string; unstated: string; sep: string }> = {
+  zh: {
+    title: (n, v) => `# 第三方许可（${n} ${v}）`,
+    count: (n) => `生产依赖 ${n} 个，从 SBOM 生成（scripts/sbom/sbom-cli.ts）。`,
+    noText: "包里没有许可证文件",
+    textAt: "许可证原文：",
+    unstated: "（没写）",
+    sep: "；",
+  },
+  en: {
+    title: (n, v) => `# Third-party licenses (${n} ${v})`,
+    count: (n) => `${n} production dependencies, generated from the SBOM.`,
+    noText: "No license file in the package",
+    textAt: "License text: ",
+    unstated: "(not stated)",
+    sep: "; ",
+  },
+};
+
 /** 第三方许可清单（Markdown）：生产依赖（本机装了的），每个一节：名字、版本、许可证、许可证原文（包里没有原文的，附 SPDX 的原文地址） */
-export function notices(bom: Bom, readLicenseText: (name: string, version: string) => string | undefined): string {
+export function notices(bom: Bom, readLicenseText: (name: string, version: string) => string | undefined, lang: NoticeLang = "zh"): string {
+  const T = NOTICE_TEXT[lang];
   const libs = bom.components.filter(
     (c) => c.type === "library" && c.scope === "required" && !(c.properties ?? []).some((p) => p.name === "facesec:installed" && p.value === "false"),
   );
-  const lic = (c: CdxComponent) => (c.licenses ?? []).map((l) => ("expression" in l ? l.expression : l.license.name)).join(" ") || "（没写）";
-  const out = [`# 第三方许可（${bom.metadata.component.name} ${bom.metadata.component.version}）`, "", `生产依赖 ${libs.length} 个，从 SBOM 生成（scripts/sbom/sbom-cli.ts）。`, ""];
+  const lic = (c: CdxComponent) => (c.licenses ?? []).map((l) => ("expression" in l ? l.expression : l.license.name)).join(" ") || T.unstated;
+  const out = [T.title(bom.metadata.component.name, bom.metadata.component.version), "", T.count(libs.length), ""];
   for (const c of libs) {
     const text = readLicenseText(c.name, c.version)?.trim();
     // 包里没带许可证文件、但写了标准 SPDX 许可证的：附上 SPDX 的原文地址
     const ids = (c.licenses ?? []).flatMap((l) => ("expression" in l ? l.expression.replace(/[()]/g, " ").split(/\s+/).filter((t) => t && !/^(AND|OR|WITH)$/.test(t)) : []));
-    const spdx = ids.length ? `；许可证原文：${ids.map((id) => `https://spdx.org/licenses/${id}.html`).join("、")}` : "";
-    out.push(`## ${c.name}@${c.version} — ${lic(c)}`, "", text ? "```\n" + text.replace(/```/g, "ˋˋˋ") + "\n```" : `（包里没有许可证文件${spdx}）`, "");
+    const spdx = ids.length ? `${T.sep}${T.textAt}${ids.map((id) => `https://spdx.org/licenses/${id}.html`).join(lang === "zh" ? "、" : ", ")}` : "";
+    const none = lang === "zh" ? `（${T.noText}${spdx}）` : `(${T.noText}${spdx})`;
+    out.push(`## ${c.name}@${c.version} — ${lic(c)}`, "", text ? "```\n" + text.replace(/```/g, "ˋˋˋ") + "\n```" : none, "");
   }
   return out.join("\n");
 }

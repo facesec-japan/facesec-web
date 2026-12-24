@@ -66,4 +66,19 @@ describe("第三方许可清单", () => {
     // 原文里的 ``` 不会把代码块提前关掉
     expect(md).toContain("GNU GPL v3 ˋˋˋxˋˋˋ");
   });
+  it("英文版：固定说明换成英文，许可证原文和段落一样", () => {
+    const { bom } = build();
+    const texts: Record<string, string> = { "a@1.0.0": "MIT License" };
+    const zh = notices(bom, (n, v) => texts[`${n}@${v}`]);
+    const en = notices(bom, (n, v) => texts[`${n}@${v}`], "en");
+    expect(en).toContain("# Third-party licenses (facesec-web abc1234)");
+    expect(en).toContain("3 production dependencies, generated from the SBOM.");
+    expect(en).toContain("## @x/scoped@4.0.0 — Apache-2.0\n\n(No license file in the package; License text: https://spdx.org/licenses/Apache-2.0.html)");
+    expect(en).toContain("## a@1.0.0 — MIT\n\n```\nMIT License\n```");
+    // 英文版里没有中文
+    expect(/[\u4e00-\u9fff]/.test(en)).toBe(false);
+    // 两个版本的章节一样多、一样的顺序
+    const heads = (x: string) => x.split("\n").filter((l) => l.startsWith("## ")).map((l) => l.split(" — ")[0]);
+    expect(heads(en)).toEqual(heads(zh));
+  });
 });

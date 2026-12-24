@@ -31,6 +31,7 @@ jobs:
           path: |
             sbom/facesec-web.cdx.json
             sbom/THIRD_PARTY_NOTICES.md
+            sbom/THIRD_PARTY_NOTICES.en.md
           retention-days: 90
       - name: 依赖漏洞（高危、严重失败）
         if: ${{ !cancelled() }}
