@@ -1,0 +1,259 @@
+import { useState } from "react";
+import { InfoNotice } from "../../components/Notice";
+import { useI18n, type MessageKey } from "../../i18n";
+import { run, type ApiClient, type Schemas } from "../../lib/api";
+import { consentedGuests, FACE_CONSENT_VERSION, hasFaceConsent, joinNames } from "./faceConsent";
+import type { Passcode } from "./guestOtp";
+import { TOKEN_INVALID_CODES } from "./session";
+
+type Guest = Schemas["Guest"];
+
+/** 一位住客在 G8b、G12 里怎么称呼：有姓名写姓名，下面一行是「代表者」「宿泊者 2」 */
+export function guestRole(t: (k: MessageKey, p?: Record<string, unknown>) => string, g: Guest, i: number): { name: string; role: string } {
+  const name = g.fields && "fullName" in g.fields && g.fields.fullName ? g.fields.fullName : "";
+  const role = g.isPrimary ? t("guest.faceConsent.primary") : t("guest.faceConsent.guestN", { n: i + 1 });
+  return { name: name || role, role: name ? role : "" };
+}
+
+/** 送同意或撤回；一个失败就停，回错误码 */
+async function putConsents(client: ApiClient, ids: readonly string[], consent: boolean): Promise<{ code: string; status: number } | null> {
+  for (const id of ids) {
+    const r = await run<Guest>(
+      client.PUT("/public/guest/guests/{guestId}/face-consent", {
+        params: { path: { guestId: id } },
+        body: consent ? { consent: true, version: FACE_CONSENT_VERSION } : { consent: false },
+      }),
+    );
+    if (!r.ok) return { code: r.code, status: r.status };
+  }
+  return null;
+}
+
+/** 整间改成一种开门方式（上线这一版是整个预约一种；发12 以后每人一种） */
+async function putMethod(client: ApiClient, method: "FACE" | "PASSCODE"): Promise<{ code: string; status: number } | null> {
+  const r = await run<Passcode>(client.PUT("/public/guest/reservation/door-method", { body: { method } }));
+  return r.ok ? null : { code: r.code, status: r.status };
+}
+
+/** 撤回同意过的人、改成密码（G8b「全員パスコードにする」和 G12「パスコードに変更する」共用） */
+export async function switchToPasscode(client: ApiClient, guests: readonly Guest[]): Promise<{ code: string; status: number } | null> {
+  return (await putConsents(client, consentedGuests(guests).map((g) => g.id), false)) ?? (await putMethod(client, "PASSCODE"));
+}
+
+/**
+ * G8b 顔で解錠の同意（T20 画板 G08Face、G08Mixed；CR-20261224-0047，契约 1.41.0）。
+ * 选了「顔で解錠」、而登记完的人里有人还没同意时出这一屏：登记什么、到哪几台、什么时候消、怎么撤回；下面每人一行，各勾各的（默认不勾）。
+ * 上线这一版全员同意才算刷脸；没勾齐时主按钮换成「全員パスコードにする」，写清楚是谁没勾。
+ */
+export function FaceConsentStep({
+  client,
+  guests,
+  propertyName,
+  roomCode,
+  method,
+  onFace,
+  onPasscode,
+  onTokenInvalid,
+}: {
+  client: ApiClient;
+  /** 登记完了的人（按名单顺序） */
+  guests: readonly Guest[];
+  propertyName: string;
+  roomCode: string | undefined;
+  /** 现在的开门方式：不是 FACE 时同意完了再改成 FACE */
+  method: string;
+  onFace: () => void;
+  onPasscode: () => void;
+  onTokenInvalid: () => void;
+}) {
+  const { t, tag } = useI18n();
+  // 已经同意过的先勾上；没同意过的默认不勾（T20）
+  const [checked, setChecked] = useState<ReadonlySet<string>>(() => new Set(guests.filter(hasFaceConsent).map((g) => g.id)));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<MessageKey | null>(null);
+  const [needCheck, setNeedCheck] = useState(false);
+
+  const labels = guests.map((g, i) => guestRole(t, g, i));
+  const missing = guests.map((g, i) => (checked.has(g.id) ? null : labels[i]!.name)).filter((x): x is string => x !== null);
+  const allChecked = missing.length === 0;
+  // 勾了一部分：主按钮换成「全員パスコードにする」（G08Mixed）；一个都没勾时还是 G08Face 的样子
+  const mixed = !allChecked && checked.size > 0;
+
+  const fail = (e: { code: string; status: number }) => {
+    if (TOKEN_INVALID_CODES.has(e.code) || e.status === 401) return onTokenInvalid();
+    setError(e.code === "CONSENT_REQUIRED" ? "guest.faceConsent.outdated" : "guest.door.error");
+  };
+
+  const toggle = (id: string, on: boolean) => {
+    setNeedCheck(false);
+    setChecked((s) => {
+      const n = new Set(s);
+      if (on) n.add(id);
+      else n.delete(id);
+      return n;
+    });
+  };
+
+  async function agree() {
+    if (!allChecked) return setNeedCheck(true);
+    setBusy(true);
+    setError(null);
+    const ids = guests.filter((g) => !hasFaceConsent(g)).map((g) => g.id);
+    const e = (await putConsents(client, ids, true)) ?? (method === "FACE" ? null : await putMethod(client, "FACE"));
+    setBusy(false);
+    if (e) return fail(e);
+    onFace();
+  }
+
+  async function passcode() {
+    setBusy(true);
+    setError(null);
+    const e = await switchToPasscode(client, guests);
+    setBusy(false);
+    if (e) return fail(e);
+    onPasscode();
+  }
+
+  return (
+    <section className="card face-consent" data-testid="face-consent">
+      <h1 className="screen-title">{t("guest.faceConsent.title")}</h1>
+      <p>{t("guest.faceConsent.lead")}</p>
+      <dl className="consent-summary">
+        <div>
+          <dt>{t("guest.faceConsent.what.label")}</dt>
+          <dd>{t("guest.faceConsent.what")}</dd>
+        </div>
+        <div>
+          <dt>{t("guest.faceConsent.where.label")}</dt>
+          <dd>{roomCode ? t("guest.faceConsent.where.room", { property: propertyName, room: roomCode }) : t("guest.faceConsent.where.noRoom", { property: propertyName })}</dd>
+        </div>
+        <div>
+          <dt>{t("guest.faceConsent.when.label")}</dt>
+          <dd>{t("guest.faceConsent.when")}</dd>
+        </div>
+        <div>
+          <dt>{t("guest.faceConsent.stop.label")}</dt>
+          <dd>{t("guest.faceConsent.stop")}</dd>
+        </div>
+      </dl>
+      <fieldset className="face-consent-who">
+        <legend>{t("guest.faceConsent.who")}</legend>
+        <p className="statement">{t("guest.faceConsent.statement")}</p>
+        <ul className="face-consent-list">
+          {guests.map((g, i) => (
+            <li key={g.id}>
+              <span className="who">
+                <strong>{labels[i]!.name}</strong>
+                {labels[i]!.role ? <span className="muted small">{labels[i]!.role}</span> : null}
+              </span>
+              <label className="check">
+                <input type="checkbox" checked={checked.has(g.id)} disabled={busy} onChange={(e) => toggle(g.id, e.target.checked)} />
+                <span>{t("guest.faceConsent.agree")}</span>
+              </label>
+            </li>
+          ))}
+        </ul>
+      </fieldset>
+      {mixed ? (
+        <div className="notice notice-warn" role="status" data-testid="face-consent-mixed">
+          <strong>{t("guest.faceConsent.mixed.title")}</strong>
+          <p>{t("guest.faceConsent.mixed.body", { names: joinNames(missing, tag) })}</p>
+        </div>
+      ) : guests.length > 1 ? (
+        <InfoNotice>
+          <strong>{t("guest.faceConsent.forOthers.title")}</strong> {t("guest.faceConsent.forOthers.body")}
+        </InfoNotice>
+      ) : null}
+      {error ? (
+        <p className="error" role="alert">
+          {t(error)}
+        </p>
+      ) : null}
+      {mixed ? null : (
+        <>
+          {/* 没勾就按：提示放在钮上面、看得见（T20 第四次随手 4） */}
+          {needCheck ? (
+            <p className="need-check" role="alert">
+              {t("guest.faceConsent.needCheck")}
+            </p>
+          ) : null}
+          <button type="button" className="primary" disabled={busy} onClick={() => void agree()}>
+            {t("guest.faceConsent.submit")}
+          </button>
+        </>
+      )}
+      {/* 只有 1 位时不说「全員」（T20 第四次随手 5） */}
+      <button type="button" className={mixed ? "primary" : "secondary"} disabled={busy} onClick={() => void passcode()}>
+        {t(guests.length > 1 ? "guest.faceConsent.allPasscode" : "guest.faceConsent.passcodeOne")}
+      </button>
+    </section>
+  );
+}
+
+/**
+ * G12 顔で解錠をやめる（T20 画板 G12Withdraw）：从完成页把「顔で解錠」改成密码时先问一次。
+ * 删掉什么、以后怎么开、留下什么（名簿 3 年、本人确认的自拍 90 天）、改回要重新同意。
+ * 「パスコードに変更する」：每位同意过的人送 consent:false（幂等），再整间改成密码。
+ */
+export function FaceWithdrawStep({
+  client,
+  guests,
+  onDone,
+  onCancel,
+  onTokenInvalid,
+}: {
+  client: ApiClient;
+  guests: readonly Guest[];
+  onDone: () => void;
+  onCancel: () => void;
+  onTokenInvalid: () => void;
+}) {
+  const { t } = useI18n();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(false);
+  // 只有 1 位时不说「全員」
+  const one = guests.length <= 1;
+
+  async function yes() {
+    setBusy(true);
+    setError(false);
+    const e = await switchToPasscode(client, guests);
+    setBusy(false);
+    if (!e) return onDone();
+    if (TOKEN_INVALID_CODES.has(e.code) || e.status === 401) return onTokenInvalid();
+    setError(true);
+  }
+
+  return (
+    <section className="card face-withdraw" data-testid="face-withdraw">
+      <h1 className="screen-title">{t("guest.faceWithdraw.title")}</h1>
+      <p>{t(one ? "guest.faceWithdraw.lead.one" : "guest.faceWithdraw.lead")}</p>
+      <dl className="consent-summary">
+        <div>
+          <dt>{t("guest.faceWithdraw.deleted.label")}</dt>
+          <dd>{t(one ? "guest.faceWithdraw.deleted.one" : "guest.faceWithdraw.deleted")}</dd>
+        </div>
+        <div>
+          <dt>{t("guest.faceWithdraw.how.label")}</dt>
+          <dd>{t(one ? "guest.faceWithdraw.how.one" : "guest.faceWithdraw.how")}</dd>
+        </div>
+        <div>
+          <dt>{t("guest.faceWithdraw.kept.label")}</dt>
+          <dd>{t("guest.faceWithdraw.kept")}</dd>
+        </div>
+      </dl>
+      <p className="muted small">{t("guest.faceWithdraw.note")}</p>
+      {error ? (
+        <p className="error" role="alert">
+          {t("guest.door.error")}
+        </p>
+      ) : null}
+      <button type="button" className="primary" disabled={busy} onClick={() => void yes()}>
+        {t("guest.faceWithdraw.yes")}
+      </button>
+      <button type="button" className="secondary" disabled={busy} onClick={onCancel}>
+        {t("guest.faceWithdraw.no")}
+      </button>
+    </section>
+  );
+}

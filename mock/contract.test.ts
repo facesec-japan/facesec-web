@@ -125,6 +125,13 @@ describe("模拟服务器符合契约 1.8.0", () => {
     const sess = (await g("post", "/public/guest/guests/{guestId}/liveness", `/public/guest/guests/${p.id}/liveness`)).json;
     const done = await g("post", "/public/guest/guests/{guestId}/liveness/{sessionId}/complete", `/public/guest/guests/${p.id}/liveness/${sess.sessionId}/complete`);
     expect(done.json.result).toBe("PASS");
+    // 刷脸同意（G8b，1.41.0）：同意、旧版本 422、撤回（幂等）
+    const fc = await g("put", "/public/guest/guests/{guestId}/face-consent", `/public/guest/guests/${p.id}/face-consent`, { consent: true, version: "1.0" });
+    expect(fc.json.faceConsent.withdrawnAt).toBeNull();
+    expect((await g("put", "/public/guest/guests/{guestId}/face-consent", `/public/guest/guests/${p.id}/face-consent`, { consent: true, version: "0.9" })).json.error.code).toBe("CONSENT_REQUIRED");
+    const wd = await g("put", "/public/guest/guests/{guestId}/face-consent", `/public/guest/guests/${p.id}/face-consent`, { consent: false });
+    expect(wd.json.faceConsent.withdrawnAt).not.toBeNull();
+    expect((await g("put", "/public/guest/guests/{guestId}/face-consent", `/public/guest/guests/${p.id}/face-consent`, { consent: false })).status).toBe(200);
 
     // 日本居住者：在留卡读不出 → 手填；住址必填
     const j = (await g("post", "/public/guest/guests", "/public/guest/guests", { residesInJapan: true })).json;

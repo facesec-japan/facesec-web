@@ -20,6 +20,7 @@ export function DoorMethodCard({
   roomCode,
   timeZone,
   onChange,
+  confirmChange,
   onTokenInvalid,
 }: {
   client: ApiClient;
@@ -28,6 +29,8 @@ export function DoorMethodCard({
   roomCode: string | undefined;
   timeZone: string;
   onChange: (m: Method) => void;
+  /** 改之前问外面：要先同意（G8b）或先说明撤回（G12）时外面接过去，回 false 这里就不改（1.41.0） */
+  confirmChange?: (from: Method, to: Method) => boolean;
   onTokenInvalid: () => void;
 }) {
   const { t } = useI18n();
@@ -84,6 +87,7 @@ export function DoorMethodCard({
     }
     setSetup(false);
     if (m === method) return;
+    if (confirmChange && !confirmChange(method, m)) return;
     if (method === "OTP") setSwitchTo(m);
     else void put(m);
   };
