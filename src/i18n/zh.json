@@ -331,8 +331,12 @@
   "guest.switch.confirm": "确认另一个预约。这个预约已登记的内容不会删除，再确认一次就能接着登记。",
   "guest.switch.yes": "确认另一个预约",
   "guest.switch.notice": "请确认另一个预约。刚才的预约，再确认一次就能接着登记。",
-  "guest.doc.backToResidency": "返回选择住址",
   "guest.done.addGuest": "添加住客",
-  "guest.done.addGuest.hint": "入住的人多了的话，请添加并登记。",
-  "portal.backToRegistration": "返回登记"
+  "portal.backToRegistration": "返回登记",
+  "guest.wizard.backToResidency": "返回住址那一题",
+  "guest.wizard.backToFields": "返回核对内容",
+  "guest.wizard.later": "以后再继续（返回一览）",
+  "guest.done.count.one": "1 位登记好了",
+  "guest.done.count.two": "2 位都登记好了",
+  "guest.done.count.many": "{n} 位都登记好了"
 }

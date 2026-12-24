@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { SimpleMarkdown } from "../../components/SimpleMarkdown";
 import { useI18n } from "../../i18n";
 import type { ApiClient, Schemas } from "../../lib/api";
 import { DoorMethodCard, TerminalButton } from "./DoorMethodCard";
 import type { DoorMethod } from "./guestOtp";
 import { SwitchReservation } from "./GuestList";
+import { isGuestDone } from "./progress";
 import { ReservationSummary } from "./ReservationSummary";
 import { tenantHomePath, useSite, withBack } from "../portal/site";
 
@@ -38,6 +39,11 @@ export function DonePage({
   const { t } = useI18n();
   const site = useSite();
   const [method, setMethod] = useState<DoorMethod>(reservation.doorMethod ?? "FACE");
+  // 第一次进完成页也回到最上面（T20 第五次第 4 条）
+  useEffect(() => {
+    window.scrollTo?.(0, 0);
+  }, []);
+  const done = reservation.guests.filter(isGuestDone).length;
   return (
     <section className="card done">
       <div className="done-mark" aria-hidden="true">
@@ -46,6 +52,11 @@ export function DonePage({
       <h1 className="screen-title">{t("guest.done.title")}</h1>
       <p>{t("guest.done.body")}</p>
       <ReservationSummary reservation={reservation} timeZone={timeZone} showDeadline={false} />
+      {/* 「N名とも登録済み」＋「宿泊者を追加」放在最上面（T20 第五次第 2 条，画板 G9、G10：老板就是在这里找第二个人） */}
+      <div className="done-count" data-testid="done-count">
+        <span>{done === 1 ? t("guest.done.count.one") : done === 2 ? t("guest.done.count.two") : t("guest.done.count.many", { n: done })}</span>
+        {onAddGuest ? <AddGuest onAdd={onAddGuest} /> : null}
+      </div>
       <DoorMethodCard
         client={client}
         initial={reservation.doorMethod ?? "FACE"}
@@ -88,14 +99,15 @@ export function DonePage({
           ) : null}
         </dl>
       ) : null}
-      {onAddGuest ? <AddGuest onAdd={onAddGuest} /> : null}
-      {/* 完成页唯一的按钮会被当成「下一步」点：改成普通链接，房东首页上能回来（ISSUE-0953） */}
-      {TENANT_PORTAL_READY ? (
-        <p className="other-properties">
-          <a href={withBack(tenantHomePath(site, portal.tenant.slug), location.pathname + location.search)}>{t("guest.done.otherProperties")}</a>
-        </p>
-      ) : null}
-      {onSwitchReservation ? <SwitchReservation onSwitch={onSwitchReservation} /> : null}
+      {/* 最下面两行普通的字（没有要做的事了，不放大钮）；房东首页上能回来（ISSUE-0953） */}
+      <div className="done-links">
+        {onSwitchReservation ? <SwitchReservation onSwitch={onSwitchReservation} /> : null}
+        {TENANT_PORTAL_READY ? (
+          <p className="other-properties">
+            <a href={withBack(tenantHomePath(site, portal.tenant.slug), location.pathname + location.search)}>{t("guest.done.otherProperties")}</a>
+          </p>
+        ) : null}
+      </div>
     </section>
   );
 }
@@ -106,12 +118,6 @@ function AddGuest({ onAdd }: { onAdd: () => Promise<string | null> }) {
   const [error, setError] = useState<string | null>(null);
   return (
     <div className="add-guest">
-      <p className="muted small">{t("guest.done.addGuest.hint")}</p>
-      {error ? (
-        <p className="error" role="alert">
-          {tError(error)}
-        </p>
-      ) : null}
       <button
         type="button"
         className="secondary"
@@ -126,6 +132,11 @@ function AddGuest({ onAdd }: { onAdd: () => Promise<string | null> }) {
       >
         {t("guest.done.addGuest")}
       </button>
+      {error ? (
+        <p className="error" role="alert">
+          {tError(error)}
+        </p>
+      ) : null}
     </div>
   );
 }

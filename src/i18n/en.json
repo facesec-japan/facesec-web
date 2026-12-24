@@ -331,8 +331,12 @@
   "guest.switch.confirm": "Find a different reservation. Nothing you registered for this reservation is lost; find it again to continue.",
   "guest.switch.yes": "Find another reservation",
   "guest.switch.notice": "Find your other reservation. You can return to the previous one by finding it again.",
-  "guest.doc.backToResidency": "Back to the address question",
   "guest.done.addGuest": "Add a guest",
-  "guest.done.addGuest.hint": "If more people are staying, add them and register them too.",
-  "portal.backToRegistration": "Back to your registration"
+  "portal.backToRegistration": "Back to your registration",
+  "guest.wizard.backToResidency": "Back to the address question",
+  "guest.wizard.backToFields": "Back to your details",
+  "guest.wizard.later": "Continue later (back to the list)",
+  "guest.done.count.one": "1 guest registered",
+  "guest.done.count.two": "Both guests registered",
+  "guest.done.count.many": "All {n} guests registered"
 }

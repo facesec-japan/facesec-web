@@ -331,8 +331,12 @@
   "guest.switch.confirm": "別のご予約を確認します。いまのご予約の登録内容は消えません。もう一度確認すれば、続きから登録できます。",
   "guest.switch.yes": "別の予約を確認する",
   "guest.switch.notice": "別のご予約を確認してください。さきほどのご予約も、もう一度確認すれば続きから登録できます。",
-  "guest.doc.backToResidency": "住所の選択に戻る",
-  "guest.done.addGuest": "宿泊者を追加する",
-  "guest.done.addGuest.hint": "宿泊される方が増えたときは、追加して登録してください。",
-  "portal.backToRegistration": "登録に戻る"
+  "guest.done.addGuest": "宿泊者を追加",
+  "portal.backToRegistration": "登録に戻る",
+  "guest.wizard.backToResidency": "住所の答えに戻る",
+  "guest.wizard.backToFields": "内容の確認に戻る",
+  "guest.wizard.later": "あとで続ける（一覧に戻る）",
+  "guest.done.count.one": "1名の登録が終わりました",
+  "guest.done.count.two": "2名とも登録済み",
+  "guest.done.count.many": "{n}名とも登録済み"
 }

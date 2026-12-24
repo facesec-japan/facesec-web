@@ -641,14 +641,16 @@ test.describe("住客页的分支（ja）", () => {
     // 点错：「日本に住所がある」→ 证件种类 → 退回
     await page.getByRole("button", { name: d["guest.residency.yes"] }).click();
     await expect(page.getByRole("heading", { name: d["guest.doc.chooseTitle"] })).toBeVisible();
-    await page.getByRole("button", { name: d["guest.doc.backToResidency"] }).click();
+    // 左上角只有一个：回上一步（T20 第 1 节）
+    await expect(page.getByTestId("wizard-back")).toHaveText("← " + d["guest.wizard.backToResidency"]);
+    await page.getByTestId("wizard-back").click();
     await expect(page.getByRole("heading", { name: d["guest.residency.title"] })).toBeVisible();
     // 改选「ない」→ 护照那屏也能退回
     await page.getByRole("button", { name: d["guest.residency.no"] }).click();
-    await expect(page.getByRole("button", { name: d["guest.doc.backToResidency"] })).toBeVisible();
+    await expect(page.getByTestId("wizard-back")).toHaveText("← " + d["guest.wizard.backToResidency"]);
     expect(creates).toBe(0);
-    // 回一览再进来：还是从住址开始（平台上没有这位）
-    await page.getByRole("button", { name: d["guest.wizard.back"] }).first().click();
+    // 最下面「あとで続ける（一覧に戻る）」→ 再进来：还是从住址开始（平台上没有这位）
+    await page.getByRole("button", { name: d["guest.wizard.later"] }).click();
     await page.getByRole("button", { name: d["guest.list.start"] }).click();
     await expect(page.getByRole("heading", { name: d["guest.residency.title"] })).toBeVisible();
     await page.getByRole("button", { name: d["guest.residency.no"] }).click();
@@ -657,10 +659,11 @@ test.describe("住客页的分支（ja）", () => {
     await page.getByRole("button", { name: d["guest.doc.use"] }).click();
     await expect(page.getByRole("heading", { name: d["guest.fields.title"] })).toBeVisible();
     expect(creates).toBe(1);
-    // 传过以后退回拍证件：住址那一问回不去了（要改要服务端，CR-20261224-1028）
-    await page.getByRole("button", { name: d["guest.doc.retake"] }).click();
+    // 核对内容那一步左上角是「書類を撮り直す」；传过以后回到拍证件，左上角不再是住址（要从头再来，CR-20261224-1028）
+    await expect(page.getByTestId("wizard-back")).toHaveText("← " + d["guest.doc.retake"]);
+    await page.getByTestId("wizard-back").click();
     await expect(page.getByTestId("doc-input")).toBeAttached();
-    await expect(page.getByRole("button", { name: d["guest.doc.backToResidency"] })).toHaveCount(0);
+    await expect(page.getByTestId("wizard-back")).toHaveText("← " + d["guest.wizard.back"]);
   });
 
   test("完成以后加人（ISSUE-0953）：「宿泊者を追加する」→ 一览多一格 → 登记完回到完成页；房东首页能回到登记", async ({ page }) => {
@@ -681,22 +684,48 @@ test.describe("住客页的分支（ja）", () => {
     };
     await register();
     await expect(page.getByRole("heading", { name: d["guest.done.title"] })).toBeVisible();
-    // 「ほかの物件も見る」是链接，不是按钮
+    // 「ほかの物件も見る」是链接，不是按钮；人数和「宿泊者を追加」在开门方式上面
     await expect(page.getByRole("button", { name: d["guest.done.otherProperties"] })).toHaveCount(0);
+    await expect(page.getByTestId("done-count")).toContainText(d["guest.done.count.one"]!);
+    expect((await page.getByTestId("done-count").boundingBox())!.y).toBeLessThan((await page.getByTestId("door-method").boundingBox())!.y);
     await page.getByRole("button", { name: d["guest.done.addGuest"] }).click();
     await expect(page.getByRole("heading", { name: d["guest.list.title"] })).toBeVisible();
     await expect(page.locator(".guest-slots li")).toHaveCount(2);
     await register();
     await expect(page.getByRole("heading", { name: d["guest.done.title"] })).toBeVisible();
+    await expect(page.getByTestId("done-count")).toContainText(d["guest.done.count.two"]!);
     // 去房东首页再回来
     await page.getByRole("link", { name: d["guest.done.otherProperties"] }).click();
     await expect(page.getByTestId("tenant-home")).toBeVisible();
-    await page.getByRole("link", { name: d["portal.backToRegistration"] }).click();
+    const backLink = page.getByRole("link", { name: d["portal.backToRegistration"] });
+    expect((await backLink.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await backLink.click();
     await expect(page.getByRole("heading", { name: d["guest.done.title"] })).toBeVisible();
     // 别的地址不认（不做开放跳转）
     await page.goto("/t/demo?back=" + encodeURIComponent("https://example.com/"));
     await expect(page.getByTestId("tenant-home")).toBeVisible();
     await expect(page.getByRole("link", { name: d["portal.backToRegistration"] })).toHaveCount(0);
+  });
+
+  test("自拍那一步回上一步：「内容の確認に戻る」，填好的还在；换一步回到最上面", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.goto("/p/demo?room=101");
+    await page.getByLabel(d["guest.match.phoneLast4"]!, { exact: true }).fill("1234");
+    await page.getByRole("button", { name: d["guest.match.submit"] }).click();
+    await page.getByLabel(d["guest.setup.guestCount"]!).selectOption("1");
+    await page.getByLabel(d["guest.setup.consent.agree"]!).check();
+    await page.getByRole("button", { name: d["guest.setup.submitAgree"] }).click();
+    await page.getByRole("button", { name: d["guest.list.start"] }).click();
+    await page.getByRole("button", { name: d["guest.residency.no"] }).click();
+    await page.getByTestId("doc-input").setInputFiles(DOC);
+    await page.getByRole("button", { name: d["guest.doc.use"] }).click();
+    await page.getByLabel(d["guest.fields.fullName"]!).fill("SAMPLE BACK");
+    await page.getByRole("button", { name: d["guest.fields.submit"] }).click();
+    await expect(page.getByRole("heading", { name: d["guest.selfie.title"] })).toBeVisible();
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+    await expect(page.getByTestId("wizard-back")).toHaveText("← " + d["guest.wizard.backToFields"]);
+    await page.getByTestId("wizard-back").click();
+    await expect(page.getByLabel(d["guest.fields.fullName"]!)).toHaveValue("SAMPLE BACK");
   });
 
   test("切换语言：页面马上换，已填的不丢", async ({ page }) => {

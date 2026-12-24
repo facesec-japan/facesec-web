@@ -63,7 +63,6 @@ export function DocumentStep({
   guest,
   residesInJapan,
   ensureGuest,
-  onBackToResidency,
   onAnalyzed,
   onUnreadableLimit,
   onTokenInvalid,
@@ -76,8 +75,6 @@ export function DocumentStep({
   residesInJapan: boolean;
   /** 建住客（出错时上层已经显示了，回 null） */
   ensureGuest: () => Promise<Guest | null>;
-  /** 住客还没建时能退回「日本に住所がありますか」 */
-  onBackToResidency?: () => void;
   /** 连续读不出到了上限：改成请联系运营方 */
   onUnreadableLimit: () => void;
   /** 从自拍那一步退回来的原因（错误码） */
@@ -218,20 +215,9 @@ export function DocumentStep({
     return { ok: false, hint: "guest.capture.hint.retry" };
   }
 
-  // 住客还没建（还没传过证件）：能退回「日本に住所がありますか」（ISSUE-20261224-0953）
-  const backLink =
-    onBackToResidency && phase.kind !== "working" ? (
-      <p className="back-step">
-        <button className="link" type="button" onClick={onBackToResidency}>
-          ← {t("guest.doc.backToResidency")}
-        </button>
-      </p>
-    ) : null;
-
   if (resident && !docType) {
     return (
       <div>
-        {backLink}
         <h1 className="screen-title">{t("guest.doc.chooseTitle")}</h1>
         <div className="choice-list">
           {JAPAN_DOCS.map((d) => (
@@ -283,7 +269,6 @@ export function DocumentStep({
 
   return (
     <div>
-      {backLink}
       <h1 className="screen-title">{t("guest.doc.title", { doc: t(DOC_LABEL[type]) })}</h1>
       {type === "MY_NUMBER_FRONT" ? <InfoNotice>{t("guest.doc.myNumberWarning")}</InfoNotice> : null}
       {/* 实时取景时画面上有提示，说明放到相机下面，让相机在手机首屏里 */}
