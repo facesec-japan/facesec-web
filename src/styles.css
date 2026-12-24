@@ -1083,3 +1083,12 @@ h2.title {
   align-items: center;
   min-height: 44px;
 }
+/* 页脚「お困りのときは」的电话：点得到的地方 44 高，16px 粗体，带电话图标（T20 看 #44） */
+.help-phone a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  font-size: 16px;
+  font-weight: 700;
+}

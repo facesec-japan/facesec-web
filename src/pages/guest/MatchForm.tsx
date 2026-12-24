@@ -24,7 +24,7 @@ interface Props {
 export function MatchForm({ client, property, portal, room, linkToken, onMatched, onProblem }: Props) {
   const { t, tError } = useI18n();
   const [form, setForm] = useState<Form>(() => ({
-    // 运营方发来的链接（带 t=）多半是提前几天打开的：不预填今天，免得没改日期就「找不到预约」（ISSUE-20261223-0630 第 1 项）
+    // 运营方发来的链接（带 t=）不问入住日（契约 1.41.0，CR-20261224-0044）；以前是不预填今天（ISSUE-20261223-0630 第 1 项）
     checkInDate: linkToken ? "" : todayIn(portal.property.timeZone),
     method: "phone",
     phoneLast4: "",
@@ -46,7 +46,7 @@ export function MatchForm({ client, property, portal, room, linkToken, onMatched
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    const pr = validateMatch(form, needsCode);
+    const pr = validateMatch(form, needsCode, !!linkToken);
     setProblems(pr);
     if (pr.length) return;
     setBusy(true);
@@ -128,13 +128,15 @@ export function MatchForm({ client, property, portal, room, linkToken, onMatched
       {/* 带 room= 或 t= 时这是最上面的一屏（T20 G1），用 h1；不带时物件名是 h1 */}
       {room || linkToken ? <h1 className="screen-title">{t("guest.match.title")}</h1> : <h2>{t("guest.match.title")}</h2>}
       <form onSubmit={submit} noValidate>
-        <Field
-          label={t("guest.match.checkInDate")}
-          hint={t("guest.match.checkInDate.hint")}
-          error={bad("checkInDate") ? t("guest.match.checkInDate.invalid") : null}
-        >
-          {(p) => <input {...p} type="date" name="checkInDate" value={form.checkInDate} onChange={(e) => set("checkInDate", e.target.value)} required />}
-        </Field>
+        {linkToken ? null : (
+          <Field
+            label={t("guest.match.checkInDate")}
+            hint={t("guest.match.checkInDate.hint")}
+            error={bad("checkInDate") ? t("guest.match.checkInDate.invalid") : null}
+          >
+            {(p) => <input {...p} type="date" name="checkInDate" value={form.checkInDate} onChange={(e) => set("checkInDate", e.target.value)} required />}
+          </Field>
+        )}
 
         <fieldset className="segmented">
           <legend>{t("guest.match.method")}</legend>

@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { useI18n } from "../../i18n";
+import { operatorPhone, usePortal } from "./portalContext";
 
 /**
  * 出错时的整页提示（T20 页面清单 E1–E8，总览图 1b）：图标、在哪（物件和房间／第几位）、发生了什么、「このあと」、要按的。
@@ -25,6 +26,7 @@ export function ProblemPanel({
   children?: ReactNode;
 }) {
   const { t } = useI18n();
+  const phone = operatorPhone(usePortal());
   return (
     <section className="card problem" data-testid={testId} role="alert">
       <div className={`problem-icon ${icon}`} aria-hidden="true">
@@ -38,7 +40,17 @@ export function ProblemPanel({
         <h2>{t("guest.problem.next")}</h2>
         <p>{next}</p>
       </div>
-      {actions ? <div className="problem-actions">{actions}</div> : null}
+      {phone || actions ? (
+        <div className="problem-actions">
+          {/* 「運営者に電話する」：契约 1.41.0 有运营者电话时才出（T20 1b） */}
+          {phone ? (
+            <a className="button-like primary" href={`tel:${phone.replace(/[^0-9+]/g, "")}`}>
+              {t("guest.problem.call")}
+            </a>
+          ) : null}
+          {actions}
+        </div>
+      ) : null}
     </section>
   );
 }

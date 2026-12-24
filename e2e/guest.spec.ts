@@ -57,7 +57,7 @@ for (const { lang, locale, d } of LANGS) {
       // 先要点（取得する人＝房东），书类、照片的细则折起来（T20 G2）
       await expect(page.getByTestId("consent-summary")).toBeVisible();
       await page.getByText(d["guest.privacy.title"]!).click();
-      await expect(page.getByText(d["guest.privacy.passport"]!)).toBeVisible();
+      await expect(page.getByText(fill(d["guest.privacy.passport"]!, { law: d["guest.law.MINPAKU_NOTIFICATION"]! }))).toBeVisible();
       await page.getByLabel(d["guest.setup.guestCount"]!).selectOption("1");
       // 勾选框不被字挤扁（T20 验收：24×24）
       expect((await page.getByLabel(d["guest.setup.consent.agree"]!).boundingBox())!.width).toBeGreaterThanOrEqual(22);
@@ -156,14 +156,13 @@ test.describe("住客页的分支（ja）", () => {
     await expect(page.getByRole("heading", { name: d["guest.done.title"] })).toBeVisible();
   });
 
-  test("运营方发的链接（带 t=）：入住日期不预填今天，要住客自己选（ISSUE-20261223-0630 第 1 项）", async ({ page }) => {
+  test("运营方发的链接（带 t=）：不问入住日期，后 4 位就能对上（1.41.0，CR-20261224-0044）", async ({ page }) => {
     await page.goto("/p/demo?room=101&t=LINKTOKEN0001");
-    const date = page.getByLabel(d["guest.match.checkInDate"]!, { exact: true });
-    await expect(date).toHaveValue("");
-    await expect(page.getByText(d["guest.match.checkInDate.hint"]!)).toBeVisible();
+    await expect(page.getByLabel(d["guest.match.checkInDate"]!, { exact: true })).toHaveCount(0);
     await page.getByLabel(d["guest.match.phoneLast4"]!, { exact: true }).fill("1234");
     await page.getByRole("button", { name: d["guest.match.submit"] }).click();
-    await expect(page.getByText(d["guest.match.checkInDate.invalid"]!)).toBeVisible();
+    await expect(page.getByLabel(d["guest.setup.guestCount"]!)).toBeVisible();
+    await page.evaluate(() => localStorage.clear());
     // 房间链接（没有 t=）照旧预填今天
     await page.goto("/p/demo?room=101");
     await expect(page.getByLabel(d["guest.match.checkInDate"]!, { exact: true })).not.toHaveValue("");
@@ -175,6 +174,10 @@ test.describe("住客页的分支（ja）", () => {
     const lead = page.getByText(d["guest.portal.lead"]!);
     await expect(phone).toBeVisible();
     expect((await phone.boundingBox())!.y).toBeLessThan((await lead.boundingBox())!.y);
+    // 1.41.0：物件介绍里有届出番号；页脚「お困りのときは 電話」「運営：事業者名」
+    await expect(page.getByTestId("permit")).toContainText("M130000000");
+    await expect(page.locator(".tech-footer")).toContainText("03-0000-0000");
+    await expect(page.locator(".tech-footer")).toContainText("DEMO STAY 合同会社");
     // 第一屏就看得到物件名和房间（二维码被换贴时能察觉，T11）
     await expect(page.getByTestId("match-place")).toContainText("デモハウス浅草");
     await expect(page.getByTestId("match-place")).toContainText(fill(d["guest.portal.room"]!, { room: "101" }));
@@ -247,6 +250,8 @@ test.describe("住客页的分支（ja）", () => {
     const ll = page.getByTestId("problem-link-locked");
     await expect(ll.getByRole("heading", { level: 1 })).toHaveText(d["guest.problem.linkLocked.title"]!);
     await expect(ll).toContainText(d["guest.problem.linkLocked.next"]!);
+    // 1.41.0：有运营者电话就出「運営者に電話する」
+    await expect(ll.getByRole("link", { name: d["guest.problem.call"] })).toHaveAttribute("href", "tel:03-0000-0000".replace(/-/g, ""));
     // 下面不再接物件介绍（「到着前に登録を」和上面打架，T20 验收）
     await expect(page.getByText(d["guest.portal.lead"]!)).toHaveCount(0);
     await page.screenshot({ path: "test-results/screens/ja-problem-link-locked.png", fullPage: true });
@@ -600,7 +605,6 @@ test.describe("住客页的分支（ja）", () => {
 
   test("別の予約に切り替える：问一次 → 回到对预约（带 t= 的从地址拿掉）→ 再对上前一笔能接着做", async ({ page }) => {
     await page.goto("/p/demo?room=101&t=LINKTOKEN0001");
-    await page.getByLabel(d["guest.match.checkInDate"]!, { exact: true }).fill(new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10));
     await page.getByLabel(d["guest.match.phoneLast4"]!, { exact: true }).fill("1234");
     await page.getByRole("button", { name: d["guest.match.submit"] }).click();
     await page.getByLabel(d["guest.setup.guestCount"]!).selectOption("2");
