@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link, useParams } from "react-router";
+import { Link, useParams, useSearchParams } from "react-router";
 import { BrandFrame } from "../../components/BrandFrame";
 import { ErrorNotice, Skeleton } from "../../components/Notice";
 import { SimpleMarkdown } from "../../components/SimpleMarkdown";
 import { useI18n } from "../../i18n";
 import { makeClient, run, type Schemas } from "../../lib/api";
-import { relativeHref, useSite } from "./site";
+import { relativeHref, safeBackPath, useSite } from "./site";
 
 type Portal = Schemas["TenantPortal"];
 type State = { kind: "loading" } | { kind: "ok"; portal: Portal } | { kind: "error"; code: string };
@@ -27,6 +27,9 @@ export function TenantHome({ slug }: { slug: string }) {
   const client = useMemo(() => makeClient({ getLang: () => lang }), [lang]);
   const site = useSite();
   const [state, setState] = useState<State>({ kind: "loading" });
+  // 从住客完成页来的：能回到自己的登记
+  const [search] = useSearchParams();
+  const back = safeBackPath(search.get("back"));
 
   useEffect(() => {
     let alive = true;
@@ -60,6 +63,13 @@ export function TenantHome({ slug }: { slug: string }) {
   return (
     <BrandFrame brand={tenant}>
       <section className="tenant-home" data-testid="tenant-home">
+        {back ? (
+          <p className="back-step">
+            <Link className="link" to={back}>
+              ← {t("portal.backToRegistration")}
+            </Link>
+          </p>
+        ) : null}
         <h1>{tenant.name}</h1>
         {tenant.description ? <SimpleMarkdown className="prose" text={tenant.description} /> : null}
 
@@ -136,6 +146,10 @@ export function TenantHome({ slug }: { slug: string }) {
             </a>
           </p>
         ) : null}
+        {/* 第三方许可：放在最下面，不打扰（T20 P5） */}
+        <p className="licenses-link">
+          <Link to="/licenses">{t("licenses.title")}</Link>
+        </p>
       </section>
     </BrandFrame>
   );

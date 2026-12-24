@@ -47,8 +47,8 @@ type Phase =
 
 /** 识别一次的结果：过了、过了但有轻微问题、要重拍（带原因）、已交给上层处理（令牌失效、别的端末、到上限） */
 type Outcome =
-  | { kind: "ok"; analysis: DocAnalysis }
-  | { kind: "soft"; analysis: DocAnalysis }
+  | { kind: "ok"; guest: Guest; analysis: DocAnalysis }
+  | { kind: "soft"; guest: Guest; analysis: DocAnalysis }
   | { kind: "retry"; code: string }
   | { kind: "handled" };
 
@@ -62,6 +62,8 @@ const canLive = () => typeof navigator !== "undefined" && !!navigator.mediaDevic
 export function DocumentStep({
   client,
   guest,
+  residesInJapan,
+  ensureGuest,
   onAnalyzed,
   onUnreadableLimit,
   onTokenInvalid,
@@ -69,19 +71,23 @@ export function DocumentStep({
   reason,
 }: {
   client: ApiClient;
-  guest: Guest;
+  /** null：住客还没建（第一张证件传之前才建，见 GuestWizard） */
+  guest: Guest | null;
+  residesInJapan: boolean;
+  /** 建住客（出错时上层已经显示了，回 null） */
+  ensureGuest: () => Promise<Guest | null>;
   /** 连续读不出到了上限：改成请联系运营方 */
   onUnreadableLimit: () => void;
   /** 从自拍那一步退回来的原因（错误码） */
   reason?: string;
-  onAnalyzed: (docType: DocType, analysis: DocAnalysis | null) => void;
+  onAnalyzed: (guest: Guest, docType: DocType, analysis: DocAnalysis | null) => void;
   onTokenInvalid: () => void;
   /** 这位住客已经在别的端末上开始登记（平台回 404） */
   onOtherDevice: () => void;
 }) {
   const { t, tError } = useI18n();
   const portal = usePortal();
-  const resident = guest.residesInJapan === true;
+  const resident = residesInJapan;
   const [docType, setDocType] = useState<DocType | null>(resident ? null : "PASSPORT");
   const [phase, setPhase] = useState<Phase>({ kind: "pick" });
   // 识别成功但有轻微问题（反光、模糊、分辨率低）：平台已接受证件，住客可以重拍，也可以就用这张（T4 #78）
@@ -124,9 +130,11 @@ export function DocumentStep({
     } catch {
       return { kind: "retry", code: "IMAGE_UNSUPPORTED" };
     }
+    const g = guest ?? (await ensureGuest());
+    if (!g) return { kind: "handled" };
     const created = await run<{ documentId: string; upload: Schemas["UploadTarget"] }>(
       client.POST("/public/guest/guests/{guestId}/documents", {
-        params: { path: { guestId: guest.id } },
+        params: { path: { guestId: g.id } },
         body: { docType: type, contentType: "image/jpeg" },
       }),
     );
@@ -144,7 +152,7 @@ export function DocumentStep({
     if (!analyzed.ok) {
       if (analyzed.code === "DOCUMENT_UNREADABLE") {
         // 两路都读不出：再拍一次；连续到上限就请住客联系运营方（服务端这时不接受证件，手填也走不完）
-        if (addUnreadable(guest.id) >= limit) {
+        if (addUnreadable(g.id) >= limit) {
           onUnreadableLimit();
           return { kind: "handled" };
         }
@@ -152,8 +160,8 @@ export function DocumentStep({
       }
       return stop(analyzed.code, analyzed.status);
     }
-    resetUnreadable(guest.id);
-    return analyzed.data.issues.length > 0 ? { kind: "soft", analysis: analyzed.data } : { kind: "ok", analysis: analyzed.data };
+    resetUnreadable(g.id);
+    return analyzed.data.issues.length > 0 ? { kind: "soft", guest: g, analysis: analyzed.data } : { kind: "ok", guest: g, analysis: analyzed.data };
   }
 
   /** 令牌失效、别的端末：交给上层；其他错误要重拍 */
@@ -184,7 +192,7 @@ export function DocumentStep({
       retake();
       return;
     }
-    onAnalyzed(type, o.analysis);
+    onAnalyzed(o.guest, type, o.analysis);
   }
 
   /** 实时取景：相机不关，结果变成画面上的一句提示 */
@@ -193,7 +201,7 @@ export function DocumentStep({
     const o = await submit(jpeg, type, LIVE_UNREADABLE_LIMIT);
     if (o.kind === "handled") return { ok: true };
     if (o.kind === "ok") {
-      onAnalyzed(type, o.analysis);
+      onAnalyzed(o.guest, type, o.analysis);
       return { ok: true };
     }
     if (o.kind === "soft") {
@@ -276,7 +284,7 @@ export function DocumentStep({
               <li key={i}>{t(ISSUE_KEY[i])}</li>
             ))}
           </ul>
-          <button className="link" type="button" onClick={() => onAnalyzed(type, soft)}>
+          <button className="link" type="button" onClick={() => guest && onAnalyzed(guest, type, soft)}>
             {t("guest.doc.useAnyway")}
           </button>
         </InfoNotice>

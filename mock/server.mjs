@@ -95,9 +95,10 @@ function newState() {
   });
   return {
     reservations: [
-      res({ room: "101", checkInDate: today(), checkOutDate: today(2), phoneLast4: "1234", leadGuestName: "SAMPLE TARO", confirmationCode: "HMAAA11111" }),
-      res({ room: "102", checkInDate: today(), checkOutDate: today(1), phoneLast4: "5678", confirmationCode: "HMBBB22222", scenario: "retake" }),
-      res({ room: "102", checkInDate: today(), checkOutDate: today(3), phoneLast4: "5678", confirmationCode: "HMCCC33333" }),
+      // 人数按预约（CR-20261224-1247：住客页不能改）；测试要别的人数用 POST /__guest-count
+      res({ room: "101", checkInDate: today(), checkOutDate: today(2), phoneLast4: "1234", leadGuestName: "SAMPLE TARO", confirmationCode: "HMAAA11111", guestCount: 1 }),
+      res({ room: "102", checkInDate: today(), checkOutDate: today(1), phoneLast4: "5678", confirmationCode: "HMBBB22222", scenario: "retake", guestCount: 1 }),
+      res({ room: "102", checkInDate: today(), checkOutDate: today(3), phoneLast4: "5678", confirmationCode: "HMCCC33333", guestCount: 1 }),
       res({ room: "101", checkInDate: today(), checkOutDate: today(1), phoneLast4: "0000", confirmationCode: "HMDDD44444", locked: true }),
       res({ room: null, propertyCode: "01", checkInDate: today(), checkOutDate: today(1), phoneLast4: "4321", confirmationCode: "HMEEE55555" }),
       // 已过退房：平台照样发令牌（到期时刻已过），页面要说“已过退房日期”
@@ -310,6 +311,12 @@ async function handle(req, res) {
     state.passcodeDisplay = Boolean((await readJson(req)).enabled);
     return send(res, 204);
   }
+  // 测试用：改预约人数（房东那边改的；住客页不能改，CR-1247）。count: null＝日历读进来没有人数
+  if (p === "/__guest-count" && req.method === "POST") {
+    const b = await readJson(req);
+    for (const x of state.reservations) if (x.phoneLast4 === b.phoneLast4) x.guestCount = b.count;
+    return send(res, 204);
+  }
   if (p === "/__guest-otp" && req.method === "POST") {
     const b = await readJson(req);
     if (b.available !== undefined) state.guestOtp = Boolean(b.available);
@@ -450,11 +457,8 @@ async function handle(req, res) {
     if (p === "/v1/public/guest/reservation/passcode" && req.method === "GET") return send(res, 200, guestPasscode(r));
     if (p === "/v1/public/guest/reservation" && req.method === "PATCH") {
       const b = await readJson(req);
-      if (b.guestCount !== undefined) {
-        if (!Number.isInteger(b.guestCount) || b.guestCount < Math.max(1, r.guests.length) || b.guestCount > 20)
-          return err(res, 422, "VALIDATION_FAILED", {}, [{ path: "body.guestCount", code: "out_of_range" }]);
-        r.guestCount = b.guestCount;
-      }
+      // 1.41.0（CR-1247）：guestCount deprecated，服务端忽略（人数按预约）
+      if (b.guestCount !== undefined) console.warn("[mock] PATCH reservation guestCount ignored (CR-1247)");
       if (b.language) r.language = b.language;
       if (b.consentVersion !== undefined) {
         if (b.consentVersion !== state.consentVersion) return err(res, 422, "CONSENT_REQUIRED", { version: state.consentVersion });
@@ -465,7 +469,8 @@ async function handle(req, res) {
     if (p === "/v1/public/guest/guests" && req.method === "POST") {
       const b = await readJson(req);
       if (r.consentVersion !== state.consentVersion) return err(res, 422, "CONSENT_REQUIRED", { version: state.consentVersion });
-      if (r.guestCount == null || r.guests.length >= r.guestCount) return err(res, 422, "GUEST_LIMIT_REACHED", { guestCount: r.guestCount ?? 0 });
+      // 没有人数（日历读进来的）：照样能登记，不设上限（CR-1247 第 4 条）
+      if (r.guestCount != null && r.guests.length >= r.guestCount) return err(res, 422, "GUEST_LIMIT_REACHED", { guestCount: r.guestCount });
       const g = {
         id: randomUUID(),
         isPrimary: Boolean(b.isPrimary) && !r.guests.some((x) => x.isPrimary),

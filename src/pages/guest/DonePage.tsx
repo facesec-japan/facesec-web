@@ -1,11 +1,13 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { SimpleMarkdown } from "../../components/SimpleMarkdown";
 import { useI18n } from "../../i18n";
 import type { ApiClient, Schemas } from "../../lib/api";
 import { DoorMethodCard, TerminalButton } from "./DoorMethodCard";
 import type { DoorMethod } from "./guestOtp";
+import { SwitchReservation } from "./GuestList";
+import { isGuestDone } from "./progress";
 import { ReservationSummary } from "./ReservationSummary";
-import { tenantHomePath, useSite } from "../portal/site";
+import { tenantHomePath, useSite, withBack } from "../portal/site";
 
 /**
  * 「ほかの物件も見る」链到房东首页（/t/{租户}，房东自己的域名上是 "/"）。
@@ -21,6 +23,7 @@ export function DonePage({
   timeZone,
   roomCode,
   onTokenInvalid,
+  onSwitchReservation,
 }: {
   client: ApiClient;
   portal: Schemas["PropertyPortal"];
@@ -28,10 +31,16 @@ export function DonePage({
   timeZone: string;
   roomCode: string | undefined;
   onTokenInvalid: () => void;
+  onSwitchReservation?: () => void;
 }) {
   const { t } = useI18n();
   const site = useSite();
   const [method, setMethod] = useState<DoorMethod>(reservation.doorMethod ?? "FACE");
+  // 第一次进完成页也回到最上面（T20 第五次第 4 条）
+  useEffect(() => {
+    window.scrollTo?.(0, 0);
+  }, []);
+  const done = reservation.guests.filter(isGuestDone).length;
   return (
     <section className="card done">
       <div className="done-mark" aria-hidden="true">
@@ -40,6 +49,10 @@ export function DonePage({
       <h1 className="screen-title">{t("guest.done.title")}</h1>
       <p>{t("guest.done.body")}</p>
       <ReservationSummary reservation={reservation} timeZone={timeZone} showDeadline={false} />
+      {/* 「N名とも登録済み」放在最上面（T20 画板 G9、G10）。不放「宿泊者を追加」：人数按预约（CR-20261224-1247） */}
+      <div className="done-count" data-testid="done-count">
+        <span>{done === 1 ? t("guest.done.count.one") : done === 2 ? t("guest.done.count.two") : t("guest.done.count.many", { n: done })}</span>
+      </div>
       <DoorMethodCard
         client={client}
         initial={reservation.doorMethod ?? "FACE"}
@@ -82,11 +95,16 @@ export function DonePage({
           ) : null}
         </dl>
       ) : null}
-      {TENANT_PORTAL_READY ? (
-        <a className="secondary button-like" href={tenantHomePath(site, portal.tenant.slug)}>
-          {t("guest.done.otherProperties")}
-        </a>
-      ) : null}
+      {/* 最下面两行普通的字（没有要做的事了，不放大钮）；房东首页上能回来（ISSUE-0953） */}
+      <div className="done-links">
+        {onSwitchReservation ? <SwitchReservation onSwitch={onSwitchReservation} /> : null}
+        {TENANT_PORTAL_READY ? (
+          <p className="other-properties">
+            <a href={withBack(tenantHomePath(site, portal.tenant.slug), location.pathname + location.search)}>{t("guest.done.otherProperties")}</a>
+          </p>
+        ) : null}
+      </div>
     </section>
   );
 }
+

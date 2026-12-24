@@ -1,0 +1,38 @@
+# 依赖漏洞每晚扫＋SBOM＋第三方许可清单（T10 #448 的做法，T11 要各个前端仓库照抄；scripts/sbom 和平台 tests/security 同一份逻辑，多一个许可清单）。
+# PR 上的 deps job 只在有人提 PR 时扫；合进去以后才公布的漏洞要每晚扫才看得到。规则和忽略名单同 PR（scripts/audit-deps.mjs、.github/audit-ignore.json）：
+# 高危、严重让这个 job 红。住客页的打包文件发到住客的浏览器里算「分发」，所以多出一份第三方许可清单（生产依赖的许可证原文，以后「第三方ライセンス」页用）。
+name: nightly-deps
+
+on:
+  schedule:
+    - cron: "40 19 * * *" # 04:40 JST（nightly-security 是 02:10）
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deps:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: SBOM（CycloneDX 1.5）＋第三方许可清单
+        run: node scripts/sbom/sbom-cli.ts sbom
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sbom-facesec-web
+          path: |
+            sbom/facesec-web.cdx.json
+            sbom/THIRD_PARTY_NOTICES.md
+            sbom/THIRD_PARTY_NOTICES.en.md
+          retention-days: 90
+      - name: 依赖漏洞（高危、严重失败）
+        if: ${{ !cancelled() }}
+        run: node scripts/audit-deps.mjs
