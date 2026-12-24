@@ -59,6 +59,8 @@ for (const { lang, locale, d } of LANGS) {
       await page.getByText(d["guest.privacy.title"]!).click();
       await expect(page.getByText(d["guest.privacy.passport"]!)).toBeVisible();
       await page.getByLabel(d["guest.setup.guestCount"]!).selectOption("1");
+      // 勾选框不被字挤扁（T20 验收：24×24）
+      expect((await page.getByLabel(d["guest.setup.consent.agree"]!).boundingBox())!.width).toBeGreaterThanOrEqual(22);
       await page.getByLabel(d["guest.setup.consent.agree"]!).check();
       await shot(page, `${lang}-2-setup`);
       await page.getByRole("button", { name: d["guest.setup.submitAgree"] }).click();
@@ -240,6 +242,8 @@ test.describe("住客页的分支（ja）", () => {
     const ll = page.getByTestId("problem-link-locked");
     await expect(ll.getByRole("heading", { level: 1 })).toHaveText(d["guest.problem.linkLocked.title"]!);
     await expect(ll).toContainText(d["guest.problem.linkLocked.next"]!);
+    // 下面不再接物件介绍（「到着前に登録を」和上面打架，T20 验收）
+    await expect(page.getByText(d["guest.portal.lead"]!)).toHaveCount(0);
     await page.screenshot({ path: "test-results/screens/ja-problem-link-locked.png", fullPage: true });
   });
 
@@ -560,6 +564,33 @@ test.describe("住客页的分支（ja）", () => {
     await page.getByRole("button", { name: d["guest.selfie.start"] }).click();
     await page.getByRole("button", { name: d["guest.selfie.mockDone"] }).click();
     await expect(page.getByRole("heading", { name: d["guest.done.title"] })).toBeVisible();
+  });
+
+  test("比对两次不过（E5）→ 回到列表：写「運営者の確認待ち」、不再出「続きから」", async ({ page }) => {
+    await page.goto("/p/demo?room=101");
+    await page.getByLabel(d["guest.match.phoneLast4"]!, { exact: true }).fill("1234");
+    await page.getByRole("button", { name: d["guest.match.submit"] }).click();
+    await page.getByLabel(d["guest.setup.guestCount"]!).selectOption("2");
+    await page.getByLabel(d["guest.setup.consent.agree"]!).check();
+    await page.getByRole("button", { name: d["guest.setup.submitAgree"] }).click();
+    await page.getByRole("button", { name: d["guest.list.start"] }).first().click();
+    await page.getByRole("button", { name: d["guest.residency.no"] }).click();
+    await page.getByTestId("doc-input").setInputFiles(DOC);
+    await page.getByRole("button", { name: d["guest.doc.use"] }).click();
+    await page.getByLabel(d["guest.fields.fullName"]!).fill("SAMPLE FAIL");
+    await page.getByRole("button", { name: d["guest.fields.submit"] }).click();
+    await page.getByRole("button", { name: d["guest.selfie.start"] }).click();
+    await page.getByRole("button", { name: d["guest.selfie.mockDone"] }).click();
+    await page.getByRole("button", { name: d["guest.selfie.again"] }).click();
+    await page.getByRole("button", { name: d["guest.selfie.mockDone"] }).click();
+    const fm = page.getByTestId("problem-face-mismatch");
+    await expect(fm).toBeVisible();
+    // 框里不再套框
+    expect(await fm.evaluate((el) => getComputedStyle(el).borderTopWidth)).toBe("0px");
+    await fm.getByRole("button", { name: d["guest.problem.otherGuests"] }).click();
+    const first = page.locator(".guest-slots li").first();
+    await expect(first.locator(".badge")).toHaveText(d["guest.status.waitOperator"]!);
+    await expect(first.getByRole("button")).toHaveCount(0);
   });
 
   test("切换语言：页面马上换，已填的不丢", async ({ page }) => {

@@ -133,6 +133,7 @@
   "guest.status.ARRIVED": "已到达",
   "guest.status.MANUALLY_VERIFIED": "已确认",
   "guest.status.FAILED": "请联系运营方",
+  "guest.status.waitOperator": "等运营方确认",
   "guest.wizard.back": "返回列表",
   "guest.wizard.steps": "第 {n} 步，共 {total} 步",
   "guest.residency.title": "您在日本有住址吗？",

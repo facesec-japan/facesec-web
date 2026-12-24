@@ -27,6 +27,8 @@ export function PortalIntro({ portal, room, below = false }: { portal: Schemas["
         </div>
       </dl>
       {p.introduction ? <SimpleMarkdown className="prose" text={p.introduction} /> : null}
+      {/* 「ご到着前に、宿泊される全員の…」：放在房规上面，不像是运营者信息的一部分（T20 验收） */}
+      <p className="lead">{t("guest.portal.lead")}</p>
       {p.hasNoiseMonitor ? <InfoNotice>{t("guest.portal.noiseMonitor")}</InfoNotice> : null}
       {p.houseRules ? (
         <details className="more">
@@ -40,7 +42,6 @@ export function PortalIntro({ portal, room, below = false }: { portal: Schemas["
           <SimpleMarkdown className="prose" text={portal.tenant.legalInfo} />
         </details>
       ) : null}
-      <p className="lead">{t("guest.portal.lead")}</p>
     </section>
   );
 }

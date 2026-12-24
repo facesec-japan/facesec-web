@@ -28,10 +28,17 @@ export function GuestApp() {
   // 电脑打开：对预约之前先劝换手机；点「このまま続ける」就照旧往下走（ISSUE-20261214-2327）
   // 什么都不带的 /p/{property}＝物件页（T20 P2）：先看介绍，按「宿泊者登録はこちら」再出对预约
   const [registering, setRegistering] = useState(false);
+  // 对预约那一步出了整页的错（E3、E8）
+  const [problem, setProblem] = useState(false);
   const [onDesktopAnyway, setOnDesktopAnyway] = useState(() => {
     const env = currentDeviceEnv();
     return !env || !isDesktop(env);
   });
+  const desktopNotice = (
+    <Suspense fallback={<Loading label={t("common.loading")} />}>
+      <DesktopNotice onContinue={() => setOnDesktopAnyway(true)} />
+    </Suspense>
+  );
 
   // 物件页不带令牌；对上预约以后的接口带住客令牌。令牌或语言变了就换一个客户端
   const publicClient = useMemo(() => makeClient({ getLang: () => lang }), [lang]);
@@ -79,14 +86,11 @@ export function GuestApp() {
         <ReservationFlow client={client} portal={p} onTokenInvalid={session.invalidate} onConsentOutdated={() => setPortalRev((n) => n + 1)} room={room} />
       ) : (
         <>
-          {/* 电脑：劝换手机的一屏放最上面，点「このまま続ける」之前不出对预约 */}
-          {onDesktopAnyway ? null : (
-            <Suspense fallback={<Loading label={t("common.loading")} />}>
-              <DesktopNotice onContinue={() => setOnDesktopAnyway(true)} />
-            </Suspense>
-          )}
+          {/* 电脑：劝换手机的一屏。带 room=、t= 时放最上面；什么都不带的物件页先给人看介绍，放介绍后面（T20 验收 3） */}
+          {onDesktopAnyway || !(room || linkToken) ? null : desktopNotice}
           {/* 带 room= 或 t= 的链接：来是为了登记，「ご予約の確認」放最上面、物件介绍收到下面（T20 G1，验收 12/23 先改 1） */}
           {room || linkToken ? null : <PortalIntro portal={p} room={room} />}
+          {onDesktopAnyway || room || linkToken ? null : desktopNotice}
           {/* 链接打开的第一屏也要看得到物件名和房间：二维码被换贴时住客能察觉（T11 12/23 19:06） */}
           {room || linkToken ? (
             <p className="match-place" data-testid="match-place">
@@ -96,13 +100,14 @@ export function GuestApp() {
           ) : null}
           {session.expired ? <InfoNotice>{t("guest.session.expired")}</InfoNotice> : null}
           {!onDesktopAnyway ? null : room || linkToken || registering || session.expired ? (
-            <MatchForm client={publicClient} property={property} portal={p} room={room} linkToken={linkToken} onMatched={session.save} />
+            <MatchForm client={publicClient} property={property} portal={p} room={room} linkToken={linkToken} onMatched={session.save} onProblem={setProblem} />
           ) : (
             <button type="button" className="primary" onClick={() => setRegistering(true)}>
               {t("guest.portal.register")}
             </button>
           )}
-          {room || linkToken ? <PortalIntro portal={p} room={room} below /> : null}
+          {/* 预约已结束、链接锁了（E3、E8）时下面不接物件介绍（里面有「到着前に登録を」，和上面打架） */}
+          {(room || linkToken) && !problem ? <PortalIntro portal={p} room={room} below /> : null}
         </>
       )}
     </BrandFrame>
