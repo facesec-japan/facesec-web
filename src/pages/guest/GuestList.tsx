@@ -64,12 +64,6 @@ export function GuestList({
             : t("guest.list.sub")}
       </p>
       <ReservationSummary reservation={reservation} timeZone={timeZone} />
-      {reservation.guestCount != null ? (
-        <p className="progress-line">{t("guest.list.progress", { done: doneCount(reservation), total })}</p>
-      ) : null}
-      <InfoNotice>{t("guest.list.everyone")}</InfoNotice>
-      {/* 预约里没有人数（日历读进来的）：房东填了人数才算全员登记完（CR-1247 第 4 条） */}
-      {reservation.guestCount == null ? <InfoNotice>{t("guest.list.noCount")}</InfoNotice> : null}
       {count != null ? <p className="progress-line">{t("guest.list.progress", { done: doneCount(reservation), total })}</p> : null}
       <ol className="guest-slots">
         {slots.map((g, i) => (
