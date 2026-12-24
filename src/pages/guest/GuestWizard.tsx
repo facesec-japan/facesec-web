@@ -68,6 +68,8 @@ export function GuestWizard({
   const [step, setStep] = useState<Step>(() => (restart && existing ? { kind: "restart", guestId: existing.id } : resumeStep(existing)));
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // 这次登记里证件读出来没有：从自拍退回「内容の確認」时 analysis 已经没了，靠这个决定写哪句（T20 第十次）；null＝不知道（重新打开页面接着做的）
+  const [docRead, setDocRead] = useState<boolean | null>(null);
 
   const fail = (code: string, status: number) => {
     if (TOKEN_INVALID_CODES.has(code) || status === 401) onTokenInvalid();
@@ -203,6 +205,13 @@ export function GuestWizard({
         <div data-testid="restart">
           <h1 className="screen-title">{t("guest.restart.title", { who: title })}</h1>
           <p>{t("guest.restart.lead")}</p>
+          {existing?.canContinue === false ? (
+            // 别的手机开始的那位：可能是同行的人正在填，点下去就把人家的删了（T20 第十次）
+            <div className="notice notice-warn" role="status" data-testid="restart-others">
+              <strong>{t("guest.restart.others.title")}</strong>
+              <p>{t("guest.restart.others.body")}</p>
+            </div>
+          ) : null}
           <dl className="consent-summary">
             <div>
               <dt>{t("guest.restart.deleted.label")}</dt>
@@ -254,7 +263,10 @@ export function GuestWizard({
           ensureGuest={() => ensureGuest(step.residesInJapan)}
           reason={step.reason}
           onUnreadableLimit={() => setStep({ kind: "contact" })}
-          onAnalyzed={(g, docType, analysis) => setStep({ kind: "fields", guest: g, docType, analysis })}
+          onAnalyzed={(g, docType, analysis) => {
+            setDocRead(analysis != null);
+            setStep({ kind: "fields", guest: g, docType, analysis });
+          }}
           onTokenInvalid={onTokenInvalid}
           onOtherDevice={otherDevice}
         />
@@ -266,6 +278,7 @@ export function GuestWizard({
           guest={step.guest}
           docType={step.docType}
           analysis={step.analysis}
+          docRead={docRead}
           onSaved={(g) => setStep({ kind: "selfie", guest: g })}
           onRetake={() => setStep({ kind: "document", guest: step.guest, residesInJapan: step.guest.residesInJapan === true })}
           onWrongChoice={step.guest.canRestart === false ? undefined : () => setStep({ kind: "restart", guestId: step.guest.id })}

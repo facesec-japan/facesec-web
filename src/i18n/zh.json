@@ -119,7 +119,6 @@
   "guest.privacy.capture": "在入口和房间终端比对时拍摄的图像，为调查非法进入保存 90 天，之后删除。本运营方无法查看。",
   "guest.list.title": "住客登记",
   "guest.list.progress": "已登记 {done} / {total} 人",
-  "guest.list.everyone": "入住的每个人都要登记。同一个链接，可以各自用自己的手机打开登记。小孩或没有手机的人，可以在这里替他登记。",
   "guest.list.primary": "住客 {n}（代表者）",
   "guest.list.guestN": "住客 {n}",
   "guest.list.start": "开始登记",
@@ -408,7 +407,7 @@
   "guest.problem.notOpen.next": "请联系房东。准备好以后，用同一个链接就能登记。",
   "guest.setup.count": "预约人数：{n} 位",
   "guest.setup.countWrong": "人数或日期不对的话，请联系运营方。",
-  "guest.list.noCount": "运营方确认人数以后，就可以开门了。",
+  "guest.list.noCount": "准备好以后，这一页会显示怎么开门。",
   "guest.list.someoneElse": "还有其他人入住时",
   "licenses.title": "许可证",
   "licenses.lead": "本服务使用了以下开源软件。",
@@ -426,5 +425,7 @@
   "guest.share.text": "这是 {property} 的住客登记。请用自己的手机打开并登记。开头要填预订人手机号的最后 4 位。",
   "guest.list.eachRegisters": "入住的每个人都要登记。",
   "guest.faceConsent.group.title": "只要有一位不同意",
-  "guest.faceConsent.group.body": "全员都用密码开门。"
+  "guest.faceConsent.group.body": "全员都用密码开门。",
+  "guest.restart.others.title": "可能是同行的人正在登记",
+  "guest.restart.others.body": "如果对方正在用别的手机填，填的内容会被删掉。请先确认再继续。"
 }
