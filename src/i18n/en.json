@@ -433,5 +433,9 @@
   "guest.proxy.agree.child": "For a child, this means a parent or guardian agreed.",
   "guest.proxy.readAgain": "Read it again",
   "guest.proxy.residency": "Does this guest live in Japan?",
-  "guest.proxy.needCheck": "Please get their agreement first"
+  "guest.proxy.needCheck": "Please get their agreement first",
+  "guest.proxy.no": "No (lives outside Japan)",
+  "guest.proxy.no.hint": "You will photograph the photo page of their passport.",
+  "guest.proxy.yes": "Yes (lives in Japan)",
+  "guest.proxy.yes.hint": "You will photograph their driver's license, My Number card (front) or residence card."
 }

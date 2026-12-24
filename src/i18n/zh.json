@@ -433,5 +433,9 @@
   "guest.proxy.agree.child": "小孩的话，是监护人的同意。",
   "guest.proxy.readAgain": "再看一遍内容",
   "guest.proxy.residency": "这位住客在日本有住址吗？",
-  "guest.proxy.needCheck": "请先得到同意，再继续"
+  "guest.proxy.needCheck": "请先得到同意，再继续",
+  "guest.proxy.no": "没有（住在日本以外）",
+  "guest.proxy.no.hint": "拍护照的照片页。",
+  "guest.proxy.yes": "有（住在日本）",
+  "guest.proxy.yes.hint": "拍驾照、个人编号卡（正面）或在留卡中的一种。"
 }

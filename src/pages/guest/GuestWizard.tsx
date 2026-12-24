@@ -298,13 +298,14 @@ export function GuestWizard({
             </p>
           ) : null}
           <div className="choice-list">
+            {/* 问的是「この方」：英文按钮和小字也说别人（T20 第十一次随手） */}
             <button className="choice" type="button" disabled={busy} onClick={() => void chooseResidency(false)}>
-              <strong>{t("guest.residency.no")}</strong>
-              <span>{t("guest.residency.no.hint")}</span>
+              <strong>{t("guest.proxy.no")}</strong>
+              <span>{t("guest.proxy.no.hint")}</span>
             </button>
             <button className="choice" type="button" disabled={busy} onClick={() => void chooseResidency(true)}>
-              <strong>{t("guest.residency.yes")}</strong>
-              <span>{t("guest.residency.yes.hint")}</span>
+              <strong>{t("guest.proxy.yes")}</strong>
+              <span>{t("guest.proxy.yes.hint")}</span>
             </button>
           </div>
         </div>

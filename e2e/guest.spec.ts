@@ -49,10 +49,12 @@ async function agreeFace(page: Page, dd: Record<string, string>, name?: string) 
  * 先勾「この方に…同意を得ました」才能选住址
  */
 async function chooseResidency(p: Page, dd: Record<string, string>, yes = false) {
-  const btn = p.getByRole("button", { name: dd[yes ? "guest.residency.yes" : "guest.residency.no"] });
-  await expect(btn).toBeVisible();
-  if (await p.getByTestId("proxy").count()) await p.getByTestId("proxy").getByRole("checkbox").check();
-  await btn.click();
+  const g4 = p.getByTestId("proxy");
+  await expect(g4.or(p.getByRole("heading", { name: dd["guest.residency.title"], exact: true })).first()).toBeVisible();
+  if (await g4.count()) {
+    await g4.getByRole("checkbox").check();
+    await g4.getByRole("button", { name: dd[yes ? "guest.proxy.yes" : "guest.proxy.no"] }).click();
+  } else await p.getByRole("button", { name: dd[yes ? "guest.residency.yes" : "guest.residency.no"] }).click();
 }
 
 /** G2：1.42.0 起每台手机（会话）第一次登记前都要自己同意（CR-20261224-1702） */
@@ -1094,7 +1096,7 @@ test.describe("住客页的分支（ja）", () => {
     await expect(g4.getByRole("checkbox")).not.toBeChecked();
     await expect(g4).toContainText(d["guest.proxy.agree.child"]!);
     // 没勾就选住址：提示，不往下走
-    await g4.getByRole("button", { name: d["guest.residency.no"] }).click();
+    await g4.getByRole("button", { name: d["guest.proxy.no"] }).click();
     await expect(g4.getByRole("alert")).toHaveText(d["guest.proxy.needCheck"]!);
     await expect(page.getByTestId("doc-input")).toHaveCount(0);
     await shot(page, "ja-g4-proxy");
@@ -1103,7 +1105,7 @@ test.describe("住客页的分支（ja）", () => {
     await expect(g4.locator(".consent-body")).toBeVisible();
     await g4.getByRole("checkbox").check();
     await expect(g4.getByRole("alert")).toHaveCount(0);
-    await g4.getByRole("button", { name: d["guest.residency.no"] }).click();
+    await g4.getByRole("button", { name: d["guest.proxy.no"] }).click();
     await page.getByTestId("doc-input").setInputFiles(DOC);
     await page.getByRole("button", { name: d["guest.doc.use"] }).click();
     // 平台收了 consentByProxy: true（没送的话模拟服务器回 422 byProxy）
@@ -1146,7 +1148,7 @@ test.describe("住客页的分支（ja）", () => {
     const g4 = page.getByTestId("proxy");
     await expect(g4.getByRole("alert")).toHaveText(d["guest.proxy.needCheck"]!);
     await g4.getByRole("checkbox").check();
-    await g4.getByRole("button", { name: d["guest.residency.no"] }).click();
+    await g4.getByRole("button", { name: d["guest.proxy.no"] }).click();
     await page.getByTestId("doc-input").setInputFiles(DOC);
     await page.getByRole("button", { name: d["guest.doc.use"] }).click();
     await expect(page.getByRole("heading", { name: d["guest.fields.title"] })).toBeVisible();

@@ -433,5 +433,9 @@
   "guest.proxy.agree.child": "お子さまのときは、保護者の方の同意です。",
   "guest.proxy.readAgain": "内容をもう一度読む",
   "guest.proxy.residency": "この方は、日本に住所がありますか？",
-  "guest.proxy.needCheck": "同意を得てから、進んでください"
+  "guest.proxy.needCheck": "同意を得てから、進んでください",
+  "guest.proxy.no": "いいえ（海外にお住まい）",
+  "guest.proxy.no.hint": "パスポートの顔写真のページを撮影します。",
+  "guest.proxy.yes": "はい（日本にお住まい）",
+  "guest.proxy.yes.hint": "運転免許証、マイナンバーカード（表面）、在留カードのいずれかを撮影します。"
 }
