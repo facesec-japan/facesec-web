@@ -326,5 +326,8 @@
   "portal.noProperties": "暂时没有公开的房源。",
   "portal.airbnb": "在 Airbnb 查看",
   "portal.operator": "运营者信息",
-  "portal.managementLogin": "管理者登录"
+  "portal.managementLogin": "管理者登录",
+  "licenses.title": "许可证",
+  "licenses.lead": "本服务使用了以下开源软件。",
+  "licenses.unavailable": "没能读出列表，请过一会儿再打开。"
 }

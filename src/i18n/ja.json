@@ -326,5 +326,8 @@
   "portal.noProperties": "公開中の物件はまだありません。",
   "portal.airbnb": "Airbnb で見る",
   "portal.operator": "運営者情報",
-  "portal.managementLogin": "管理者ログイン"
+  "portal.managementLogin": "管理者ログイン",
+  "licenses.title": "ライセンス",
+  "licenses.lead": "このサービスは、次のオープンソースソフトウェアを使っています。",
+  "licenses.unavailable": "一覧を読み込めませんでした。時間をおいて、もう一度開いてください。"
 }

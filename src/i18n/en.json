@@ -326,5 +326,8 @@
   "portal.noProperties": "No properties are listed yet.",
   "portal.airbnb": "View on Airbnb",
   "portal.operator": "Operator information",
-  "portal.managementLogin": "Management login"
+  "portal.managementLogin": "Management login",
+  "licenses.title": "Licenses",
+  "licenses.lead": "This service uses the following open-source software.",
+  "licenses.unavailable": "Could not load the list. Please try again later."
 }

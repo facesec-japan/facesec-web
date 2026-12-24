@@ -108,6 +108,10 @@ export function TenantHome({ slug }: { slug: string }) {
             </a>
           </p>
         ) : null}
+        {/* 第三方许可：放在最下面，不打扰（T20 P5） */}
+        <p className="licenses-link">
+          <Link to="/licenses">{t("licenses.title")}</Link>
+        </p>
       </section>
     </BrandFrame>
   );
