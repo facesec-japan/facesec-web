@@ -17,8 +17,10 @@ export function needsSetup(r: Reservation): boolean {
 
 /** 全员线上登记完成 */
 export function isAllDone(r: Reservation): boolean {
-  if (r.overallStatus && DONE.has(r.overallStatus)) return true;
   const count = r.guestCount ?? 0;
+  // 完成以后又加了人（「宿泊者を追加する」）：平台的 overallStatus 还没跟上也算没完
+  if (count > r.guests.length) return false;
+  if (r.overallStatus && DONE.has(r.overallStatus)) return true;
   return count > 0 && r.guests.length >= count && r.guests.every(isGuestDone);
 }
 

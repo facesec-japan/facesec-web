@@ -97,7 +97,10 @@ describe("登记进度", () => {
   it("全员完成才算完成", () => {
     expect(isAllDone(reservation({ guests: [guest({ status: "ONLINE_DONE" })] }))).toBe(false);
     expect(isAllDone(reservation({ guests: [guest({ status: "ONLINE_DONE" }), guest({ status: "ARRIVED" })] }))).toBe(true);
-    expect(isAllDone(reservation({ overallStatus: "ONLINE_DONE" }))).toBe(true);
+    expect(isAllDone(reservation({ overallStatus: "ONLINE_DONE", guestCount: null }))).toBe(true);
+    expect(isAllDone(reservation({ overallStatus: "ONLINE_DONE", guests: [guest({ status: "ONLINE_DONE" }), guest({ status: "MANUALLY_VERIFIED" })] }))).toBe(true);
+    // 完成以后又加了人（ISSUE-0953「宿泊者を追加する」）：平台的 overallStatus 还是完成，也算没完
+    expect(isAllDone(reservation({ overallStatus: "ONLINE_DONE", guestCount: 3, guests: [guest({ status: "ONLINE_DONE" }), guest({ status: "ONLINE_DONE" })] }))).toBe(false);
   });
 });
 

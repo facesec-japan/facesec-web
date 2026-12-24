@@ -1,6 +1,6 @@
 import { ProblemPanel } from "./ProblemPanel";
 import { SwitchReservation } from "./GuestList";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { ErrorNotice } from "../../components/Notice";
 import { run, type ApiClient, type Schemas } from "../../lib/api";
 import { terminalLanguageForPage } from "../../lib/languages";
@@ -18,7 +18,8 @@ type DocType = Schemas["DocType"];
 
 type Step =
   | { kind: "residency" }
-  | { kind: "document"; guest: Guest; reason?: string }
+  /** guest 为 null：住址选了、住客还没建（真要传证件时才建，选错了能退回去，ISSUE-20261224-0953） */
+  | { kind: "document"; guest: Guest | null; residesInJapan: boolean; reason?: string }
   | { kind: "fields"; guest: Guest; docType: DocType; analysis: DocAnalysis | null }
   | { kind: "selfie"; guest: Guest }
   | { kind: "contact" }
@@ -59,18 +60,33 @@ export function GuestWizard({
     else setError(code);
   };
 
-  async function chooseResidency(residesInJapan: boolean) {
-    setBusy(true);
+  // 选「有／没有日本住址」时先不建住客：住址在平台上一建就改不了（证件种类跟着它），点错了就退不回去（ISSUE-20261224-0953 老板真机）。
+  // 真要传第一张证件时才 POST /public/guest/guests；同一时间只建一次
+  const creating = useRef<Promise<Guest | null> | null>(null);
+  function chooseResidency(residesInJapan: boolean) {
     setError(null);
-    const isPrimary = index === 0 && !reservation.guests.some((g) => g.isPrimary);
-    const r = await run<Guest>(
-      client.POST("/public/guest/guests", {
-        body: { isPrimary, residesInJapan, terminalLanguage: terminalLanguageForPage(lang) },
-      }),
-    );
-    setBusy(false);
-    if (r.ok) setStep({ kind: "document", guest: r.data });
-    else fail(r.code, r.status);
+    creating.current = null;
+    setStep({ kind: "document", guest: null, residesInJapan });
+  }
+  function ensureGuest(residesInJapan: boolean): Promise<Guest | null> {
+    creating.current ??= (async () => {
+      setBusy(true);
+      const isPrimary = index === 0 && !reservation.guests.some((g) => g.isPrimary);
+      const r = await run<Guest>(
+        client.POST("/public/guest/guests", {
+          body: { isPrimary, residesInJapan, terminalLanguage: terminalLanguageForPage(lang) },
+        }),
+      );
+      setBusy(false);
+      if (!r.ok) {
+        creating.current = null;
+        fail(r.code, r.status);
+        return null;
+      }
+      setStep((s) => (s.kind === "document" ? { ...s, guest: r.data } : s));
+      return r.data;
+    })();
+    return creating.current;
   }
 
   const otherDevice = () => {
@@ -113,9 +129,12 @@ export function GuestWizard({
           key={step.reason ?? "first"}
           client={client}
           guest={step.guest}
+          residesInJapan={step.residesInJapan}
+          ensureGuest={() => ensureGuest(step.residesInJapan)}
+          onBackToResidency={step.guest ? undefined : () => setStep({ kind: "residency" })}
           reason={step.reason}
           onUnreadableLimit={() => setStep({ kind: "contact" })}
-          onAnalyzed={(docType, analysis) => setStep({ kind: "fields", guest: step.guest, docType, analysis })}
+          onAnalyzed={(g, docType, analysis) => setStep({ kind: "fields", guest: g, docType, analysis })}
           onTokenInvalid={onTokenInvalid}
           onOtherDevice={otherDevice}
         />
@@ -128,7 +147,7 @@ export function GuestWizard({
           docType={step.docType}
           analysis={step.analysis}
           onSaved={(g) => setStep({ kind: "selfie", guest: g })}
-          onRetake={() => setStep({ kind: "document", guest: step.guest })}
+          onRetake={() => setStep({ kind: "document", guest: step.guest, residesInJapan: step.guest.residesInJapan === true })}
           onTokenInvalid={onTokenInvalid}
           onOtherDevice={otherDevice}
         />
@@ -177,7 +196,7 @@ export function GuestWizard({
           onRetakeDocument={(code) => {
             // 证件上没找到人脸也算一次“读不出”
             if (code === "DOCUMENT_UNREADABLE" && addUnreadable(step.guest.id) >= UNREADABLE_LIMIT) setStep({ kind: "contact" });
-            else setStep({ kind: "document", guest: step.guest, reason: code });
+            else setStep({ kind: "document", guest: step.guest, residesInJapan: step.guest.residesInJapan === true, reason: code });
           }}
           onTokenInvalid={onTokenInvalid}
           onOtherDevice={otherDevice}
@@ -192,7 +211,7 @@ function resumeStep(g: Guest | null): Step {
   if (!g) return { kind: "residency" };
   if (unreadableCount(g.id) >= UNREADABLE_LIMIT) return { kind: "contact" };
   if (g.fields && "docType" in g.fields && g.documentAccepted !== false) return { kind: "selfie", guest: g };
-  return { kind: "document", guest: g };
+  return { kind: "document", guest: g, residesInJapan: g.residesInJapan === true };
 }
 
 type DotStep = Exclude<Step["kind"], "contact" | "otherDevice">;

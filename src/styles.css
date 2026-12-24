@@ -1028,3 +1028,28 @@ h2.title {
   gap: 8px;
   margin-top: 8px;
 }
+
+/* 拍证件之前退回住址那一问（ISSUE-0953） */
+.back-step {
+  margin: 0 0 4px;
+}
+.back-step .link {
+  min-height: 44px;
+}
+
+/* 完成页：加住客、去房东首页（链接，不抢主位；ISSUE-0953） */
+.add-guest {
+  margin-top: 16px;
+}
+.add-guest button {
+  width: 100%;
+}
+.other-properties {
+  margin-top: 16px;
+  text-align: center;
+}
+.other-properties a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
