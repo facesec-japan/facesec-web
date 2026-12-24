@@ -100,12 +100,15 @@ describe("模拟服务器符合契约 1.8.0", () => {
   });
 
   it("住客登记全流程", async () => {
+    // 人数按预约（CR-1247）：房东那边定 2 位
+    await fetch(`${base}/__guest-count`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ phoneLast4: "1234", count: 2 }) });
     const tok = (await call("post", "/public/p/{property}/match", "/public/p/demo/match", { body: { checkInDate: today, phoneLast4: "1234", room: "101" } })).json.token as string;
     const g = (method: string, specPath: string, url: string, body?: unknown) => call(method, specPath, url, { token: tok, body });
     const res0 = await g("get", "/public/guest/reservation", "/public/guest/reservation");
     expect(res0.json.consentRequired).toBe(true);
     expect((await g("post", "/public/guest/guests", "/public/guest/guests", { isPrimary: true, residesInJapan: false })).json.error.code).toBe("CONSENT_REQUIRED");
-    const setup = await g("patch", "/public/guest/reservation", "/public/guest/reservation", { guestCount: 2, language: "en", consentVersion: "2026-11-30" });
+    // 1.41.0（CR-1247）：guestCount 已 deprecated，送了也忽略
+    const setup = await g("patch", "/public/guest/reservation", "/public/guest/reservation", { guestCount: 5, language: "en", consentVersion: "2026-11-30" });
     expect(setup.json.guestCount).toBe(2);
 
     // 外国住客：护照

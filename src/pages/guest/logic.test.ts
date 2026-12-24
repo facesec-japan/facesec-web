@@ -81,8 +81,8 @@ const reservation = (o: Partial<Schemas["GuestReservation"]> = {}): Schemas["Gue
 });
 
 describe("登记进度", () => {
-  it("没定人数或没同意 → 先做人数和同意", () => {
-    expect(needsSetup(reservation({ guestCount: null }))).toBe(true);
+  it("没同意 → 先做同意（人数按预约，没有人数也不用住客定，CR-1247）", () => {
+    expect(needsSetup(reservation({ guestCount: null }))).toBe(false);
     expect(needsSetup(reservation({ consentRequired: true }))).toBe(true);
     expect(needsSetup(reservation())).toBe(false);
   });
@@ -92,6 +92,8 @@ describe("登记进度", () => {
     const p = guest({ isPrimary: true });
     const slots = guestSlots(reservation({ guests: [a, p], guestCount: 3 }));
     expect(slots.map((g) => g?.id ?? null)).toEqual([p.id, a.id, null]);
+    // 预约里没有人数：已登记的后面留一格
+    expect(guestSlots(reservation({ guests: [a, p], guestCount: null })).map((g) => g?.id ?? null)).toEqual([p.id, a.id, null]);
   });
 
   it("全员完成才算完成", () => {
