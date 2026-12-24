@@ -81,8 +81,8 @@ const reservation = (o: Partial<Schemas["GuestReservation"]> = {}): Schemas["Gue
 });
 
 describe("登记进度", () => {
-  it("没定人数或没同意 → 先做人数和同意", () => {
-    expect(needsSetup(reservation({ guestCount: null }))).toBe(true);
+  it("没同意 → 先做同意（人数按预约，没有人数也不用住客定，CR-1247）", () => {
+    expect(needsSetup(reservation({ guestCount: null }))).toBe(false);
     expect(needsSetup(reservation({ consentRequired: true }))).toBe(true);
     expect(needsSetup(reservation())).toBe(false);
   });
@@ -92,12 +92,17 @@ describe("登记进度", () => {
     const p = guest({ isPrimary: true });
     const slots = guestSlots(reservation({ guests: [a, p], guestCount: 3 }));
     expect(slots.map((g) => g?.id ?? null)).toEqual([p.id, a.id, null]);
+    // 预约里没有人数：已登记的后面留一格
+    expect(guestSlots(reservation({ guests: [a, p], guestCount: null })).map((g) => g?.id ?? null)).toEqual([p.id, a.id, null]);
   });
 
   it("全员完成才算完成", () => {
     expect(isAllDone(reservation({ guests: [guest({ status: "ONLINE_DONE" })] }))).toBe(false);
     expect(isAllDone(reservation({ guests: [guest({ status: "ONLINE_DONE" }), guest({ status: "ARRIVED" })] }))).toBe(true);
-    expect(isAllDone(reservation({ overallStatus: "ONLINE_DONE" }))).toBe(true);
+    expect(isAllDone(reservation({ overallStatus: "ONLINE_DONE", guestCount: null }))).toBe(true);
+    expect(isAllDone(reservation({ overallStatus: "ONLINE_DONE", guests: [guest({ status: "ONLINE_DONE" }), guest({ status: "MANUALLY_VERIFIED" })] }))).toBe(true);
+    // 完成以后又加了人（ISSUE-0953「宿泊者を追加する」）：平台的 overallStatus 还是完成，也算没完
+    expect(isAllDone(reservation({ overallStatus: "ONLINE_DONE", guestCount: 3, guests: [guest({ status: "ONLINE_DONE" }), guest({ status: "ONLINE_DONE" })] }))).toBe(false);
   });
 });
 
