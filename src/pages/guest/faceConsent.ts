@@ -72,3 +72,22 @@ export function shouldAskFace(method: string, guests: readonly Guest[], intent: 
     !guests.some((g) => g.faceConsent?.withdrawnAt)
   );
 }
+
+/** 这台手机（这个会话）登记的人：平台只把姓名回给登记的那个会话（T4 #131） */
+export function registeredHere(g: Guest): boolean {
+  return !!g.fields && "fullName" in g.fields;
+}
+
+/**
+ * 完成页多人版 G8b 要问谁（T20 第八次第 2 条）：只问**这台手机登记的、还没答的人**，不替别的手机登记的人勾。
+ * 刷脸：这些人没答就问。密码：本来想刷脸、别人都同意了、没人撤回过才问（他答了全员就齐了，再改回刷脸）；
+ * 别人选了密码（或者还没答）就不问——反正整间是密码。
+ */
+export function askableGuests(method: string, guests: readonly Guest[], intent: boolean, isMine: (g: Guest) => boolean = registeredHere): Guest[] {
+  const open = guests.filter((g) => isMine(g) && g.faceConsent == null);
+  if (open.length === 0) return [];
+  if (method === "FACE") return open;
+  const others = guests.filter((g) => !open.includes(g));
+  if (method === "PASSCODE" && intent && others.every(hasFaceConsent) && !guests.some((g) => g.faceConsent?.withdrawnAt)) return open;
+  return [];
+}
