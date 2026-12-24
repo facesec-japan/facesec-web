@@ -36,8 +36,12 @@ describe("刷脸同意（G8b）", () => {
     expect(shouldAskFace("PASSCODE", [g("a"), g("b")], true)).toBe(true);
     // 房东事先选了密码（登记前就不是刷脸）
     expect(shouldAskFace("PASSCODE", [g("a"), g("b")], false)).toBe(false);
-    // 有人答过（撤回过）就不再问
+    // 有人撤回过就不再问
     expect(shouldAskFace("PASSCODE", [g("a", withdrawn), g("b")], true)).toBe(false);
+    // 同意了刷脸以后又加了一位，新的人登记完平台又改成密码 → 照样问（T20 第五次第 1 条）
+    expect(shouldAskFace("PASSCODE", [g("a", ok), g("b")], true)).toBe(true);
+    // 都答过了（同意）就不问
+    expect(shouldAskFace("PASSCODE", [g("a", ok), g("b", ok)], true)).toBe(false);
     expect(shouldAskFace("OTP", [g("a")], true)).toBe(false);
   });
 });

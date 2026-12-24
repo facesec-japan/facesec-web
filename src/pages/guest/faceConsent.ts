@@ -63,6 +63,12 @@ export function hadFaceIntent(reservationId: string): boolean {
 /** 完成页要不要先出 G8b */
 export function shouldAskFace(method: string, guests: readonly Guest[], intent: boolean): boolean {
   if (method === "FACE") return !everyoneAgreed(guests);
-  // 平台在登记完成时改成了密码、而谁都没答过（同意、撤回都没有）→ 本来想刷脸，照样问
-  return method === "PASSCODE" && intent && guests.length > 0 && guests.every((g) => g.faceConsent == null);
+  // 平台在登记完成时改成了密码：本来想刷脸、还有人没答过、也没有人撤回过 → 照样问。
+  // 不能要求「谁都没答过」：同意了刷脸以后又「宿泊者を追加」，新的人登记完平台又改成密码，前面的人答过了（T20 第五次第 1 条）
+  return (
+    method === "PASSCODE" &&
+    intent &&
+    guests.some((g) => g.faceConsent == null) &&
+    !guests.some((g) => g.faceConsent?.withdrawnAt)
+  );
 }
