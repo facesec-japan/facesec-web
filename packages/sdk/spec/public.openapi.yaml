@@ -1368,11 +1368,10 @@ paths:
           application/json:
             schema:
               type: object
-              required:
-                - checkInDate
               properties:
                 checkInDate:
                   $ref: "#/components/schemas/LocalDate"
+                  description: 没带 linkToken 时必填（缺了 400 VALIDATION_FAILED，checkInDate required_without_link）；带了 linkToken 可以不填，填了就要对（1.41.0，CR-20261224-0044）
                 phoneLast4:
                   type: string
                   pattern: ^[0-9]{4}$
@@ -1391,7 +1390,8 @@ paths:
                   maxLength: 60
                   description: 代表者姓名（去掉空格、全半角、大小写后比；1.1.0）
               description: |
-                phoneLast4、confirmationCode、leadGuestName 至少一个。按“物件 + 房间（给了就限定）+ checkInDate”找没取消的预约，再用 phoneLast4 或 leadGuestName 筛：
+                phoneLast4、confirmationCode、leadGuestName 至少一个。带 linkToken 时令牌直接定位预约，checkInDate 可以不填（填了不对照样计入 5 次）。
+                没带 linkToken：按“物件 + 房间（给了就限定）+ checkInDate”找没取消的预约，再用 phoneLast4 或 leadGuestName 筛：
                 正好 1 个 → 200；多个 → 422 GUEST_MATCH_NEEDS_CODE（住客页再要确认码）；带了确认码仍不是 1 个 → GUEST_MATCH_NOT_FOUND。
                 只有“定位到一个预约、但第二个条件不对”才计入该预约的 5 次
       responses:
@@ -1701,6 +1701,69 @@ paths:
                 - $ref: "#/components/schemas/GuestRegistryFields"
                 - $ref: "#/components/schemas/RenterFields"
               description: 预约 kind=ROOM（会议室租客）时用 RenterFields
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Guest"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /public/guest/guests/{guestId}/face-consent:
+    put:
+      tags:
+        - public-guest
+      operationId: setGuestFaceConsent
+      summary: 同意或撤回把脸登记到终端（G8b；1.41.0，CR-20261224-0047）
+      description: |
+        住客令牌；guestId 要属于令牌那笔预约，不是的回 404（不说有这个人）。同一笔预约的人能替别人操作：撤回直接生效；同意按 G8b 页面要本人同意，平台照记。
+        版本不是当前的 → 422 CONSENT_REQUIRED {version}。审计 guest.face_consent／guest.face_withdraw（带 byGuestId＝令牌是谁的）；同意、撤回记录和住客资料一样留（名簿 3 年）。
+        GUEST_FACE_CONSENT_REQUIRED 开着时：开门方式是 FACE 的预约，线上登记完成时还有人没同意、或有人撤回 → 平台把预约改成 PASSCODE（发 reservation.door_method_changed）。撤回时终端上的脸删掉；G2 证件比对的自拍照 G2 的期限，不跟着删。
+      security:
+        - guestAuth: []
+      parameters:
+        - name: guestId
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/Id"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: object
+                  additionalProperties: false
+                  required:
+                    - consent
+                    - version
+                  properties:
+                    consent:
+                      const: true
+                    version:
+                      type: string
+                      maxLength: 16
+                - type: object
+                  additionalProperties: false
+                  required:
+                    - consent
+                  properties:
+                    consent:
+                      const: false
       responses:
         "200":
           description: OK
@@ -4230,6 +4293,30 @@ components:
             - string
             - "null"
           format: date-time
+        faceConsent:
+          oneOf:
+            - $ref: "#/components/schemas/GuestFaceConsent"
+            - type: "null"
+          description: 把脸登记到终端的同意（G8b，1.41.0，CR-20261224-0047）。null＝没同意过（老数据也是 null）。和 G2（证件比对）分开
+    GuestFaceConsent:
+      type: object
+      required:
+        - version
+        - at
+        - withdrawnAt
+      properties:
+        version:
+          type: string
+          description: 同意书版本（GUEST_FACE_CONSENT_VERSION）
+        at:
+          type: string
+          format: date-time
+        withdrawnAt:
+          type:
+            - string
+            - "null"
+          format: date-time
+          description: 撤回了＝不再推脸；终端上的脸删掉
     DocAnalysis:
       type: object
       required:

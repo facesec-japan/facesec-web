@@ -383,11 +383,14 @@ async function handle(req, res) {
   if ((mm = m(/^\/v1\/public\/p\/([\w-]+)\/match$/)) && req.method === "POST") {
     if (mm[1] !== PROPERTY) return err(res, 404, "NOT_FOUND");
     const b = await readJson(req);
-    if (!DATE.test(b.checkInDate ?? "")) return err(res, 400, "VALIDATION_FAILED", {}, [{ path: "body.checkInDate", code: "invalid" }]);
+    // 1.41.0：带 linkToken 时入住日可选（填了要对）
+    if (b.checkInDate !== undefined || !b.linkToken) {
+      if (!DATE.test(b.checkInDate ?? "")) return err(res, 400, "VALIDATION_FAILED", {}, [{ path: "body.checkInDate", code: "invalid" }]);
+    }
     if (!b.phoneLast4 && !b.confirmationCode && !b.leadGuestName) return err(res, 400, "VALIDATION_FAILED", {}, [{ path: "body.phoneLast4", code: "required" }]);
     if (b.phoneLast4 === "9999") return err(res, 429, "GUEST_MATCH_LOCKED", { retryAfterSeconds: 900 });
     let found = state.reservations.filter(
-      (r) => r.property === PROPERTY && r.status !== "CANCELLED" && r.checkInDate === b.checkInDate && (!b.room || r.room === String(b.room).toUpperCase()),
+      (r) => r.property === PROPERTY && r.status !== "CANCELLED" && (b.checkInDate === undefined || r.checkInDate === b.checkInDate) && (!b.room || r.room === String(b.room).toUpperCase()),
     );
     if (b.phoneLast4) found = found.filter((r) => r.phoneLast4 === b.phoneLast4);
     else if (b.leadGuestName) found = found.filter((r) => r.leadGuestName && norm(r.leadGuestName) === norm(b.leadGuestName));

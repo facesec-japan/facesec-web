@@ -36,12 +36,14 @@ describe("对预约", () => {
     expect(validateMatch(form({ phoneLast4: "123" }), false)).toEqual(["phoneLast4"]);
     expect(validateMatch(form({ method: "name" }), false)).toEqual(["leadGuestName"]);
     expect(validateMatch(form(), true)).toEqual(["confirmationCode"]);
+    // 1.41.0：带 t= 不问日期
+    expect(validateMatch(form({ checkInDate: "" }), false)).toEqual(["checkInDate"]);
+    expect(validateMatch(form({ checkInDate: "" }), false, true)).toEqual([]);
   });
 
   it("请求体：带房间和重发参数，只在要确认码时带确认码", () => {
     expect(buildMatchBody(form({ confirmationCode: "HM1" }), { room: "101" }, false)).toEqual({ checkInDate: "2026-12-01", phoneLast4: "1234", room: "101" });
     expect(buildMatchBody(form({ confirmationCode: " HM1 " }), { linkToken: "t1" }, true)).toEqual({
-      checkInDate: "2026-12-01",
       phoneLast4: "1234",
       confirmationCode: "HM1",
       linkToken: "t1",

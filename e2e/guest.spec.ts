@@ -151,14 +151,13 @@ test.describe("住客页的分支（ja）", () => {
     await expect(page.getByRole("heading", { name: d["guest.done.title"] })).toBeVisible();
   });
 
-  test("运营方发的链接（带 t=）：入住日期不预填今天，要住客自己选（ISSUE-20261223-0630 第 1 项）", async ({ page }) => {
+  test("运营方发的链接（带 t=）：不问入住日期，后 4 位就能对上（1.41.0，CR-20261224-0044）", async ({ page }) => {
     await page.goto("/p/demo?room=101&t=LINKTOKEN0001");
-    const date = page.getByLabel(d["guest.match.checkInDate"]!, { exact: true });
-    await expect(date).toHaveValue("");
-    await expect(page.getByText(d["guest.match.checkInDate.hint"]!)).toBeVisible();
+    await expect(page.getByLabel(d["guest.match.checkInDate"]!, { exact: true })).toHaveCount(0);
     await page.getByLabel(d["guest.match.phoneLast4"]!, { exact: true }).fill("1234");
     await page.getByRole("button", { name: d["guest.match.submit"] }).click();
-    await expect(page.getByText(d["guest.match.checkInDate.invalid"]!)).toBeVisible();
+    await expect(page.getByLabel(d["guest.setup.guestCount"]!)).toBeVisible();
+    await page.evaluate(() => localStorage.clear());
     // 房间链接（没有 t=）照旧预填今天
     await page.goto("/p/demo?room=101");
     await expect(page.getByLabel(d["guest.match.checkInDate"]!, { exact: true })).not.toHaveValue("");
