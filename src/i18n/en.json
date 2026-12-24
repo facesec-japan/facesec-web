@@ -326,5 +326,9 @@
   "portal.noProperties": "No properties are listed yet.",
   "portal.airbnb": "View on Airbnb",
   "portal.operator": "Operator information",
-  "portal.managementLogin": "Management login"
+  "portal.managementLogin": "Management login",
+  "guest.switch.link": "Switch to another booking",
+  "guest.switch.confirm": "Find a different booking on this phone. Nothing you registered for this booking is lost; find it again to continue.",
+  "guest.switch.yes": "Find another booking",
+  "guest.switch.notice": "Find your other booking. You can return to the previous one by finding it again."
 }

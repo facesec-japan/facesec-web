@@ -1014,3 +1014,15 @@ h2.title {
   align-items: center;
   min-height: 44px;
 }
+
+/* 「別の予約を登録する」：页面最下面，不抢主按钮 */
+.switch-reservation {
+  margin-top: 16px;
+  text-align: center;
+}
+.switch-reservation.notice {
+  text-align: left;
+}
+.switch-reservation .row {
+  margin-top: 8px;
+}

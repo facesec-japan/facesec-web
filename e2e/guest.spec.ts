@@ -593,6 +593,34 @@ test.describe("住客页的分支（ja）", () => {
     await expect(first.getByRole("button")).toHaveCount(0);
   });
 
+  test("別の予約に切り替える：问一次 → 回到对预约（带 t= 的从地址拿掉）→ 再对上前一笔能接着做", async ({ page }) => {
+    await page.goto("/p/demo?room=101&t=LINKTOKEN0001");
+    await page.getByLabel(d["guest.match.checkInDate"]!, { exact: true }).fill(new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10));
+    await page.getByLabel(d["guest.match.phoneLast4"]!, { exact: true }).fill("1234");
+    await page.getByRole("button", { name: d["guest.match.submit"] }).click();
+    await page.getByLabel(d["guest.setup.guestCount"]!).selectOption("2");
+    await page.getByLabel(d["guest.setup.consent.agree"]!).check();
+    await page.getByRole("button", { name: d["guest.setup.submitAgree"] }).click();
+    await expect(page.getByRole("heading", { name: d["guest.list.title"] })).toBeVisible();
+    await page.getByRole("button", { name: d["guest.switch.link"] }).click();
+    // 先问一次；「やめる」回去
+    await page.getByTestId("switch-reservation").getByRole("button", { name: d["common.cancel"] }).click();
+    await expect(page.getByRole("heading", { name: d["guest.list.title"] })).toBeVisible();
+    await page.getByRole("button", { name: d["guest.switch.link"] }).click();
+    await page.getByTestId("switch-reservation").getByRole("button", { name: d["guest.switch.yes"] }).click();
+    await expect(page.getByText(d["guest.switch.notice"]!)).toBeVisible();
+    await expect(page.getByLabel(d["guest.match.phoneLast4"]!, { exact: true })).toBeVisible();
+    expect(new URL(page.url()).searchParams.get("t")).toBeNull();
+    expect(new URL(page.url()).searchParams.get("room")).toBe("101");
+    // 这台手机忘了那一笔：重新打开也是对预约
+    await page.reload();
+    await expect(page.getByLabel(d["guest.match.phoneLast4"]!, { exact: true })).toBeVisible();
+    // 再对上前一笔：人数、同意都还在，直接到一览
+    await page.getByLabel(d["guest.match.phoneLast4"]!, { exact: true }).fill("1234");
+    await page.getByRole("button", { name: d["guest.match.submit"] }).click();
+    await expect(page.getByRole("heading", { name: d["guest.list.title"] })).toBeVisible();
+  });
+
   test("切换语言：页面马上换，已填的不丢", async ({ page }) => {
     await page.goto("/p/demo?room=101");
     await page.getByLabel(d["guest.match.phoneLast4"]!, { exact: true }).fill("12");

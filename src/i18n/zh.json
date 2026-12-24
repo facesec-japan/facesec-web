@@ -326,5 +326,9 @@
   "portal.noProperties": "暂时没有公开的房源。",
   "portal.airbnb": "在 Airbnb 查看",
   "portal.operator": "运营者信息",
-  "portal.managementLogin": "管理者登录"
+  "portal.managementLogin": "管理者登录",
+  "guest.switch.link": "换成另一个预约",
+  "guest.switch.confirm": "在这台手机上确认另一个预约。这个预约已登记的内容不会删除，再确认一次就能接着登记。",
+  "guest.switch.yes": "确认另一个预约",
+  "guest.switch.notice": "请确认另一个预约。刚才的预约，再确认一次就能接着登记。"
 }
