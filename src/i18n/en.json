@@ -115,7 +115,7 @@
   "guest.privacy.reading": "Text on your ID is read using AI analysis by Amazon Web Services within Japan (Tokyo and Osaka regions). These services are configured not to use your data to train AI.",
   "guest.privacy.myNumber": "Photograph only the front of the My Number card. The back (with the personal number) is not accepted and is deleted immediately if captured.",
   "guest.privacy.selfie": "We use your photo to match it with your ID. If you agree to face unlock, we also use it to register you on the terminals. It is deleted automatically 90 days after check-out.",
-  "guest.privacy.checkout": "Your face data on the entrance terminal is deleted automatically after check-out.",
+  "guest.privacy.checkout": "Face data on the terminals (only for guests who agree to face unlock) is deleted automatically after check-out, and also if you withdraw your agreement.",
   "guest.privacy.capture": "The terminals do not keep the images they capture for matching.",
   "guest.list.title": "Guest registration",
   "guest.list.progress": "{done} of {total} registered",

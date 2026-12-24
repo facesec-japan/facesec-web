@@ -115,7 +115,7 @@
   "guest.privacy.reading": "证件上的文字由日本国内（东京、大阪区域）的 Amazon Web Services 用 AI 分析读取。已设置这些服务不把您的数据用于训练 AI。",
   "guest.privacy.myNumber": "个人编号卡只拍正面。不接受背面（个人番号），拍到会立即删除。",
   "guest.privacy.selfie": "照片用来和证件照比对。同意刷脸开门的，还会登记到终端。退房 90 天后自动删除。",
-  "guest.privacy.checkout": "入口终端上登记的人脸信息，退房后自动删除。",
+  "guest.privacy.checkout": "登记到终端的人脸信息（只限同意刷脸开门的客人）：退房后自动删除；撤回同意时也会删除。",
   "guest.privacy.capture": "终端不会保存比对时拍到的图像。",
   "guest.list.title": "住客登记",
   "guest.list.progress": "已登记 {done} / {total} 人",
