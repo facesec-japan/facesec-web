@@ -48,6 +48,19 @@ export function ReservationFlow({ client, portal, onTokenInvalid, onConsentOutda
   const fetchReservation = useCallback(() => run<Reservation>(client.GET("/public/guest/reservation", {})), [client]);
   const reload = useCallback(() => fetchReservation().then(apply), [fetchReservation, apply]);
 
+  // 回到这一页、手机重新亮起时自动取一次最新的（各自用手机登记：别人登记完了这里要看得到，T20 第 3 节）
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void reload();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("focus", onVisible);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("focus", onVisible);
+    };
+  }, [reload]);
+
   // client 跟着语言换，语言变了会重新取（入住须知等按 Accept-Language）
   useEffect(() => {
     let alive = true;
@@ -138,6 +151,7 @@ export function ReservationFlow({ client, portal, onTokenInvalid, onConsentOutda
       onOpenGuest={(guestId, index, opts) => setView({ kind: "wizard", guestId, index, restart: opts?.restart })}
       onRefresh={() => void reload()}
       onSwitchReservation={onSwitchReservation}
+      propertyName={portal.property.name}
     />
   );
 }

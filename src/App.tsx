@@ -5,6 +5,7 @@ import { useI18n } from "./i18n";
 import { GuestApp } from "./pages/guest/GuestApp";
 import { HostEntryPage } from "./pages/host-entry/HostEntryPage";
 import { TenantHome, TenantHomeRoute } from "./pages/portal/TenantHome";
+import { LicensesPage } from "./pages/licenses/LicensesPage";
 import { useSite } from "./pages/portal/site";
 
 export function App() {
@@ -17,6 +18,8 @@ export function App() {
       {/* 房东首页（平台公开面）：/t/{租户} */}
       <Route path="/t/:tenant" element={<TenantHomeRoute />} />
       {/* 首页：房东自己的域名上是房东首页；平台公开面的首页 T20 设计好再做 */}
+      {/* 第三方许可（T20 P5） */}
+      <Route path="/licenses" element={<LicensesPage />} />
       <Route path="/" element={<SiteHome />} />
       <Route path="*" element={<NotFound />} />
     </Routes>

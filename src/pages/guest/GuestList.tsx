@@ -1,5 +1,4 @@
-import { useState } from "react";
-import { InfoNotice } from "../../components/Notice";
+import { useEffect, useState } from "react";
 import { useI18n, type MessageKey } from "../../i18n";
 import type { Schemas } from "../../lib/api";
 import { ReservationSummary } from "./ReservationSummary";
@@ -25,6 +24,7 @@ export function GuestList({
   onOpenGuest,
   onRefresh,
   onSwitchReservation,
+  propertyName,
 }: {
   reservation: Reservation;
   timeZone: string;
@@ -32,17 +32,37 @@ export function GuestList({
   onOpenGuest: (guestId: string | null, index: number, opts?: { restart?: boolean }) => void;
   onRefresh: () => void;
   onSwitchReservation?: () => void;
+  /** 「リンクを送る」时话里的物件名 */
+  propertyName: string;
 }) {
   const { t } = useI18n();
   const phone = operatorPhone(usePortal());
   const slots = guestSlots(reservation);
   const total = slots.length;
+  // 这台手机（这个会话）登记完了的人：名字只回给登记的那个会话（T4 #131），看得到 fields 的就是自己登的
+  const mineDone = reservation.guests.some((g) => isGuestDone(g) && !!g.fields && "fullName" in g.fields);
+  const count = reservation.guestCount;
+  const left = count == null ? null : Math.max(0, count - doneCount(reservation));
+  // 进一览时回到最上面（同意以后停在页面下半截，标题看不到：T20 第八次第 1 条）
+  useEffect(() => {
+    window.scrollTo?.(0, 0);
+  }, []);
   // 下一个要登记的：第一个没做完的已添加住客，否则第一个空格
   const next = slots.findIndex((g) => g === null || (!isGuestDone(g) && g.status !== "FAILED"));
 
   return (
-    <section className="card">
-      <h1 className="screen-title">{t("guest.list.title")}</h1>
+    <section className="card" data-testid="guest-list">
+      {/* 标题和下面一句：这台手机登记完了没有、预约里有没有人数（T20 `住客登记_各自用手机登记_v0.1.md` 第 3 节） */}
+      <h1 className="screen-title">
+        {mineDone ? t("guest.list.mineDone") : count != null ? t("guest.list.titleCount", { n: count }) : t("guest.list.titleNoCount")}
+      </h1>
+      <p data-testid="list-sub">
+        {count == null
+          ? t(mineDone ? "guest.list.noCount" : "guest.list.eachRegisters")
+          : mineDone && left
+            ? t(left === 1 ? "guest.list.remaining.one" : "guest.list.remaining.many", { k: left })
+            : t("guest.list.sub")}
+      </p>
       <ReservationSummary reservation={reservation} timeZone={timeZone} />
       {reservation.guestCount != null ? (
         <p className="progress-line">{t("guest.list.progress", { done: doneCount(reservation), total })}</p>
@@ -50,6 +70,7 @@ export function GuestList({
       <InfoNotice>{t("guest.list.everyone")}</InfoNotice>
       {/* 预约里没有人数（日历读进来的）：房东填了人数才算全员登记完（CR-1247 第 4 条） */}
       {reservation.guestCount == null ? <InfoNotice>{t("guest.list.noCount")}</InfoNotice> : null}
+      {count != null ? <p className="progress-line">{t("guest.list.progress", { done: doneCount(reservation), total })}</p> : null}
       <ol className="guest-slots">
         {slots.map((g, i) => (
           <li key={g?.id ?? `empty-${i}`} className={`slot ${g && isGuestDone(g) ? "done" : ""}`}>
@@ -87,7 +108,8 @@ export function GuestList({
                 </>
               )
             ) : g && isGuestDone(g) ? null : (
-              <button className={i === next ? "primary" : "secondary"} type="button" onClick={() => onOpenGuest(g?.id ?? null, i)}>
+              // 自己登记完了：下一位的钮不再是绿色大钮（不像要他接着按），绿色给「リンクを送る」（T20 第八次随手 4）
+              <button className={i === next && !mineDone ? "primary" : "secondary"} type="button" onClick={() => onOpenGuest(g?.id ?? null, i)}>
                 {g ? t("guest.list.continue") : t("guest.list.start")}
               </button>
             )}
@@ -100,8 +122,51 @@ export function GuestList({
           {t("common.refresh")}
         </button>
       </div>
+      <ShareLink propertyName={propertyName} primary={mineDone} />
       {onSwitchReservation ? <SwitchReservation onSwitch={onSwitchReservation} /> : null}
     </section>
+  );
+}
+
+/**
+ * 「ご一緒の方は、ご自分のスマートフォンで」＋「リンクを送る」（T20 第 2 节）：同住的人用同一个链接各自登记（老板 12/24 12:46）。
+ * 手机自己的分享；没有的浏览器改成复制。分享的是这台手机打开的网址（带 t= 的照带）；话里不写手机号，只说会问什么。
+ */
+function ShareLink({ propertyName, primary }: { propertyName: string; primary: boolean }) {
+  const { t } = useI18n();
+  const [copied, setCopied] = useState(false);
+  async function send() {
+    const url = location.href;
+    const text = t("guest.share.text", { property: propertyName });
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: propertyName, text, url });
+        return;
+      }
+    } catch (e) {
+      // 住客自己取消了分享：什么都不做
+      if (e instanceof DOMException && e.name === "AbortError") return;
+    }
+    try {
+      await navigator.clipboard.writeText(`${text}\n${url}`);
+      setCopied(true);
+    } catch {
+      setCopied(false);
+    }
+  }
+  return (
+    <div className="share-link" data-testid="share-link">
+      <h2>{t("guest.share.title")}</h2>
+      <p className="muted">{t("guest.share.body")}</p>
+      <button type="button" className={primary ? "primary" : "secondary"} onClick={() => void send()}>
+        {t("guest.share.button")}
+      </button>
+      {copied ? (
+        <p className="small" role="status">
+          {t("guest.share.copied")}
+        </p>
+      ) : null}
+    </div>
   );
 }
 

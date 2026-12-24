@@ -29,7 +29,6 @@
 :lang(ja) {
   word-break: auto-phrase;
 }
-
 * {
   box-sizing: border-box;
 }
@@ -58,7 +57,6 @@ h3 {
 p {
   margin: 0 0 0.8em;
 }
-
 .frame {
   min-height: 100dvh;
   display: flex;
@@ -132,7 +130,6 @@ p {
   padding: 12px 12px max(12px, env(safe-area-inset-bottom));
   letter-spacing: 0.02em;
 }
-
 .card {
   background: var(--card);
   border-radius: var(--radius);
@@ -175,7 +172,6 @@ p {
 .prose ol {
   padding-left: 1.3em;
 }
-
 .facts {
   display: grid;
   gap: 6px;
@@ -196,7 +192,6 @@ p {
   text-align: right;
   font-weight: 500;
 }
-
 details.more {
   border-top: 1px solid var(--line);
   padding: 10px 0;
@@ -205,7 +200,6 @@ details.more summary {
   cursor: pointer;
   font-weight: 600;
 }
-
 form {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -261,7 +255,6 @@ textarea[aria-invalid="true"] {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 10px;
 }
-
 fieldset.segmented {
   border: 0;
   padding: 0;
@@ -299,7 +292,6 @@ fieldset.segmented input {
   height: 24px;
   margin-top: 2px;
 }
-
 button,
 .button-like {
   font: inherit;
@@ -360,7 +352,6 @@ select:focus-visible {
 .row > button.secondary {
   flex: 1;
 }
-
 .notice {
   border-radius: 10px;
   padding: 12px 14px;
@@ -403,7 +394,6 @@ select:focus-visible {
     animation: none;
   }
 }
-
 .privacy {
   background: var(--info-bg);
   border-radius: 10px;
@@ -430,7 +420,6 @@ select:focus-visible {
   margin-bottom: 10px;
   font-size: 0.9rem;
 }
-
 .progress-line {
   font-weight: 600;
 }
@@ -478,7 +467,6 @@ select:focus-visible {
   background: var(--error-bg);
   color: var(--error);
 }
-
 .wizard-head {
   display: flex;
   justify-content: space-between;
@@ -549,7 +537,6 @@ select:focus-visible {
   border-radius: 50%;
   margin: 8px auto 12px;
 }
-
 .done {
   text-align: left;
 }
@@ -567,7 +554,6 @@ select:focus-visible {
 .steps {
   padding-left: 1.3em;
 }
-
 .property-name {
   font-weight: 600;
 }
@@ -599,7 +585,6 @@ select:focus-visible {
   flex-shrink: 0;
   white-space: nowrap;
 }
-
 /* 活体组件（Amplify UI）放在卡片里，宽度跟卡片走 */
 .liveness {
   margin: 8px -6px 12px;
@@ -607,7 +592,6 @@ select:focus-visible {
 .liveness [data-amplify-theme] {
   font-family: inherit;
 }
-
 /* 证件实时取景（ISSUE-1520） */
 .live-capture {
   display: grid;
@@ -617,7 +601,11 @@ select:focus-visible {
   position: relative;
   width: 100%;
   aspect-ratio: 3 / 4;
-  max-height: 70vh;
+  /* 「撮影」按钮要在屏幕里（ISSUE-1619 老板真机：iPhone Chrome 上下工具栏都在时按钮在屏幕外）：
+     svh＝工具栏都出来时的高度，减掉页头、标题、按钮那一行；不认 svh 的旧浏览器用 60vh */
+  max-height: 60vh;
+  max-height: calc(100svh - 260px);
+  min-height: 220px;
   overflow: hidden;
   border-radius: 12px;
   background: #000;
@@ -652,7 +640,6 @@ select:focus-visible {
   font-size: 0.95rem;
   text-align: center;
 }
-
 /* 电脑打开时劝换手机（ISSUE-20261214-2327） */
 .desktop-notice {
   text-align: center;
@@ -724,7 +711,6 @@ select:focus-visible {
 .info-text {
   margin-top: 12px;
 }
-
 /* 证件取景：拿法示意、定阈值用的开发者模式（ISSUE-20261222-1619） */
 .hold-guide {
   display: flex;
@@ -758,8 +744,6 @@ select:focus-visible {
   margin: 6px 0 0;
   font-size: 11px;
 }
-
-
 /* 同意页要点（T20 G2）、终端按钮图示（G9、G10） */
 .consent-summary {
   margin: 8px 0 12px;
@@ -872,7 +856,6 @@ select:focus-visible {
   justify-content: space-between;
   gap: 12px;
 }
-
 /* T20 验收 12/23：能点的地方 44 高；密码三个一空；时间不断在中间；终端按钮的说明 */
 .lang-switch select {
   min-height: 44px;
@@ -894,7 +877,6 @@ button.link {
 .center {
   text-align: center;
 }
-
 /* 每屏的大标题是 h1（读屏用，T20 验收随手改 5），样子照原来的 h2 */
 h1.screen-title {
   font-size: 1.2rem;
@@ -924,7 +906,6 @@ h2.title {
   gap: 8px;
   margin: 4px 2px 10px;
 }
-
 /* 出错的整页提示（T20 E1–E8） */
 .problem-icon {
   width: 48px;
@@ -964,7 +945,6 @@ h2.title {
   border-radius: 8px;
   margin: 8px 0;
 }
-
 /* 读取中的灰块（T20 第 5 节） */
 .skeleton {
   display: grid;
@@ -1000,7 +980,6 @@ h2.title {
     animation: none;
   }
 }
-
 /* 流程里（卡片里）的整页提示不再套一层框（T20 验收 E4–E6） */
 .card .problem.card {
   border: none;
@@ -1014,7 +993,6 @@ h2.title {
   align-items: center;
   min-height: 44px;
 }
-
 /* 「別の予約を登録する」：页面最下面，不抢主按钮 */
 .switch-reservation {
   margin-top: 16px;
@@ -1028,7 +1006,6 @@ h2.title {
   gap: 8px;
   margin-top: 8px;
 }
-
 /* 房东首页「← 登録に戻る」（ISSUE-0953）；点得到的地方 44 高（T20 第五次第 5 条） */
 .back-step {
   margin: 0 0 4px;
@@ -1047,7 +1024,6 @@ h2.title {
 .later .link {
   min-height: 44px;
 }
-
 /* 完成页：人数＋「宿泊者を追加」放上面一行；最下面两行普通的字（T20 第五次，画板 G9、G10） */
 .done-count {
   display: flex;
@@ -1092,10 +1068,77 @@ h2.title {
   font-size: 16px;
   font-weight: 700;
 }
-
 /* G13 从头再来：两个钮上下排 */
 .wizard .stack {
   display: grid;
   gap: 8px;
   margin-top: 12px;
+}
+
+/* 第三方许可页（T20 P5） */
+.license-list {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+}
+
+.license-list li {
+  border-bottom: 1px solid #ebeef5;
+}
+
+.license-list summary {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  align-items: center;
+  cursor: pointer;
+}
+
+.license-list .pkg {
+  overflow-wrap: anywhere;
+}
+
+.license-list .lic {
+  flex: none;
+  font-size: 14px;
+}
+
+.license-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  background: #f5f6f8;
+  padding: 8px;
+  border-radius: 6px;
+  max-height: 50vh;
+  overflow: auto;
+}
+
+.licenses-link {
+  margin-top: 16px;
+  text-align: center;
+  font-size: 14px;
+}
+
+.licenses-link a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+
+/* 一览下面「ご一緒の方は、ご自分のスマートフォンで」＋「リンクを送る」（T20 第 2 节） */
+.share-link {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid #ebeef5;
+}
+
+.share-link h2 {
+  font-size: 16px;
+  margin: 0 0 4px;
+}
+
+.share-link button {
+  width: 100%;
 }

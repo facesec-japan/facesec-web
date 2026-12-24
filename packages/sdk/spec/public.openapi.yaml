@@ -1452,7 +1452,10 @@ paths:
       tags:
         - public-guest
       operationId: updateGuestReservation
-      summary: 主住客确认入住人数和语言；同意住客登记的同意书
+      summary: 主住客选语言；同意住客登记的同意书（人数 1.41.0 起住客不能改）
+      description: |
+        **人数和入住退房时间只认预约**（老板 12/24 12:46，CR-20261224-1247）：住客页不出选人数，只显示 `GuestReservation.guestCount`。
+        `guestCount` 1.41.0 起作废：服务端忽略（记一行 warn，旧页面不报错），住客页上了新版以后下一版从契约里去掉、再带就 400。
       security:
         - guestAuth: []
       requestBody:
@@ -1466,6 +1469,8 @@ paths:
                   type: integer
                   minimum: 1
                   maximum: 20
+                  deprecated: true
+                  description: 1.41.0 起作废，服务端忽略（CR-20261224-1247）
                 language:
                   $ref: "#/components/schemas/Lang"
                 consentVersion:
@@ -4179,6 +4184,9 @@ components:
           type:
             - integer
             - "null"
+          description: |
+            预约人数（房东、日历、导入、录入链接定的；住客不能改，CR-20261224-1247）。页面写「ご予約人数：N名」。
+            null＝预约里没有人数（Airbnb 日历读进来的常这样）：照样能登记、不设上限，但「全员登记完」要等房东填了人数才算。
         doorMethod:
           $ref: "#/components/schemas/DoorMethod"
         language:
