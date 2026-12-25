@@ -56,15 +56,9 @@ export function validateMatch(form: MatchForm, needsCode: boolean, hasLinkToken 
   return p;
 }
 
-/**
- * 带 t= 时不问入住日（契约 1.41.0，CR-20261224-0044）要等服务端 platform #463 上 dev。
- * #463 合之前平台照旧要日期（不带回 400），所以先关着：页面照旧问日期（不预填今天）。#463 上了改成 true。
- */
-export const LINK_TOKEN_SKIPS_DATE = false;
-
 export function buildMatchBody(form: MatchForm, ctx: MatchContext, needsCode: boolean): MatchBody {
   // 带 t= 的链接页面上不问日期，就不带
-  const body: MatchBody = ctx.linkToken && LINK_TOKEN_SKIPS_DATE ? {} : { checkInDate: form.checkInDate };
+  const body: MatchBody = ctx.linkToken ? {} : { checkInDate: form.checkInDate };
   if (form.method === "phone") body.phoneLast4 = normalizePhone(form.phoneLast4);
   else body.leadGuestName = form.leadGuestName.trim().slice(0, 60);
   if (needsCode && form.confirmationCode.trim()) body.confirmationCode = form.confirmationCode.trim().slice(0, 64);
