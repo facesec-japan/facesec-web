@@ -77,6 +77,19 @@ describe("证件取景的画面判断", () => {
     expect(glareRatio(g, INNER, 248)).toBeLessThan(DEFAULT_THRESHOLDS.glare);
   });
 
+  it("マイナンバーカード 的人像在左下：那里反光要说人像；右边（生年月日、追記欄）的小块反光不算人像", () => {
+    const at = (x: number, y: number): Rect => ({ x: INNER.x + x * INNER.w, y: INNER.y + y * INNER.h, w: 0.1 * INNER.w, h: 0.2 * INNER.h });
+    const face = scene({ glare: at(0.1, 0.45) });
+    const a = assess(face, face, "MY_NUMBER_FRONT", INNER);
+    expect(a.hint).toBe("glare");
+    expect(a.zone).toBe("portrait");
+    const right = scene({ glare: at(0.75, 0.45) });
+    expect(assess(right, right, "MY_NUMBER_FRONT", INNER).zoneGlare.portrait).toBe(0);
+    // 驾照相反
+    expect(assess(face, face, "DRIVERS_LICENSE", INNER).zoneGlare.portrait).toBe(0);
+    expect(assess(right, right, "DRIVERS_LICENSE", INNER).zone).toBe("portrait");
+  });
+
   it("晃动 → hold；第一帧没有上一帧也先等", () => {
     expect(assess(scene(), null, "PASSPORT", INNER).hint).toBe("hold");
     expect(assess(scene({ shift: 6 }), scene(), "PASSPORT", INNER).hint).toBe("hold");

@@ -55,11 +55,12 @@ export const LAYOUTS: Record<DocKind, Layout> = {
   DRIVERS_LICENSE: { aspect: ID1, portrait: { x: 0.66, y: 0.18, w: 0.31, h: 0.68 }, number: { x: 0.02, y: 0.58, w: 0.62, h: 0.18 }, mrz: null },
   // 在留カード：人像在右，番号在右上
   RESIDENCE_CARD: { aspect: ID1, portrait: { x: 0.66, y: 0.18, w: 0.31, h: 0.68 }, number: { x: 0.55, y: 0.02, w: 0.43, h: 0.15 }, mrz: null },
-  // マイナンバーカード（表）：人像在右；个人编号在背面，正面不查号码
-  MY_NUMBER_FRONT: { aspect: ID1, portrait: { x: 0.66, y: 0.18, w: 0.31, h: 0.68 }, number: null, mrz: null },
+  // マイナンバーカード（表）：人像在**左下**（和驾照、在留卡相反；照真卡量的 x 0.07–0.25、y 0.35–0.83，ISSUE-20261222-1619），右边是生年月日、有效期限和追記欄；
+  // 个人编号在背面，正面不查号码
+  MY_NUMBER_FRONT: { aspect: ID1, portrait: { x: 0.05, y: 0.33, w: 0.22, h: 0.52 }, number: null, mrz: null },
 };
-/** 兼容：按形状取（护照／卡） */
-export const LAYOUT: Record<DocShape, Layout> = { PASSPORT: LAYOUTS.PASSPORT, CARD: LAYOUTS.MY_NUMBER_FRONT };
+/** 兼容：按形状取（护照／卡）。卡按人像在右的算（驾照、在留卡）；知道是哪种卡就用 LAYOUTS */
+export const LAYOUT: Record<DocShape, Layout> = { PASSPORT: LAYOUTS.PASSPORT, CARD: { ...LAYOUTS.DRIVERS_LICENSE, number: null } };
 
 export interface Thresholds {
   /** 拉普拉斯方差下限（证件那块） */
