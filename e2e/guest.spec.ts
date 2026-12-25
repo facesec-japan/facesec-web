@@ -175,6 +175,8 @@ test.describe("住客页的分支（ja）", () => {
     await slot.getByRole("button", { name: d["guest.restart.button"] }).click();
     const g13 = b.getByTestId("restart");
     await expect(g13).toContainText(d["guest.restart.deleted"]!);
+    // 别的手机开始的那位：可能是同行的人正在填（T20 第十次）
+    await expect(g13.getByTestId("restart-others")).toContainText(d["guest.restart.others.title"]!);
     await shot(b, "ja-g13-restart");
     await g13.getByRole("button", { name: d["guest.restart.button"] }).click();
     // 选了住址才真的从头再来（POST …/restart）
@@ -981,9 +983,13 @@ test.describe("住客页的分支（ja）", () => {
     await expect(page.getByTestId("wizard-back")).toHaveText("← " + d["guest.wizard.backToFields"]);
     await page.getByTestId("wizard-back").click();
     await expect(page.getByLabel(d["guest.fields.fullName"]!)).toHaveValue("SAMPLE BACK");
-    // 核对内容最下面「住所の答えや書類をまちがえたとき」→ G13；「一覧に戻る」什么都不删
+    // 读到了的证件：退回来也写「…から読み取った内容です」，不写「読み取れなかった」（T20 第十次）
+    await expect(page.getByText(fill(d["guest.fields.fromDoc"]!, { doc: d["guest.doc.PASSPORT"]! }))).toBeVisible();
+    await expect(page.getByText(d["guest.fields.manual"]!)).toHaveCount(0);
+    // 核对内容最下面「住所の答えや書類をまちがえたとき」→ G13；自己的登记不出「ご一緒の方が…」；「一覧に戻る」什么都不删
     await page.getByRole("button", { name: d["guest.fields.wrongChoice"] }).click();
     await expect(page.getByTestId("restart")).toBeVisible();
+    await expect(page.getByTestId("restart-others")).toHaveCount(0);
     await page.getByTestId("restart").getByRole("button", { name: d["guest.wizard.back"] }).click();
     await expect(page.getByRole("button", { name: d["guest.list.continue"] })).toBeVisible();
   });

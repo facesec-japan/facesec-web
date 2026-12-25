@@ -119,7 +119,6 @@
   "guest.privacy.capture": "Images taken when you are matched at the entrance and room terminals are kept for 90 days to investigate unauthorized entry, then deleted. The Operator cannot view them.",
   "guest.list.title": "Guest registration",
   "guest.list.progress": "{done} of {total} registered",
-  "guest.list.everyone": "Everyone staying needs to register. Each person can open the same link on their own phone. You can register children, or anyone without a phone, here.",
   "guest.list.primary": "Guest {n} (lead guest)",
   "guest.list.guestN": "Guest {n}",
   "guest.list.start": "Register",
@@ -408,7 +407,7 @@
   "guest.problem.notOpen.next": "Please contact your host. Once it is ready, you can register from the same link.",
   "guest.setup.count": "Guests on the reservation: {n}",
   "guest.setup.countWrong": "If the number of guests or the dates are wrong, please contact your host.",
-  "guest.list.noCount": "You can unlock the door once your host confirms the number of guests.",
+  "guest.list.noCount": "This page will show how to unlock the door once everything is ready.",
   "guest.list.someoneElse": "If someone else is staying",
   "licenses.title": "Licenses",
   "licenses.lead": "This service uses the following open-source software.",
@@ -437,5 +436,7 @@
   "guest.proxy.no": "No (lives outside Japan)",
   "guest.proxy.no.hint": "You will photograph the photo page of their passport.",
   "guest.proxy.yes": "Yes (lives in Japan)",
-  "guest.proxy.yes.hint": "You will photograph their driver's license, My Number card (front) or residence card."
+  "guest.proxy.yes.hint": "You will photograph their driver's license, My Number card (front) or residence card.",
+  "guest.restart.others.title": "Someone in your group may be registering right now",
+  "guest.restart.others.body": "If they are using another phone, what they entered will be deleted. Please check with them first."
 }
