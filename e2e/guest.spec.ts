@@ -352,7 +352,13 @@ test.describe("住客页的分支（ja）", () => {
     await fc.getByRole("button", { name: d["guest.faceConsent.submit"] }).click();
     await expect(fc.getByRole("alert")).toHaveText(d["error.NETWORK_ERROR"]!);
     await page.unroute("**/face-consent");
+    // 送的时候钮上写「送信中…」（T20 12/25，ISSUE-0725）
+    await page.route("**/face-consent", async (route) => {
+      await new Promise((r) => setTimeout(r, 600));
+      await route.continue();
+    });
     await fc.getByRole("button", { name: d["guest.faceConsent.submit"] }).click();
+    await expect(fc.getByRole("button", { name: d["common.sending"] })).toBeVisible();
     await expect(page.getByTestId("guest-list")).toBeVisible();
   });
 
