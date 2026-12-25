@@ -386,6 +386,54 @@ test.describe("住客页的分支（ja）", () => {
     await shot(page, "ja-fields-missing");
   });
 
+  test("从「記載内容の確認」退回拍证件：改过的字留着，「撮り直さずに、続きに戻る」拿回来；真重拍才丢（T20 12/25，ISSUE-0725）", async ({ page }) => {
+    await page.goto("/p/demo?room=101");
+    await page.getByLabel(d["guest.match.phoneLast4"]!, { exact: true }).fill("1234");
+    await page.getByRole("button", { name: d["guest.match.submit"] }).click();
+    await agreeG2(page, d);
+    await page.getByRole("button", { name: d["guest.list.start"], exact: true }).first().click();
+    await chooseResidency(page, d);
+    await page.getByTestId("doc-input").setInputFiles(DOC);
+    await page.getByRole("button", { name: d["guest.doc.use"] }).click();
+    const name = page.getByLabel(d["guest.fields.fullName"]!);
+    const read = await name.inputValue();
+    await name.fill("SAMPLE KEEP");
+    // 手机从左边划一下返回
+    await page.goBack();
+    await expect(page.getByTestId("doc-input")).toBeAttached();
+    await page.getByTestId("keep-going").click();
+    await expect(name).toHaveValue("SAMPLE KEEP");
+    // 左上角「撮り直す」也一样
+    await page.getByTestId("wizard-back").click();
+    await page.getByRole("button", { name: d["guest.doc.keepGoing"] }).click();
+    await expect(name).toHaveValue("SAMPLE KEEP");
+    // 真的重拍：重新读，改过的不要了；再退回去时留的是新读的
+    await page.getByTestId("wizard-back").click();
+    await page.getByTestId("doc-input").setInputFiles(DOC);
+    await page.getByRole("button", { name: d["guest.doc.use"] }).click();
+    await expect(name).toHaveValue(read);
+    await page.getByTestId("wizard-back").click();
+    await page.getByTestId("keep-going").click();
+    await expect(name).toHaveValue(read);
+  });
+
+  test("自拍那页：手机横着拿时说「スマートフォンを縦に持ってください」，竖着不说（T20 12/25）", async ({ page }) => {
+    await page.goto("/p/demo?room=101");
+    await page.getByLabel(d["guest.match.phoneLast4"]!, { exact: true }).fill("1234");
+    await page.getByRole("button", { name: d["guest.match.submit"] }).click();
+    await agreeG2(page, d);
+    await page.getByRole("button", { name: d["guest.list.start"], exact: true }).first().click();
+    await chooseResidency(page, d);
+    await page.getByTestId("doc-input").setInputFiles(DOC);
+    await page.getByRole("button", { name: d["guest.doc.use"] }).click();
+    await page.getByRole("button", { name: d["guest.fields.submit"] }).click();
+    await expect(page.getByRole("heading", { name: d["guest.selfie.title"] })).toBeVisible();
+    await expect(page.getByTestId("hold-upright")).toBeHidden();
+    await page.setViewportSize({ width: 844, height: 390 });
+    await expect(page.getByTestId("hold-upright")).toHaveText(d["guest.selfie.holdUpright"]!);
+    await expect(page.getByTestId("hold-upright")).toBeVisible();
+  });
+
   test("读取中先画版面灰块，不转圈（T20 第 5 节）", async ({ page }) => {
     await page.route("**/v1/public/p/demo", async (route) => {
       await new Promise((r) => setTimeout(r, 1200));

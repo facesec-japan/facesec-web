@@ -127,6 +127,10 @@ export function SelfieStep({
   return (
     <div>
       <h1 className="screen-title">{t("guest.selfie.title")}</h1>
+      {/* 横着拿时圆框在屏幕外面（T20 12/25 ISSUE-0725）：只在横屏、矮屏时出 */}
+      <p className="landscape-only notice notice-warn" data-testid="hold-upright">
+        {t("guest.selfie.holdUpright")}
+      </p>
       <ul className="tips">
         <li>{t("guest.selfie.tip.light")}</li>
         <li>{t("guest.selfie.tip.face")}</li>

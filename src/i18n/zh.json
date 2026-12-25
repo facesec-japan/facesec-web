@@ -438,5 +438,7 @@
   "guest.proxy.yes": "有（住在日本）",
   "guest.proxy.yes.hint": "拍驾照、个人编号卡（正面）或在留卡中的一种。",
   "guest.restart.others.title": "可能是同行的人正在登记",
-  "guest.restart.others.body": "如果对方正在用别的手机填，填的内容会被删掉。请先确认再继续。"
+  "guest.restart.others.body": "如果对方正在用别的手机填，填的内容会被删掉。请先确认再继续。",
+  "guest.doc.keepGoing": "不重拍，回到刚才",
+  "guest.selfie.holdUpright": "请把手机竖着拿"
 }
