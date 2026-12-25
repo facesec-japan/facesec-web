@@ -79,6 +79,8 @@ export function FaceConsentStep({
   // 已经同意过的先勾上；没同意过的默认不勾（T20）
   const [checked, setChecked] = useState<ReadonlySet<string>>(() => new Set(guests.filter(hasFaceConsent).map((g) => g.id)));
   const [busy, setBusy] = useState(false);
+  // 送的时候按下去的那个钮写「送信中…」（别的页都这样，这页原来只变淡；ISSUE-0725 T20 12/25）
+  const [sending, setSending] = useState<"agree" | "passcode" | null>(null);
   const [error, setError] = useState<MessageKey | null>(null);
   const [needCheck, setNeedCheck] = useState(false);
 
@@ -107,19 +109,23 @@ export function FaceConsentStep({
   async function agree() {
     if (!allChecked) return setNeedCheck(true);
     setBusy(true);
+    setSending("agree");
     setError(null);
     const ids = guests.filter((g) => !hasFaceConsent(g)).map((g) => g.id);
     const e = (await putConsents(client, ids, true)) ?? (method === "FACE" || !othersAgreed ? null : await putMethod(client, "FACE"));
     setBusy(false);
+    setSending(null);
     if (e) return fail(e);
     onFace();
   }
 
   async function passcode() {
     setBusy(true);
+    setSending("passcode");
     setError(null);
     const e = await switchToPasscode(client, guests);
     setBusy(false);
+    setSending(null);
     if (e) return fail(e);
     onPasscode();
   }
@@ -194,13 +200,13 @@ export function FaceConsentStep({
             </p>
           ) : null}
           <button type="button" className="primary" disabled={busy} onClick={() => void agree()}>
-            {t("guest.faceConsent.submit")}
+            {sending === "agree" ? t("common.sending") : t("guest.faceConsent.submit")}
           </button>
         </>
       )}
       {/* 只有 1 位时不说「全員」（T20 第四次随手 5） */}
       <button type="button" className={mixed ? "primary" : "secondary"} disabled={busy} onClick={() => void passcode()}>
-        {t(guests.length > 1 ? "guest.faceConsent.allPasscode" : "guest.faceConsent.passcodeOne")}
+        {sending === "passcode" ? t("common.sending") : t(guests.length > 1 ? "guest.faceConsent.allPasscode" : "guest.faceConsent.passcodeOne")}
       </button>
     </section>
   );
@@ -265,7 +271,7 @@ export function FaceWithdrawStep({
         </p>
       ) : null}
       <button type="button" className="primary" disabled={busy} onClick={() => void yes()}>
-        {t("guest.faceWithdraw.yes")}
+        {busy ? t("common.sending") : t("guest.faceWithdraw.yes")}
       </button>
       <button type="button" className="secondary" disabled={busy} onClick={onCancel}>
         {t("guest.faceWithdraw.no")}
