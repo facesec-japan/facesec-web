@@ -24,6 +24,12 @@ REAUTH_REQUIRED:
   ja: この操作には再認証が必要です。
   zh: 此操作需要重新验证身份。
   en: Please verify your identity again to continue.
+TENANT_CHANGED:
+  http: 409
+  params: []
+  ja: 別のタブで会社が切り替えられたため、この操作は行っていません。
+  zh: 您在别的标签页换了公司，这次操作没有做。
+  en: You switched to another company in another tab, so nothing was done.
 PERMISSION_DENIED:
   http: 403
   params:
