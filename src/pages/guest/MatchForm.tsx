@@ -5,7 +5,7 @@ import { run, type ApiClient, type Schemas } from "../../lib/api";
 import { todayIn } from "../../lib/dates";
 import { useI18n } from "../../i18n";
 import { ProblemPanel } from "./ProblemPanel";
-import { buildMatchBody, interpretMatch, LINK_TOKEN_SKIPS_DATE, validateMatch, type FormProblem, type MatchForm as Form, type MatchOutcome } from "./matchLogic";
+import { buildMatchBody, interpretMatch, validateMatch, type FormProblem, type MatchForm as Form, type MatchOutcome } from "./matchLogic";
 
 type GuestToken = Schemas["GuestToken"];
 
@@ -46,7 +46,7 @@ export function MatchForm({ client, property, portal, room, linkToken, onMatched
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    const pr = validateMatch(form, needsCode, !!linkToken && LINK_TOKEN_SKIPS_DATE);
+    const pr = validateMatch(form, needsCode, !!linkToken);
     setProblems(pr);
     if (pr.length) return;
     setBusy(true);
@@ -141,7 +141,7 @@ export function MatchForm({ client, property, portal, room, linkToken, onMatched
       {/* 带 room= 或 t= 时这是最上面的一屏（T20 G1），用 h1；不带时物件名是 h1 */}
       {room || linkToken ? <h1 className="screen-title">{t("guest.match.title")}</h1> : <h2>{t("guest.match.title")}</h2>}
       <form onSubmit={submit} noValidate>
-        {linkToken && LINK_TOKEN_SKIPS_DATE ? null : (
+        {linkToken ? null : (
           <Field
             label={t("guest.match.checkInDate")}
             hint={t("guest.match.checkInDate.hint")}
