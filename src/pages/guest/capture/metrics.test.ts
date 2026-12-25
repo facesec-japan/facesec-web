@@ -87,6 +87,11 @@ describe("证件取景的画面判断", () => {
     const r = scene({ glare: right });
     expect(assess(r, r, "DRIVERS_LICENSE", INNER).zoneGlare.portrait).toBeGreaterThan(0);
     expect(assess(r, r, "MY_NUMBER_FRONT", INNER).zoneGlare.portrait).toBe(0);
+    // 人像上反光，提示说的是人像（T2 #63 的例子）
+    const face = scene({ glare: { x: INNER.x + 0.1 * INNER.w, y: INNER.y + 0.45 * INNER.h, w: 0.1 * INNER.w, h: 0.2 * INNER.h } });
+    const a = assess(face, face, "MY_NUMBER_FRONT", INNER);
+    expect(a.hint).toBe("glare");
+    expect(a.zone).toBe("portrait");
   });
 
   it("晃动 → hold；第一帧没有上一帧也先等", () => {
