@@ -401,7 +401,7 @@
   "guest.restart.kept": "ご予約と、ほかの方の登録",
   "guest.restart.again.label": "もう一度必要なもの",
   "guest.restart.again": "書類の撮影と、顔写真の撮影",
-  "guest.fields.wrongChoice": "住所の答えや書類をまちがえたとき",
+  "guest.fields.wrongChoice": "住所の答えや書類を間違えたとき",
   "guest.problem.notOpen.title": "まだ登録を受け付けていません",
   "guest.problem.notOpen.body": "この施設のオンライン登録は、現在準備中です。入力内容に問題はありません。",
   "guest.problem.notOpen.next": "運営者にご連絡ください。準備が整うと、同じリンクから登録できます。",
