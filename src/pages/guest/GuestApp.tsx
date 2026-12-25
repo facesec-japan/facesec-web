@@ -89,6 +89,8 @@ export function GuestApp() {
           client={client}
           portal={p}
           onTokenInvalid={session.invalidate}
+          principalId={session.principal}
+          onPrincipal={session.rememberPrincipal}
           onConsentOutdated={() => setPortalRev((n) => n + 1)}
           onSwitchReservation={() => {
             session.leave();

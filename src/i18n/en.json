@@ -426,6 +426,17 @@
   "guest.list.eachRegisters": "Everyone staying needs to register.",
   "guest.faceConsent.group.title": "If anyone in your group does not agree",
   "guest.faceConsent.group.body": "Everyone will use a passcode.",
+  "guest.proxy.title": "Register {who}",
+  "guest.proxy.lead": "Register a child, or someone without a phone, here.",
+  "guest.proxy.agree": "I have told this guest how their information is used, and they agreed to register",
+  "guest.proxy.agree.child": "For a child, this means a parent or guardian agreed.",
+  "guest.proxy.readAgain": "Read it again",
+  "guest.proxy.residency": "Does this guest live in Japan?",
+  "guest.proxy.needCheck": "Please get their agreement first",
+  "guest.proxy.no": "No (lives outside Japan)",
+  "guest.proxy.no.hint": "You will photograph the photo page of their passport.",
+  "guest.proxy.yes": "Yes (lives in Japan)",
+  "guest.proxy.yes.hint": "You will photograph their driver's license, My Number card (front) or residence card.",
   "guest.restart.others.title": "Someone in your group may be registering right now",
   "guest.restart.others.body": "If they are using another phone, what they entered will be deleted. Please check with them first."
 }

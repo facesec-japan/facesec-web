@@ -2,6 +2,7 @@ import { ProblemPanel } from "./ProblemPanel";
 import { SwitchReservation } from "./GuestList";
 import { useEffect, useRef, useState } from "react";
 import { ErrorNotice } from "../../components/Notice";
+import { SimpleMarkdown } from "../../components/SimpleMarkdown";
 import { run, type ApiClient, type Schemas } from "../../lib/api";
 import { terminalLanguageForPage } from "../../lib/languages";
 import { useI18n, type MessageKey } from "../../i18n";
@@ -11,6 +12,7 @@ import { everyoneAgreed, rememberFaceIntent } from "./faceConsent";
 import { usePortal } from "./portalContext";
 import { isGuestDone } from "./progress";
 import { FieldsStep } from "./FieldsStep";
+import { hasPrincipalHere, needsProxyConsent, selfFirst } from "./proxy";
 import { SelfieStep } from "./SelfieStep";
 import { TOKEN_INVALID_CODES } from "./session";
 import { addUnreadable, resetUnreadable, unreadableCount, UNREADABLE_LIMIT } from "./unreadable";
@@ -46,6 +48,8 @@ export function GuestWizard({
   onTokenInvalid,
   onSwitchReservation,
   restart,
+  principalId,
+  onPrincipal,
 }: {
   client: ApiClient;
   reservation: Reservation;
@@ -59,6 +63,9 @@ export function GuestWizard({
   onSwitchReservation?: () => void;
   /** 一览里点「最初からやり直す」进来（G3 → G13） */
   restart?: boolean;
+  /** 这台手机的「本人」（见 proxy.ts）；不代勾加了住客以后用 onPrincipal 记下 */
+  principalId?: string | null;
+  onPrincipal?: (guestId: string | null) => void;
 }) {
   const { t, tError, lang } = useI18n();
   const portal = usePortal();
@@ -68,6 +75,13 @@ export function GuestWizard({
   const [step, setStep] = useState<Step>(() => (restart && existing ? { kind: "restart", guestId: existing.id } : resumeStep(existing)));
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // G4 替别人登记（CR-20261224-1702）：这台手机已经登记了本人，这一位是新加的 → 先勾「本人の同意を得た」。
+  // 进来时定下来（登记中途别的地方刷新了一览也不变）；页面记的不对时平台回 byProxy，再改成 G4
+  const [proxyAtStart] = useState(() => !existing && hasPrincipalHere(principalId, reservation.guests));
+  const [serverSaysProxy, setServerSaysProxy] = useState(false);
+  const proxy = !existing && (proxyAtStart || serverSaysProxy);
+  const [proxyAgreed, setProxyAgreed] = useState(false);
+  const [proxyNeedCheck, setProxyNeedCheck] = useState(false);
   // 这次登记里证件读出来没有：从自拍退回「内容の確認」时 analysis 已经没了，靠这个决定写哪句（T20 第十次）；null＝不知道（重新打开页面接着做的）
   const [docRead, setDocRead] = useState<boolean | null>(null);
 
@@ -95,23 +109,44 @@ export function GuestWizard({
       setStep({ kind: "document", guest: r.data, residesInJapan });
       return;
     }
+    if (proxy && !proxyAgreed) {
+      setProxyNeedCheck(true);
+      return;
+    }
     setStep({ kind: "document", guest: null, residesInJapan });
   }
   function ensureGuest(residesInJapan: boolean): Promise<Guest | null> {
     creating.current ??= (async () => {
       setBusy(true);
       const isPrimary = index === 0 && !reservation.guests.some((g) => g.isPrimary);
-      const r = await run<Guest>(
-        client.POST("/public/guest/guests", {
-          body: { isPrimary, residesInJapan, terminalLanguage: terminalLanguageForPage(lang) },
-        }),
-      );
+      const add = (byProxy: boolean) =>
+        run<Guest>(
+          client.POST("/public/guest/guests", {
+            body: { isPrimary, residesInJapan, terminalLanguage: terminalLanguageForPage(lang), ...(byProxy ? { consentByProxy: true } : {}) },
+          }),
+        );
+      let asProxy = proxy;
+      let r = await add(asProxy);
+      if (!r.ok && asProxy && selfFirst(r.code, r.fields)) {
+        // 页面记着的本人，平台说已经不算这个会话的本人了（比如被别的手机接过去）：忘掉，这位照本人再送一次
+        onPrincipal?.(null);
+        asProxy = false;
+        r = await add(false);
+      }
       setBusy(false);
       if (!r.ok) {
         creating.current = null;
+        if (!proxy && needsProxyConsent(r.code, r.params)) {
+          // 平台说这台手机已经有本人了（页面没记着，比如以前登记的）：回到 G4 先勾
+          setServerSaysProxy(true);
+          setProxyNeedCheck(true);
+          setStep({ kind: "residency" });
+          return null;
+        }
         fail(r.code, r.status);
         return null;
       }
+      if (!asProxy) onPrincipal?.(r.data.id);
       setStep((s) => (s.kind === "document" ? { ...s, guest: r.data } : s));
       return r.data;
     })();
@@ -237,7 +272,55 @@ export function GuestWizard({
         </div>
       ) : null}
 
-      {step.kind === "residency" ? (
+      {step.kind === "residency" && proxy && !step.restartOf ? (
+        // G4 替别人登记（T20 画板 G04Proxy）：一开始不勾，勾了才能选住址
+        <div data-testid="proxy">
+          <h1 className="screen-title">{t("guest.proxy.title", { who: title })}</h1>
+          <p>{t("guest.proxy.lead")}</p>
+          <label className="check proxy-check">
+            <input
+              type="checkbox"
+              checked={proxyAgreed}
+              onChange={(e) => {
+                setProxyAgreed(e.target.checked);
+                setProxyNeedCheck(false);
+              }}
+            />
+            <span>
+              {t("guest.proxy.agree")}
+              <span className="small muted block">{t("guest.proxy.agree.child")}</span>
+            </span>
+          </label>
+          {portal?.consent ? (
+            <details className="consent-full">
+              <summary>{t("guest.proxy.readAgain")}</summary>
+              <h4>{portal.consent.title}</h4>
+              <div className="consent-body" tabIndex={0}>
+                <SimpleMarkdown className="prose" text={portal.consent.bodyMarkdown} />
+              </div>
+            </details>
+          ) : null}
+          <h2>{t("guest.proxy.residency")}</h2>
+          {proxyNeedCheck ? (
+            <p className="need-check" role="alert">
+              {t("guest.proxy.needCheck")}
+            </p>
+          ) : null}
+          <div className="choice-list">
+            {/* 问的是「この方」：英文按钮和小字也说别人（T20 第十一次随手） */}
+            <button className="choice" type="button" disabled={busy} onClick={() => void chooseResidency(false)}>
+              <strong>{t("guest.proxy.no")}</strong>
+              <span>{t("guest.proxy.no.hint")}</span>
+            </button>
+            <button className="choice" type="button" disabled={busy} onClick={() => void chooseResidency(true)}>
+              <strong>{t("guest.proxy.yes")}</strong>
+              <span>{t("guest.proxy.yes.hint")}</span>
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      {step.kind === "residency" && !(proxy && !step.restartOf) ? (
         <div>
           <h1 className="screen-title">{t("guest.residency.title")}</h1>
           <p>{t("guest.residency.body")}</p>

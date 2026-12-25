@@ -426,6 +426,17 @@
   "guest.list.eachRegisters": "泊まる方は、お一人ずつ登録が必要です。",
   "guest.faceConsent.group.title": "お一人でも同意しない方がいるとき",
   "guest.faceConsent.group.body": "全員がパスコードで解錠します。",
+  "guest.proxy.title": "{who} の登録",
+  "guest.proxy.lead": "お子さまや、スマートフォンをお持ちでない方の分を、ここで登録します。",
+  "guest.proxy.agree": "この方に「お預かりする情報について」を伝え、登録の同意を得ました",
+  "guest.proxy.agree.child": "お子さまのときは、保護者の方の同意です。",
+  "guest.proxy.readAgain": "内容をもう一度読む",
+  "guest.proxy.residency": "この方は、日本に住所がありますか？",
+  "guest.proxy.needCheck": "同意を得てから、進んでください",
+  "guest.proxy.no": "いいえ（海外にお住まい）",
+  "guest.proxy.no.hint": "パスポートの顔写真のページを撮影します。",
+  "guest.proxy.yes": "はい（日本にお住まい）",
+  "guest.proxy.yes.hint": "運転免許証、マイナンバーカード（表面）、在留カードのいずれかを撮影します。",
   "guest.restart.others.title": "ご一緒の方が登録しているところかもしれません",
   "guest.restart.others.body": "ほかの方のスマートフォンで進めている場合は、その内容が消えます。確かめてから進んでください。"
 }

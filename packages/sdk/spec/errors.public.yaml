@@ -139,6 +139,7 @@ CONSENT_REQUIRED:
   http: 422
   params:
     - version
+    - byProxy
   ja: 利用規約・同意書への同意が必要です。
   zh: 需要先同意同意书。
   en: Please accept the consent terms first.

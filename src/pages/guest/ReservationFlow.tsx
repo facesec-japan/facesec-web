@@ -24,10 +24,13 @@ interface Props {
   room?: string;
   /** 「別の予約を登録する」：这台手机忘掉这一笔，回到对预约 */
   onSwitchReservation?: () => void;
+  /** 这台手机（这个会话）的「本人」：有了以后再加的人先出 G4（CR-20261224-1702，见 proxy.ts） */
+  principalId?: string | null;
+  onPrincipal?: (guestId: string | null) => void;
 }
 
 /** 对上预约以后：人数和同意 → 住客列表 → 每位住客登记 → 完成 */
-export function ReservationFlow({ client, portal, onTokenInvalid, onConsentOutdated, room, onSwitchReservation }: Props) {
+export function ReservationFlow({ client, portal, onTokenInvalid, onConsentOutdated, room, onSwitchReservation, principalId, onPrincipal }: Props) {
   const { t, tError } = useI18n();
   const [reservation, setReservation] = useState<Reservation | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -129,6 +132,8 @@ export function ReservationFlow({ client, portal, onTokenInvalid, onConsentOutda
         }}
         onTokenInvalid={onTokenInvalid}
         onSwitchReservation={onSwitchReservation}
+        principalId={principalId}
+        onPrincipal={onPrincipal}
       />
     );
   }

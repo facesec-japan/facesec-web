@@ -1192,3 +1192,24 @@ h2.title {
   padding: 0;
   background: transparent;
 }
+
+/* G4 替别人登记（T20 画板 G04Proxy）：勾选框放在主色浅底的框里，下面一行小字说明孩子的情况 */
+.proxy-check {
+  margin: 16px 0 4px;
+  padding: 14px;
+  border: 1px solid var(--brand);
+  border-radius: 10px;
+  background: var(--brand-tint);
+  font-weight: 700;
+}
+
+.proxy-check .block {
+  display: block;
+  margin-top: 4px;
+  font-weight: 400;
+}
+
+[data-testid="proxy"] h2 {
+  font-size: 18px;
+  margin: 20px 0 8px;
+}

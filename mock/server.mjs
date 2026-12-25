@@ -109,6 +109,7 @@ function newState() {
     tokens: new Map(), // token → reservationId
     documents: new Map(), // documentId → { guestId, docType, uploaded }
     sessions: new Map(), // liveness sessionId → guestId
+    sessionConsent: new Map(), // 1.42.0（CR-1702）：同意书按会话记——住客令牌 → 同意过的版本
     idem: new Map(), // key → { hash, status, body }
     consentVersion: FIRST_CONSENT_VERSION, // 现行同意书版本（POST /__consent-version 可以改，测“同意书过期”）
     site: null, // GET /public/site：null＝404（平台公开面），"tenant"＝房东域名（POST /__site）
@@ -169,7 +170,8 @@ function guestReservation(r, lang, tok) {
     verificationDeadline: `${r.checkInDate}T23:59:00+09:00`,
     guestCount: r.guestCount,
     language: r.language,
-    consentRequired: r.consentVersion !== state.consentVersion,
+    // 1.42.0（CR-1702）：按这个会话（这台手机）算，不按整笔预约
+    consentRequired: state.sessionConsent.get(tok) !== state.consentVersion,
     checkInGuide: pick(TEXT.guide, lang),
     wifi: { ssid: "DEMO-STAY-GUEST", password: "demo-password" },
     doorMethod: r.doorMethod,
@@ -231,7 +233,7 @@ export function totp(secret, ms = Date.now()) {
 }
 
 // 模拟服务器内部用的字段不出现在响应里
-const INTERNAL = new Set(["scenario", "analyzed", "attempts", "docType", "faceTries", "noFaceDone", "createdBy", "otp", "otpEnrolls", "hasDoc"]);
+const INTERNAL = new Set(["scenario", "analyzed", "attempts", "docType", "faceTries", "noFaceDone", "createdBy", "otp", "otpEnrolls", "hasDoc", "consentByProxy"]);
 /**
  * 和真平台一样（T4 PR #131，T11 G2）：完整 fields、editedFields 只给登记这位住客的令牌；
  * 同预约的其他令牌只看状态。
@@ -483,12 +485,18 @@ async function handle(req, res) {
       if (b.consentVersion !== undefined) {
         if (b.consentVersion !== state.consentVersion) return err(res, 422, "CONSENT_REQUIRED", { version: state.consentVersion });
         r.consentVersion = b.consentVersion;
+        state.sessionConsent.set(tok, b.consentVersion);
       }
       return send(res, 200, guestReservation(r, lang, tok));
     }
     if (p === "/v1/public/guest/guests" && req.method === "POST") {
       const b = await readJson(req);
-      if (r.consentVersion !== state.consentVersion) return err(res, 422, "CONSENT_REQUIRED", { version: state.consentVersion });
+      if (state.sessionConsent.get(tok) !== state.consentVersion) return err(res, 422, "CONSENT_REQUIRED", { version: state.consentVersion });
+      // 1.42.0（CR-1702）：这个会话名下现在有没有本人（它加的、不是代勾的、还在的住客）。有 → 这位是替别人登记，要 consentByProxy: true
+      const hasPrincipal = r.guests.some((x) => x.createdBy === tok && x.consentByProxy === false);
+      if (hasPrincipal && b.consentByProxy !== true) return err(res, 422, "CONSENT_REQUIRED", { version: state.consentVersion, byProxy: true });
+      // 没有本人却说代勾：照 T4 #500 回 400（先查本人、后查人数，和 #500 一样）
+      if (!hasPrincipal && b.consentByProxy === true) return err(res, 400, "VALIDATION_FAILED", {}, [{ path: "consentByProxy", code: "self_first" }]);
       // 没有人数（日历读进来的）：照样能登记，不设上限（CR-1247 第 4 条）
       if (r.guestCount != null && r.guests.length >= r.guestCount) return err(res, 422, "GUEST_LIMIT_REACHED", { guestCount: r.guestCount });
       const g = {
@@ -505,6 +513,7 @@ async function handle(req, res) {
         scenario: r.scenario && r.guests.length === 0 ? r.scenario : null,
         attempts: 0,
         createdBy: tok,
+        consentByProxy: hasPrincipal,
       };
       r.guests.push(g);
       return send(res, 201, publicGuest(g, tok));
