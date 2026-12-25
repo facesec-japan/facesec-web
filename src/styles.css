@@ -1223,3 +1223,18 @@ h2.title {
 .field {
   scroll-margin-top: 12px;
 }
+
+/* 只在手机横着拿（横屏且矮）时出：自拍那页请竖着拿（T20 12/25，ISSUE-0725） */
+.landscape-only {
+  display: none;
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  .landscape-only {
+    display: block;
+  }
+}
+
+/* 拍证件那页最上面「撮り直さずに、続きに戻る」 */
+.keep-going {
+  margin-bottom: 12px;
+}

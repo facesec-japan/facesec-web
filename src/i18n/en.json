@@ -438,5 +438,7 @@
   "guest.proxy.yes": "Yes (lives in Japan)",
   "guest.proxy.yes.hint": "You will photograph their driver's license, My Number card (front) or residence card.",
   "guest.restart.others.title": "Someone in your group may be registering right now",
-  "guest.restart.others.body": "If they are using another phone, what they entered will be deleted. Please check with them first."
+  "guest.restart.others.body": "If they are using another phone, what they entered will be deleted. Please check with them first.",
+  "guest.doc.keepGoing": "Go back without retaking",
+  "guest.selfie.holdUpright": "Please hold your phone upright"
 }

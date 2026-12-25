@@ -438,5 +438,7 @@
   "guest.proxy.yes": "はい（日本にお住まい）",
   "guest.proxy.yes.hint": "運転免許証、マイナンバーカード（表面）、在留カードのいずれかを撮影します。",
   "guest.restart.others.title": "ご一緒の方が登録しているところかもしれません",
-  "guest.restart.others.body": "ほかの方のスマートフォンで進めている場合は、その内容が消えます。確かめてから進んでください。"
+  "guest.restart.others.body": "ほかの方のスマートフォンで進めている場合は、その内容が消えます。確かめてから進んでください。",
+  "guest.doc.keepGoing": "撮り直さずに、続きに戻る",
+  "guest.selfie.holdUpright": "スマートフォンを縦に持ってください"
 }

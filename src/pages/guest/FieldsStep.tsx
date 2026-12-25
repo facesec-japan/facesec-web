@@ -14,6 +14,12 @@ type DocType = Schemas["DocType"];
 type DocAnalysis = Schemas["DocAnalysis"];
 type Fields = Schemas["GuestRegistryFields"];
 
+/** 「記載内容の確認」填到一半的内容：退回拍证件时留在内存里，「撮り直さずに、続きに戻る」时原样拿回来（T20 12/25 09:49） */
+export interface FieldsDraft {
+  form: FieldsForm;
+  langTouched: boolean;
+}
+
 export interface FieldsForm {
   fullName: string;
   nationality: string;
@@ -86,6 +92,8 @@ export function FieldsStep({
   docType,
   analysis,
   docRead,
+  draft,
+  onDraft,
   onSaved,
   onRetake,
   onWrongChoice,
@@ -101,6 +109,10 @@ export function FieldsStep({
    * false 写「読み取れなかったため、手入力」，null＝不知道（重开页面接着做）就两句都不写（T20 第十次：读到了却说读不出，住客以为出错）
    */
   docRead?: boolean | null;
+  /** 退回拍证件前填到一半的内容（有就照它，不再从识别结果重填） */
+  draft?: FieldsDraft;
+  /** 每改一处就告诉上层，退回拍证件时留着 */
+  onDraft?: (d: FieldsDraft) => void;
   onSaved: (g: Guest) => void;
   onRetake: () => void;
   /** 「住所の答えや書類をまちがえたとき」→ G13 从头再来（T20 第 1 节） */
@@ -111,8 +123,11 @@ export function FieldsStep({
 }) {
   const { t, tError } = useI18n();
   const resident = guest.residesInJapan === true;
-  const [form, setForm] = useState<FieldsForm>(() => initialForm(guest, docType, analysis));
-  const [langTouched, setLangTouched] = useState(false);
+  const [form, setForm] = useState<FieldsForm>(() => draft?.form ?? initialForm(guest, docType, analysis));
+  const [langTouched, setLangTouched] = useState(draft?.langTouched ?? false);
+  useEffect(() => {
+    onDraft?.({ form, langTouched });
+  }, [form, langTouched, onDraft]);
   const [bad, setBad] = useState<FieldName[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);

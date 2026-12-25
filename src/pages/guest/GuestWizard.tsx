@@ -1,6 +1,6 @@
 import { ProblemPanel } from "./ProblemPanel";
 import { SwitchReservation } from "./GuestList";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ErrorNotice } from "../../components/Notice";
 import { SimpleMarkdown } from "../../components/SimpleMarkdown";
 import { run, type ApiClient, type Schemas } from "../../lib/api";
@@ -11,7 +11,7 @@ import { FaceConsentStep } from "./FaceConsentStep";
 import { everyoneAgreed, rememberFaceIntent } from "./faceConsent";
 import { usePortal } from "./portalContext";
 import { isGuestDone } from "./progress";
-import { FieldsStep } from "./FieldsStep";
+import { FieldsStep, type FieldsDraft } from "./FieldsStep";
 import { hasPrincipalHere, needsProxyConsent, selfFirst } from "./proxy";
 import { focusStepTitle } from "../../lib/focusInvalid";
 import { SelfieStep } from "./SelfieStep";
@@ -33,7 +33,8 @@ type Step =
   | { kind: "restart"; guestId: string }
   /** guest 为 null：住址选了、住客还没建（真要传证件时才建，选错了能退回去，ISSUE-20261224-0953） */
   | { kind: "document"; guest: Guest | null; residesInJapan: boolean; reason?: string }
-  | { kind: "fields"; guest: Guest; docType: DocType; analysis: DocAnalysis | null }
+  /** draft：从拍证件那页「撮り直さずに、続きに戻る」回来时，退回去之前填到一半的内容 */
+  | { kind: "fields"; guest: Guest; docType: DocType; analysis: DocAnalysis | null; draft?: FieldsDraft }
   | { kind: "selfie"; guest: Guest }
   /** G8b 单人版：自拍通过以后马上问本人（T20 `住客登记_各自用手机登记_v0.1.md` 第 4 节） */
   | { kind: "selfConsent"; guest: Guest }
@@ -88,6 +89,17 @@ export function GuestWizard({
   const [proxyNeedCheck, setProxyNeedCheck] = useState(false);
   // 这次登记里证件读出来没有：从自拍退回「内容の確認」时 analysis 已经没了，靠这个决定写哪句（T20 第十次）；null＝不知道（重新打开页面接着做的）
   const [docRead, setDocRead] = useState<boolean | null>(null);
+  // 从「記載内容の確認」退回拍证件（左上角、手机划一下返回、最下面「撮り直す」）：读好的内容和改过的字先留着，
+  // 拍证件那页最上面出「撮り直さずに、続きに戻る」；真的重拍了才丢（T20 12/25 09:49，ISSUE-0725）。只在内存里，退出、换人、关页就没了
+  const fieldsDraft = useRef<FieldsDraft | null>(null);
+  const onDraft = useCallback((d: FieldsDraft) => {
+    fieldsDraft.current = d;
+  }, []);
+  const [kept, setKept] = useState<{ guest: Guest; docType: DocType; analysis: DocAnalysis | null; draft: FieldsDraft | null } | null>(null);
+  const backToDocument = (s: Extract<Step, { kind: "fields" }>) => {
+    setKept({ guest: s.guest, docType: s.docType, analysis: s.analysis, draft: fieldsDraft.current });
+    setStep({ kind: "document", guest: s.guest, residesInJapan: s.guest.residesInJapan === true });
+  };
 
   const fail = (code: string, status: number) => {
     if (TOKEN_INVALID_CODES.has(code) || status === 401) onTokenInvalid();
@@ -244,7 +256,7 @@ export function GuestWizard({
     if (back.to === "list") close();
     else if (back.to === "residency") setStep({ kind: "residency" });
     else if (back.to === "restart" && step.kind === "document" && step.guest) setStep({ kind: "restart", guestId: step.guest.id });
-    else if (back.to === "document" && step.kind === "fields") setStep({ kind: "document", guest: step.guest, residesInJapan: step.guest.residesInJapan === true });
+    else if (back.to === "document" && step.kind === "fields") backToDocument(step);
     else if (back.to === "fields" && step.kind === "selfie") {
       const g = step.guest;
       const docType = g.fields && "docType" in g.fields ? (g.fields.docType as DocType) : g.residesInJapan ? "DRIVERS_LICENSE" : "PASSPORT";
@@ -375,6 +387,18 @@ export function GuestWizard({
         </div>
       ) : null}
 
+      {step.kind === "document" && kept && step.guest?.id === kept.guest.id ? (
+        <div className="row keep-going">
+          <button
+            className="secondary"
+            type="button"
+            data-testid="keep-going"
+            onClick={() => setStep({ kind: "fields", guest: kept.guest, docType: kept.docType, analysis: kept.analysis, draft: kept.draft ?? undefined })}
+          >
+            {t("guest.doc.keepGoing")}
+          </button>
+        </div>
+      ) : null}
       {step.kind === "document" ? (
         <DocumentStep
           key={step.reason ?? "first"}
@@ -385,6 +409,9 @@ export function GuestWizard({
           reason={step.reason}
           onUnreadableLimit={() => setStep({ kind: "contact" })}
           onAnalyzed={(g, docType, analysis) => {
+            // 真的重拍了：退回去之前填的不要了
+            setKept(null);
+            fieldsDraft.current = null;
             setDocRead(analysis != null);
             setStep({ kind: "fields", guest: g, docType, analysis });
           }}
@@ -401,7 +428,9 @@ export function GuestWizard({
           analysis={step.analysis}
           docRead={docRead}
           onSaved={(g) => setStep({ kind: "selfie", guest: g })}
-          onRetake={() => setStep({ kind: "document", guest: step.guest, residesInJapan: step.guest.residesInJapan === true })}
+          draft={step.draft}
+          onDraft={onDraft}
+          onRetake={() => backToDocument(step)}
           onWrongChoice={step.guest.canRestart === false ? undefined : () => setStep({ kind: "restart", guestId: step.guest.id })}
           onTokenInvalid={onTokenInvalid}
           onOtherDevice={otherDevice}
