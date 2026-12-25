@@ -1213,3 +1213,13 @@ h2.title {
   font-size: 18px;
   margin: 20px 0 8px;
 }
+
+/* 换步时光标放在标题上（读屏用，ISSUE-20261225-0529）：不画框 */
+.screen-title:focus {
+  outline: none;
+}
+
+/* 漏填时光标跳到的那一栏：标题露出来，不贴着屏幕上边 */
+.field {
+  scroll-margin-top: 12px;
+}

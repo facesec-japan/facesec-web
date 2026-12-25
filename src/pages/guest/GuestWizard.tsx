@@ -13,6 +13,7 @@ import { usePortal } from "./portalContext";
 import { isGuestDone } from "./progress";
 import { FieldsStep } from "./FieldsStep";
 import { hasPrincipalHere, needsProxyConsent, selfFirst } from "./proxy";
+import { focusStepTitle } from "../../lib/focusInvalid";
 import { SelfieStep } from "./SelfieStep";
 import { TOKEN_INVALID_CODES } from "./session";
 import { addUnreadable, resetUnreadable, unreadableCount, UNREADABLE_LIMIT } from "./unreadable";
@@ -21,6 +22,9 @@ type Reservation = Schemas["GuestReservation"];
 type Guest = Schemas["Guest"];
 type DocAnalysis = Schemas["DocAnalysis"];
 type DocType = Schemas["DocType"];
+
+/** ensureGuest 的结果（见 GuestWizard 里的说明） */
+export type EnsureResult = Guest | { code: string; status: number } | null;
 
 type Step =
   /** restartOf：从头再来（G13）时，选了住址才调 restart（在 G4 退出去的什么都没删） */
@@ -93,7 +97,11 @@ export function GuestWizard({
 
   // 选「有／没有日本住址」时先不建住客：住址在平台上一建就改不了（证件种类跟着它），点错了就退不回去（ISSUE-20261224-0953 老板真机）。
   // 真要传第一张证件时才 POST /public/guest/guests；同一时间只建一次
-  const creating = useRef<Promise<Guest | null> | null>(null);
+  const creating = useRef<Promise<EnsureResult> | null>(null);
+  // 建人时断网（ISSUE-20261225-0437）：平台可能已经建好、只是回答丢在路上。再送前先重读一览，
+  // 有这次登记里新出现、还没传证件的那位就接着用，不再建第二位（T20 0437、T21 #59 的做法）
+  const knownAtStart = useRef(new Set(reservation.guests.map((g) => g.id)));
+  const lostCreate = useRef(false);
   async function chooseResidency(residesInJapan: boolean) {
     setError(null);
     creating.current = null;
@@ -115,9 +123,28 @@ export function GuestWizard({
     }
     setStep({ kind: "document", guest: null, residesInJapan });
   }
-  function ensureGuest(residesInJapan: boolean): Promise<Guest | null> {
+  /** 建人的结果：住客；null＝这里已经处理了（令牌失效、同意书、转去 G4）；{code}＝交给证件那一步照常显示（断网时有「もう一度送る」） */
+  function ensureGuest(residesInJapan: boolean): Promise<EnsureResult> {
     creating.current ??= (async () => {
       setBusy(true);
+      if (lostCreate.current) {
+        const rr = await run<Reservation>(client.GET("/public/guest/reservation", {}));
+        if (!rr.ok) {
+          setBusy(false);
+          creating.current = null;
+          return createFailed(rr.code, rr.status);
+        }
+        lostCreate.current = false;
+        const made = rr.data.guests.find(
+          (g) => !knownAtStart.current.has(g.id) && !(g.fields && "docType" in g.fields) && g.residesInJapan === residesInJapan,
+        );
+        if (made) {
+          setBusy(false);
+          if (!proxy) onPrincipal?.(made.id);
+          setStep((s) => (s.kind === "document" ? { ...s, guest: made } : s));
+          return made;
+        }
+      }
       const isPrimary = index === 0 && !reservation.guests.some((g) => g.isPrimary);
       const add = (byProxy: boolean) =>
         run<Guest>(
@@ -136,6 +163,7 @@ export function GuestWizard({
       setBusy(false);
       if (!r.ok) {
         creating.current = null;
+        if (r.code === "NETWORK_ERROR") lostCreate.current = true;
         if (!proxy && needsProxyConsent(r.code, r.params)) {
           // 平台说这台手机已经有本人了（页面没记着，比如以前登记的）：回到 G4 先勾
           setServerSaysProxy(true);
@@ -143,14 +171,22 @@ export function GuestWizard({
           setStep({ kind: "residency" });
           return null;
         }
-        fail(r.code, r.status);
-        return null;
+        return createFailed(r.code, r.status);
       }
       if (!asProxy) onPrincipal?.(r.data.id);
       setStep((s) => (s.kind === "document" ? { ...s, guest: r.data } : s));
       return r.data;
     })();
     return creating.current;
+  }
+
+  /** 建人失败：令牌失效、同意书换版这里处理；别的（断网、到上限…）交回证件那一步显示，照片留着 */
+  function createFailed(code: string, status: number): EnsureResult {
+    if (TOKEN_INVALID_CODES.has(code) || status === 401 || code === "CONSENT_REQUIRED") {
+      fail(code, status);
+      return null;
+    }
+    return { code, status };
   }
 
   // 本人同意了：全员都登记完、都同意了，而平台已经改成密码（开关开着时最后一位登记完那一刻），就改回刷脸（T20 第 4 节第 3 条）
@@ -174,9 +210,11 @@ export function GuestWizard({
 
   const title = index === 0 ? t("guest.list.primary", { n: index + 1 }) : t("guest.list.guestN", { n: index + 1 });
 
-  // 换一步就回到最上面（T20 第五次第 4 条：小屏上标题会停在屏幕外）
+  // 换一步就回到最上面（T20 第五次第 4 条：小屏上标题会停在屏幕外）；光标放到这一步的标题上，读屏的人知道换页了（ISSUE-20261225-0529 顺带）
+  const wizardRef = useRef<HTMLElement>(null);
   useEffect(() => {
     window.scrollTo?.(0, 0);
+    focusStepTitle(wizardRef.current);
   }, [step.kind]);
 
   // 手机自带的「返回」也照下面的表走，不要一下退出整个登记（T20 第 1 节）：进来时压一层，按了返回就回上一步，还在登记里就再压一层
@@ -225,7 +263,7 @@ export function GuestWizard({
   const showLater = step.kind === "document" || step.kind === "fields" || step.kind === "selfie";
 
   return (
-    <section className="card wizard">
+    <section className="card wizard" ref={wizardRef}>
       <div className="wizard-head">
         <button className="link" type="button" disabled={busy} onClick={goBack} data-testid="wizard-back">
           ← {t(back.label)}

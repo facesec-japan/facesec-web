@@ -1,8 +1,9 @@
-import { useState, type FormEvent, type InputHTMLAttributes, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type InputHTMLAttributes, type ReactNode } from "react";
 import { Field, type FieldControlProps } from "../../components/Field";
 import { ErrorNotice, InfoNotice } from "../../components/Notice";
 import { run, type ApiClient, type Schemas } from "../../lib/api";
 import { isLocalDate } from "../../lib/dates";
+import { focusFirstInvalid } from "../../lib/focusInvalid";
 import { TERMINAL_LANGUAGES, terminalLanguageFor } from "../../lib/languages";
 import { useI18n, type MessageKey } from "../../i18n";
 import { DOC_LABEL } from "./DocumentStep";
@@ -128,11 +129,21 @@ export function FieldsStep({
     });
   };
 
+  // 有没填好的：红字画出来以后，光标放到第一个有问题的栏（ISSUE-20261225-0529）
+  const formRef = useRef<HTMLFormElement>(null);
+  const [focusTick, setFocusTick] = useState(0);
+  useEffect(() => {
+    if (focusTick) focusFirstInvalid(formRef.current);
+  }, [focusTick]);
+
   async function submit(e: FormEvent) {
     e.preventDefault();
     const v = validateFields(form, docType, resident);
     setBad(v);
-    if (v.length) return;
+    if (v.length) {
+      setFocusTick((n) => n + 1);
+      return;
+    }
     setBusy(true);
     setError(null);
     const r = await run<Guest>(
@@ -161,7 +172,7 @@ export function FieldsStep({
     (p: FieldControlProps) => <input {...p} name={name} value={form[name]} onChange={(e) => set(name, e.target.value)} {...extra} />;
 
   return (
-    <form onSubmit={submit} noValidate>
+    <form ref={formRef} onSubmit={submit} noValidate>
       <h1 className="screen-title">{t("guest.fields.title")}</h1>
       {analysis || docRead === true ? (
         <p className="muted">{t("guest.fields.fromDoc", { doc: t(DOC_LABEL[docType]) })}</p>

@@ -48,7 +48,7 @@ export function DoorMethodCard({
         return true;
       }
       if (TOKEN_INVALID_CODES.has(r.code) || r.status === 401) onTokenInvalid();
-      else setError(r.code === "INVALID_STATUS_TRANSITION" ? "guest.door.ended" : "guest.door.error");
+      else setError(r.code === "INVALID_STATUS_TRANSITION" ? "guest.door.ended" : r.code === "NETWORK_ERROR" ? "error.NETWORK_ERROR" : "guest.door.error");
       return false;
     },
     [onTokenInvalid],
