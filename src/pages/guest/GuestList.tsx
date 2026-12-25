@@ -23,6 +23,7 @@ export function GuestList({
   timeZone,
   onOpenGuest,
   onRefresh,
+  refreshError,
   onSwitchReservation,
   propertyName,
 }: {
@@ -31,6 +32,8 @@ export function GuestList({
   /** restart：「最初からやり直す」から開く（G13） */
   onOpenGuest: (guestId: string | null, index: number, opts?: { restart?: boolean }) => void;
   onRefresh: () => void;
+  /** 按「最新の状態にする」没取到时的一句（断网等） */
+  refreshError?: string | null;
   onSwitchReservation?: () => void;
   /** 「リンクを送る」时话里的物件名 */
   propertyName: string;
@@ -116,6 +119,11 @@ export function GuestList({
           {t("common.refresh")}
         </button>
       </div>
+      {refreshError ? (
+        <p className="error" role="alert" data-testid="refresh-error">
+          {refreshError}
+        </p>
+      ) : null}
       <ShareLink propertyName={propertyName} primary={mineDone} />
       {onSwitchReservation ? <SwitchReservation onSwitch={onSwitchReservation} /> : null}
     </section>

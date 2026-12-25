@@ -90,7 +90,8 @@ export function FaceConsentStep({
 
   const fail = (e: { code: string; status: number }) => {
     if (TOKEN_INVALID_CODES.has(e.code) || e.status === 401) return onTokenInvalid();
-    setError(e.code === "CONSENT_REQUIRED" ? "guest.faceConsent.outdated" : "guest.door.error");
+    // 断网时说是网的问题（ISSUE-20261225-0437 随手 2）
+    setError(e.code === "CONSENT_REQUIRED" ? "guest.faceConsent.outdated" : e.code === "NETWORK_ERROR" ? "error.NETWORK_ERROR" : "guest.door.error");
   };
 
   const toggle = (id: string, on: boolean) => {
@@ -225,18 +226,18 @@ export function FaceWithdrawStep({
 }) {
   const { t } = useI18n();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState<MessageKey | null>(null);
   // 只有 1 位时不说「全員」
   const one = guests.length <= 1;
 
   async function yes() {
     setBusy(true);
-    setError(false);
+    setError(null);
     const e = await switchToPasscode(client, guests);
     setBusy(false);
     if (!e) return onDone();
     if (TOKEN_INVALID_CODES.has(e.code) || e.status === 401) return onTokenInvalid();
-    setError(true);
+    setError(e.code === "NETWORK_ERROR" ? "error.NETWORK_ERROR" : "guest.door.error");
   }
 
   return (
@@ -260,7 +261,7 @@ export function FaceWithdrawStep({
       <p className="muted small">{t("guest.faceWithdraw.note")}</p>
       {error ? (
         <p className="error" role="alert">
-          {t("guest.door.error")}
+          {t(error)}
         </p>
       ) : null}
       <button type="button" className="primary" disabled={busy} onClick={() => void yes()}>

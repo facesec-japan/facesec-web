@@ -1,8 +1,9 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Field } from "../../components/Field";
 import { ErrorNotice, InfoNotice } from "../../components/Notice";
 import { run, type ApiClient, type Schemas } from "../../lib/api";
 import { todayIn } from "../../lib/dates";
+import { focusFirstInvalid } from "../../lib/focusInvalid";
 import { useI18n } from "../../i18n";
 import { ProblemPanel } from "./ProblemPanel";
 import { buildMatchBody, interpretMatch, validateMatch, type FormProblem, type MatchForm as Form, type MatchOutcome } from "./matchLogic";
@@ -44,11 +45,21 @@ export function MatchForm({ client, property, portal, room, linkToken, onMatched
     setProblems((ps) => (k === "method" ? [] : ps.filter((p) => p !== k)));
   };
 
+  // 有没填好的：光标放到第一个有问题的栏（ISSUE-20261225-0529，和「記載内容の確認」一个写法）
+  const formRef = useRef<HTMLFormElement>(null);
+  const [focusTick, setFocusTick] = useState(0);
+  useEffect(() => {
+    if (focusTick) focusFirstInvalid(formRef.current);
+  }, [focusTick]);
+
   async function submit(e: FormEvent) {
     e.preventDefault();
     const pr = validateMatch(form, needsCode, !!linkToken);
     setProblems(pr);
-    if (pr.length) return;
+    if (pr.length) {
+      setFocusTick((n) => n + 1);
+      return;
+    }
     setBusy(true);
     setOutcome(null);
     const res = await run<GuestToken>(
@@ -140,7 +151,7 @@ export function MatchForm({ client, property, portal, room, linkToken, onMatched
     <section className="card">
       {/* 带 room= 或 t= 时这是最上面的一屏（T20 G1），用 h1；不带时物件名是 h1 */}
       {room || linkToken ? <h1 className="screen-title">{t("guest.match.title")}</h1> : <h2>{t("guest.match.title")}</h2>}
-      <form onSubmit={submit} noValidate>
+      <form ref={formRef} onSubmit={submit} noValidate>
         {linkToken ? null : (
           <Field
             label={t("guest.match.checkInDate")}
