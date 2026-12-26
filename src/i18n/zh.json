@@ -360,7 +360,7 @@
   "guest.faceConsent.stop.label": "不想用了",
   "guest.faceConsent.stop": "随时可以改用密码。改了以后，终端里的人脸信息会删除",
   "guest.faceConsent.who": "谁用刷脸开门",
-  "guest.faceConsent.statement": "“我同意用人脸照片生成人脸特征数据，并登记到本住处的终端。”",
+  "guest.faceConsent.statement": "“我同意用人脸照片生成人脸特征数据，并登记到本物件的终端。”",
   "guest.faceConsent.primary": "代表人",
   "guest.faceConsent.guestN": "住客 {n}",
   "guest.faceConsent.agree": "我同意",
