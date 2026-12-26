@@ -12,3 +12,4 @@ playwright-report/
 packages/sdk/src/generated/
 src/i18n/generated/
 /sbom/
+.local-ci/
