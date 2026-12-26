@@ -25,10 +25,6 @@
   line-height: 1.6;
   -webkit-text-size-adjust: 100%;
 }
-/* 日文按词换行（Chrome；别的浏览器照旧） */
-:lang(ja) {
-  word-break: auto-phrase;
-}
 * {
   box-sizing: border-box;
 }
@@ -99,14 +95,9 @@ p {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* T20 验收 12/23：能点的地方 44 高；密码三个一空；时间不断在中间；终端按钮的说明 */
 .lang-switch select {
-  background: #fff;
-  color: var(--text);
-  border: 1px solid var(--field-line);
-  border-radius: 8px;
-  padding: 4px 6px;
-  font: inherit;
-  font-size: 0.85rem;
+  min-height: 44px;
 }
 .lang-switch option {
   color: #000;
@@ -117,11 +108,6 @@ p {
   max-width: 560px;
   margin: 0 auto;
   padding: 16px 12px 24px;
-}
-.tech-footer a,
-.content a:not(.button-like) {
-  color: var(--brand-link);
-  text-decoration: var(--brand-link-decoration);
 }
 .tech-footer {
   text-align: center;
@@ -136,14 +122,6 @@ p {
   padding: 20px 18px;
   margin-bottom: 14px;
   box-shadow: 0 1px 2px rgb(0 0 0 / 0.06);
-}
-.intro-photo {
-  width: calc(100% + 36px);
-  margin: -20px -18px 16px;
-  border-radius: var(--radius) var(--radius) 0 0;
-  aspect-ratio: 16 / 9;
-  object-fit: cover;
-  display: block;
 }
 .room-badge {
   display: inline-block;
@@ -322,10 +300,7 @@ button.danger {
   color: #fff;
 }
 button.link {
-  background: none;
-  color: var(--brand-link);
-  padding: 6px 0;
-  text-decoration: underline;
+  min-height: 44px;
 }
 button.small {
   padding: 6px 10px;
@@ -400,12 +375,8 @@ select:focus-visible {
   padding: 12px 14px;
   font-size: 0.9rem;
 }
-.privacy summary {
-  cursor: pointer;
-  font-weight: 700;
-}
-.privacy[open] summary {
-  margin-bottom: 8px;
+.privacy h3 {
+  margin-top: 0;
 }
 .privacy ul {
   margin: 0;
@@ -711,6 +682,280 @@ select:focus-visible {
 .info-text {
   margin-top: 12px;
 }
+/* 物件相册、介绍视频（ISSUE-20261216-1045 住7） */
+.album {
+  position: relative;
+  margin: -20px -18px 12px;
+}
+.album-strip {
+  display: flex;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+  border-radius: 12px 12px 0 0;
+}
+.album-strip::-webkit-scrollbar {
+  display: none;
+}
+.album-item {
+  flex: 0 0 100%;
+  margin: 0;
+  scroll-snap-align: start;
+  position: relative;
+}
+/* 照片是按钮（按了开大图）；高度先留好（3:2），读的时候页面不跳 */
+.album-open {
+  display: block;
+  position: relative;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: #e7e5e4;
+  cursor: zoom-in;
+}
+.album-open:focus-visible {
+  outline: 3px solid var(--brand, #0f766e);
+  outline-offset: -3px;
+}
+.album-open img,
+.album-failed {
+  display: block;
+  width: 100%;
+  aspect-ratio: 3 / 2;
+  object-fit: cover;
+  background: #e7e5e4;
+}
+.album-failed {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+  color: #57534e;
+  font-size: 14px;
+  text-align: center;
+}
+.album-item figcaption {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  max-width: calc(100% - 90px);
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font-size: 13px;
+  pointer-events: none;
+}
+/* 右下角「1 / 8」 */
+.album-count {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  margin: 0;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font-size: 13px;
+  pointer-events: none;
+}
+
+/* 电脑：1 大 2 小；1 张整幅；2 张一大一小 */
+.album-grid {
+  display: grid;
+  gap: 4px;
+  margin: -20px -18px 12px;
+  border-radius: 12px 12px 0 0;
+  overflow: hidden;
+}
+.album-grid.n2,
+.album-grid.n3 {
+  grid-template-columns: 2fr 1fr;
+  aspect-ratio: 2 / 1;
+}
+.album-grid.n3 {
+  grid-template-rows: 1fr 1fr;
+}
+.album-grid.n3 > :first-child {
+  grid-row: 1 / 3;
+}
+.album-grid .album-open img,
+.album-grid .album-failed {
+  height: 100%;
+  aspect-ratio: auto;
+}
+.album-grid.n1 .album-open img,
+.album-grid.n1 .album-failed {
+  aspect-ratio: 3 / 2;
+}
+.album-more {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.45);
+  color: #fff;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+/* 看大图（PubPhotos）：深色底整屏 */
+.viewer {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: #0f172a;
+  color: #fff;
+  overflow: hidden;
+}
+.viewer[open] {
+  display: flex;
+  flex-direction: column;
+}
+.viewer::backdrop {
+  background: #0f172a;
+}
+.viewer-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 8px 8px 16px;
+}
+.viewer-count {
+  margin: 0;
+  font-size: 15px;
+}
+.viewer-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #fff;
+  cursor: pointer;
+}
+.viewer-strip {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+.viewer-strip::-webkit-scrollbar {
+  display: none;
+}
+.viewer-item {
+  flex: 0 0 100%;
+  margin: 0;
+  scroll-snap-align: start;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 0;
+}
+.viewer-item img {
+  display: block;
+  width: 100%;
+  min-height: 0;
+  max-height: calc(100% - 48px);
+  object-fit: contain;
+}
+.viewer-item figcaption {
+  padding: 12px 16px 16px;
+  font-size: 15px;
+}
+.viewer-nav {
+  position: absolute;
+  top: 50%;
+  width: 44px;
+  height: 44px;
+  margin-top: -22px;
+  border: 0;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  background: rgba(15, 23, 42, 0.7);
+  color: #fff;
+  cursor: pointer;
+}
+.viewer-nav.prev {
+  left: 8px;
+}
+.viewer-nav.next {
+  right: 8px;
+}
+.viewer-nav[aria-disabled="true"] {
+  opacity: 0.3;
+  cursor: default;
+}
+.viewer-close svg,
+.viewer-nav svg {
+  display: block;
+}
+.viewer-close:focus-visible,
+.viewer-nav:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 2px;
+}
+.intro-video video {
+  display: block;
+  width: 100%;
+  border-radius: 10px;
+  background: #000;
+}
+
+/* 日文按词换行（Chrome；别的浏览器照旧） */
+:lang(ja) {
+  word-break: auto-phrase;
+}
+
+.lang-switch select {
+  background: #fff;
+  color: var(--text);
+  border: 1px solid var(--field-line);
+  border-radius: 8px;
+  padding: 4px 6px;
+  font: inherit;
+  font-size: 0.85rem;
+}
+
+.tech-footer a,
+.content a:not(.button-like) {
+  color: var(--brand-link);
+  text-decoration: var(--brand-link-decoration);
+}
+
+button.link {
+  background: none;
+  color: var(--brand-link);
+  padding: 6px 0;
+  text-decoration: underline;
+}
+
+.privacy summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.privacy[open] summary {
+  margin-bottom: 8px;
+}
+
 /* 证件取景：拿法示意、定阈值用的开发者模式（ISSUE-20261222-1619） */
 .hold-guide {
   display: flex;
@@ -718,13 +963,16 @@ select:focus-visible {
   align-items: center;
   margin: 10px 0 4px;
 }
+
 .hold-guide svg {
   flex: 0 0 104px;
   height: 73px;
 }
+
 .hold-guide p {
   margin: 0;
 }
+
 .cap-debug-overlay {
   position: absolute;
   inset: 0;
@@ -732,35 +980,42 @@ select:focus-visible {
   height: 100%;
   pointer-events: none;
 }
+
 .cap-debug {
   margin-top: 8px;
   padding: 8px;
   border: 1px dashed #999;
   border-radius: 8px;
 }
+
 .cap-debug pre {
   white-space: pre-wrap;
   word-break: break-all;
   margin: 6px 0 0;
   font-size: 11px;
 }
+
 /* 同意页要点（T20 G2）、终端按钮图示（G9、G10） */
 .consent-summary {
   margin: 8px 0 12px;
 }
+
 .consent-summary > div {
   display: grid;
   gap: 2px;
   padding: 8px 0;
   border-bottom: 1px solid #ebeef5;
 }
+
 .consent-summary dt {
   font-weight: 700;
   font-size: 14px;
 }
+
 .consent-summary dd {
   margin: 0;
 }
+
 .consent-full summary {
   cursor: pointer;
   /* 主色太浅时链接字用正文色（#33 的 --brand-link）；没有就用主色 */
@@ -768,6 +1023,7 @@ select:focus-visible {
   font-weight: 700;
   padding: 8px 0;
 }
+
 .terminal-button {
   display: inline-block;
   margin: 6px 0 2px;
@@ -778,20 +1034,25 @@ select:focus-visible {
   font-weight: 700;
   font-size: 14px;
 }
+
 .terminal-button.dark {
   background: #1f2a44;
 }
+
 .steps li .terminal-button {
   display: table;
 }
+
 /* 房东首页（方案 v1.0 第 3.1 节） */
 .tenant-home h1 {
   margin: 4px 0 8px;
 }
+
 .tenant-home h2 {
   font-size: 17px;
   margin: 22px 0 10px;
 }
+
 .property-grid {
   list-style: none;
   padding: 0;
@@ -800,11 +1061,13 @@ select:focus-visible {
   grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
   gap: 14px;
 }
+
 .property-card a:first-child {
   display: block;
   color: inherit;
   text-decoration: none;
 }
+
 .property-card img,
 .property-noimg {
   display: block;
@@ -814,82 +1077,88 @@ select:focus-visible {
   border-radius: 10px;
   background: #e5e7eb;
 }
+
 .property-name {
   display: block;
   font-weight: 600;
   margin: 6px 0 2px;
 }
+
 .operator p {
   margin: 2px 0;
 }
+
 .management-login {
   margin-top: 24px;
   text-align: center;
 }
+
 /* 住客 OTP（ISSUE-20261213-2135） */
 .otp-add {
   margin: 10px 0 6px;
 }
+
 .otp-qr {
   display: block;
   width: 180px;
   height: 180px;
   margin: 6px auto;
 }
+
 .otp-key {
   word-break: break-all;
   font-size: 15px;
   margin: 4px 0;
 }
+
 .otp-confirm {
   display: grid;
   gap: 8px;
   margin-top: 10px;
 }
+
 .otp-confirm input {
   font-size: 22px;
   letter-spacing: 0.3em;
   text-align: center;
 }
+
 .otp-actions {
   display: flex;
   justify-content: space-between;
   gap: 12px;
 }
-/* T20 验收 12/23：能点的地方 44 高；密码三个一空；时间不断在中间；终端按钮的说明 */
-.lang-switch select {
-  min-height: 44px;
-}
-button.link {
-  min-height: 44px;
-}
+
 .passcode-gap {
   margin-left: 0.45em;
 }
+
 .nowrap {
   white-space: nowrap;
 }
+
 .terminal-note {
   display: block;
   color: var(--muted);
   margin-top: 2px;
 }
-.center {
-  text-align: center;
-}
+
 /* 每屏的大标题是 h1（读屏用，T20 验收随手改 5），样子照原来的 h2 */
 h1.screen-title {
   font-size: 1.2rem;
 }
+
 h2.title {
   font-size: 1.45rem;
 }
+
 .property-noimg {
   display: flex;
   align-items: center;
   justify-content: center;
   color: var(--muted);
 }
+
 /* 房东首页在电脑上放三列（T20 P1 电脑稿） */
 @media (min-width: 900px) {
   .content:has(.tenant-home) {
@@ -899,6 +1168,7 @@ h2.title {
     grid-template-columns: repeat(3, 1fr);
   }
 }
+
 .match-place {
   display: flex;
   flex-wrap: wrap;
@@ -906,6 +1176,7 @@ h2.title {
   gap: 8px;
   margin: 4px 2px 10px;
 }
+
 /* 出错的整页提示（T20 E1–E8） */
 .problem-icon {
   width: 48px;
@@ -918,9 +1189,11 @@ h2.title {
   color: var(--warn);
   margin-bottom: 8px;
 }
+
 .problem-where {
   margin: 0;
 }
+
 .problem-next {
   background: #fff;
   border: 1px solid var(--line);
@@ -928,45 +1201,55 @@ h2.title {
   padding: 12px 14px;
   margin: 12px 0;
 }
+
 .problem-next h2 {
   font-size: 15px;
   margin: 0 0 4px;
 }
+
 .problem-next p {
   margin: 0;
 }
+
 .problem-actions {
   display: grid;
   gap: 10px;
 }
+
 .problem-photo {
   display: block;
   max-width: 160px;
   border-radius: 8px;
   margin: 8px 0;
 }
+
 /* 读取中的灰块（T20 第 5 节） */
 .skeleton {
   display: grid;
   gap: 12px;
 }
+
 .sk {
   background: linear-gradient(90deg, #eceef1 25%, #f5f6f8 50%, #eceef1 75%);
   background-size: 200% 100%;
   border-radius: 8px;
   animation: sk-shine 1.4s ease-in-out infinite;
 }
+
 .sk-title {
   height: 28px;
   width: 60%;
 }
+
 .sk-line {
   height: 14px;
 }
+
 .sk-button {
   height: 48px;
   margin-top: 8px;
 }
+
 @keyframes sk-shine {
   from {
     background-position: 200% 0;
@@ -975,11 +1258,13 @@ h2.title {
     background-position: -200% 0;
   }
 }
+
 @media (prefers-reduced-motion: reduce) {
   .sk {
     animation: none;
   }
 }
+
 /* 流程里（卡片里）的整页提示不再套一层框（T20 验收 E4–E6） */
 .card .problem.card {
   border: none;
@@ -987,12 +1272,14 @@ h2.title {
   padding: 0;
   background: transparent;
 }
+
 /* 房东首页「Airbnb で見る」点得到的地方 44 高 */
 .property-card a.small {
   display: inline-flex;
   align-items: center;
   min-height: 44px;
 }
+
 /* 页脚「お困りのときは」的电话：点得到的地方 44 高，16px 粗体，带电话图标（T20 看 #44） */
 .help-phone a {
   display: inline-flex;
@@ -1002,31 +1289,38 @@ h2.title {
   font-size: 16px;
   font-weight: 700;
 }
+
 /* G8b 顔で解錠の同意：每人一行，左边姓名和「代表者」，右边勾选（T20 G08Face） */
 .notice-warn {
   background: #fff7e6;
   color: #7a4a00;
 }
+
 .notice-warn p {
   margin: 4px 0 0;
 }
+
 .face-consent-who {
   border: none;
   padding: 0;
   margin: 12px 0;
 }
+
 .face-consent-who legend {
   font-weight: 700;
   padding: 0;
 }
+
 .face-consent-who .statement {
   margin: 6px 0 8px;
 }
+
 .face-consent-list {
   list-style: none;
   margin: 0;
   padding: 0;
 }
+
 .face-consent-list li {
   display: flex;
   align-items: center;
@@ -1035,57 +1329,69 @@ h2.title {
   padding: 10px 0;
   border-bottom: 1px solid #ebeef5;
 }
+
 .face-consent-list .who {
   display: grid;
   min-width: 0;
 }
+
 .face-consent-list .check {
   flex: none;
   min-height: 44px;
   margin: 0;
 }
+
 .face-consent > button,
 .face-withdraw > button {
   width: 100%;
   margin-top: 8px;
 }
+
 /* 没勾就按「同意して…」时的提示：钮上面，褐色 15 号（T20） */
 .need-check {
   color: #8a5200;
   font-size: 15px;
   margin: 8px 0 0;
 }
+
 /* 「別の予約を登録する」：页面最下面，不抢主按钮 */
 .switch-reservation {
   margin-top: 16px;
   text-align: center;
 }
+
 .switch-reservation.notice {
   text-align: left;
 }
+
 .switch-reservation .stack {
   display: grid;
   gap: 8px;
   margin-top: 8px;
 }
+
 /* 房东首页「← 登録に戻る」（ISSUE-0953）；点得到的地方 44 高（T20 第五次第 5 条） */
 .back-step {
   margin: 0 0 4px;
 }
+
 .back-step a,
 .back-step .link {
   display: inline-flex;
   align-items: center;
   min-height: 44px;
 }
+
 /* 登记每一步最下面「あとで続ける（一覧に戻る）」 */
 .later {
   margin-top: 16px;
   text-align: center;
 }
+
 .later .link {
   min-height: 44px;
 }
+
 /* 完成页：人数＋「宿泊者を追加」放上面一行；最下面两行普通的字（T20 第五次，画板 G9、G10） */
 .done-count {
   display: flex;
@@ -1096,46 +1402,56 @@ h2.title {
   margin: 8px 0 16px;
   font-weight: 700;
 }
+
 .add-guest {
   display: grid;
   gap: 4px;
 }
+
 .add-guest button {
   min-height: 44px;
   padding: 0 16px;
   width: auto;
 }
+
 .done-links {
   margin-top: 24px;
   text-align: center;
 }
+
 .done-links .switch-reservation {
   margin-top: 0;
 }
+
 .other-properties {
   margin: 0;
   text-align: center;
 }
+
 .other-properties a {
   display: inline-flex;
   align-items: center;
   min-height: 44px;
 }
+
 /* G13 从头再来：两个钮上下排 */
 .wizard .stack {
   display: grid;
   gap: 8px;
   margin-top: 12px;
 }
+
 /* 第三方许可页（T20 P5） */
 .license-list {
   list-style: none;
   margin: 12px 0 0;
   padding: 0;
 }
+
 .license-list li {
   border-bottom: 1px solid #ebeef5;
 }
+
 .license-list summary {
   display: flex;
   justify-content: space-between;
@@ -1144,13 +1460,16 @@ h2.title {
   align-items: center;
   cursor: pointer;
 }
+
 .license-list .pkg {
   overflow-wrap: anywhere;
 }
+
 .license-list .lic {
   flex: none;
   font-size: 14px;
 }
+
 .license-text {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -1161,26 +1480,31 @@ h2.title {
   max-height: 50vh;
   overflow: auto;
 }
+
 .licenses-link {
   margin-top: 16px;
   text-align: center;
   font-size: 14px;
 }
+
 .licenses-link a {
   display: inline-flex;
   align-items: center;
   min-height: 44px;
 }
+
 /* 一览下面「ご一緒の方は、ご自分のスマートフォンで」＋「リンクを送る」（T20 第 2 节） */
 .share-link {
   margin-top: 20px;
   padding-top: 16px;
   border-top: 1px solid #ebeef5;
 }
+
 .share-link h2 {
   font-size: 16px;
   margin: 0 0 4px;
 }
+
 .share-link button {
   width: 100%;
 }
@@ -1191,4 +1515,51 @@ h2.title {
   box-shadow: none;
   padding: 0;
   background: transparent;
+}
+
+/* G4 替别人登记（T20 画板 G04Proxy）：勾选框放在主色浅底的框里，下面一行小字说明孩子的情况 */
+.proxy-check {
+  margin: 16px 0 4px;
+  padding: 14px;
+  border: 1px solid var(--brand);
+  border-radius: 10px;
+  background: var(--brand-tint);
+  font-weight: 700;
+}
+
+.proxy-check .block {
+  display: block;
+  margin-top: 4px;
+  font-weight: 400;
+}
+
+[data-testid="proxy"] h2 {
+  font-size: 18px;
+  margin: 20px 0 8px;
+}
+
+/* 换步时光标放在标题上（读屏用，ISSUE-20261225-0529）：不画框 */
+.screen-title:focus {
+  outline: none;
+}
+
+/* 漏填时光标跳到的那一栏：标题露出来，不贴着屏幕上边 */
+.field {
+  scroll-margin-top: 12px;
+}
+
+/* 只在手机横着拿（横屏且矮）时出：自拍那页请竖着拿（T20 12/25，ISSUE-0725） */
+.landscape-only {
+  display: none;
+}
+
+@media (orientation: landscape) and (max-height: 500px) {
+  .landscape-only {
+    display: block;
+  }
+}
+
+/* 拍证件那页最上面「撮り直さずに、続きに戻る」 */
+.keep-going {
+  margin-bottom: 12px;
 }

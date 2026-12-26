@@ -75,7 +75,8 @@ export function DocumentStep({
   guest: Guest | null;
   residesInJapan: boolean;
   /** 建住客（出错时上层已经显示了，回 null） */
-  ensureGuest: () => Promise<Guest | null>;
+  /** 第一次送证件时才建住客；null＝上层已经处理了，{code}＝照常显示（断网时出「もう一度送る」，ISSUE-20261225-0437） */
+  ensureGuest: () => Promise<Guest | { code: string; status: number } | null>;
   /** 连续读不出到了上限：改成请联系运营方 */
   onUnreadableLimit: () => void;
   /** 从自拍那一步退回来的原因（错误码） */
@@ -130,8 +131,10 @@ export function DocumentStep({
     } catch {
       return { kind: "retry", code: "IMAGE_UNSUPPORTED" };
     }
-    const g = guest ?? (await ensureGuest());
-    if (!g) return { kind: "handled" };
+    const made = guest ?? (await ensureGuest());
+    if (!made) return { kind: "handled" };
+    if ("code" in made) return stop(made.code, made.status);
+    const g = made;
     const created = await run<{ documentId: string; upload: Schemas["UploadTarget"] }>(
       client.POST("/public/guest/guests/{guestId}/documents", {
         params: { path: { guestId: g.id } },

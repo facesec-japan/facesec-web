@@ -77,6 +77,23 @@ describe("证件取景的画面判断", () => {
     expect(glareRatio(g, INNER, 248)).toBeLessThan(DEFAULT_THRESHOLDS.glare);
   });
 
+  it("マイナンバーカード（表）人像在左下：那里反光算人像区；驾照、在留卡人像在右（ISSUE-20261222-1619 T2 12/25）", () => {
+    const leftLow: Rect = { x: INNER.x + 0.09 * INNER.w, y: INNER.y + 0.45 * INNER.h, w: 0.12 * INNER.w, h: 0.25 * INNER.h };
+    const g = scene({ glare: leftLow });
+    expect(assess(g, g, "MY_NUMBER_FRONT", INNER).zoneGlare.portrait).toBeGreaterThan(0);
+    expect(assess(g, g, "DRIVERS_LICENSE", INNER).zoneGlare.portrait).toBe(0);
+    expect(assess(g, g, "RESIDENCE_CARD", INNER).zoneGlare.portrait).toBe(0);
+    const right: Rect = { x: INNER.x + 0.72 * INNER.w, y: INNER.y + 0.3 * INNER.h, w: 0.15 * INNER.w, h: 0.3 * INNER.h };
+    const r = scene({ glare: right });
+    expect(assess(r, r, "DRIVERS_LICENSE", INNER).zoneGlare.portrait).toBeGreaterThan(0);
+    expect(assess(r, r, "MY_NUMBER_FRONT", INNER).zoneGlare.portrait).toBe(0);
+    // 人像上反光，提示说的是人像（T2 #63 的例子）
+    const face = scene({ glare: { x: INNER.x + 0.1 * INNER.w, y: INNER.y + 0.45 * INNER.h, w: 0.1 * INNER.w, h: 0.2 * INNER.h } });
+    const a = assess(face, face, "MY_NUMBER_FRONT", INNER);
+    expect(a.hint).toBe("glare");
+    expect(a.zone).toBe("portrait");
+  });
+
   it("晃动 → hold；第一帧没有上一帧也先等", () => {
     expect(assess(scene(), null, "PASSPORT", INNER).hint).toBe("hold");
     expect(assess(scene({ shift: 6 }), scene(), "PASSPORT", INNER).hint).toBe("hold");

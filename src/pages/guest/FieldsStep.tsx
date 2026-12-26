@@ -1,8 +1,9 @@
-import { useState, type FormEvent, type InputHTMLAttributes, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type InputHTMLAttributes, type ReactNode } from "react";
 import { Field, type FieldControlProps } from "../../components/Field";
 import { ErrorNotice, InfoNotice } from "../../components/Notice";
 import { run, type ApiClient, type Schemas } from "../../lib/api";
 import { isLocalDate } from "../../lib/dates";
+import { focusFirstInvalid } from "../../lib/focusInvalid";
 import { TERMINAL_LANGUAGES, terminalLanguageFor } from "../../lib/languages";
 import { useI18n, type MessageKey } from "../../i18n";
 import { DOC_LABEL } from "./DocumentStep";
@@ -12,6 +13,12 @@ type Guest = Schemas["Guest"];
 type DocType = Schemas["DocType"];
 type DocAnalysis = Schemas["DocAnalysis"];
 type Fields = Schemas["GuestRegistryFields"];
+
+/** 「記載内容の確認」填到一半的内容：退回拍证件时留在内存里，「撮り直さずに、続きに戻る」时原样拿回来（T20 12/25 09:49） */
+export interface FieldsDraft {
+  form: FieldsForm;
+  langTouched: boolean;
+}
 
 export interface FieldsForm {
   fullName: string;
@@ -84,6 +91,9 @@ export function FieldsStep({
   guest,
   docType,
   analysis,
+  docRead,
+  draft,
+  onDraft,
   onSaved,
   onRetake,
   onWrongChoice,
@@ -94,6 +104,15 @@ export function FieldsStep({
   guest: Guest;
   docType: DocType;
   analysis: DocAnalysis | null;
+  /**
+   * 这次登记里证件读出来没有（从自拍退回来时 analysis 已经没了）：true 写「…から読み取った内容です」，
+   * false 写「読み取れなかったため、手入力」，null＝不知道（重开页面接着做）就两句都不写（T20 第十次：读到了却说读不出，住客以为出错）
+   */
+  docRead?: boolean | null;
+  /** 退回拍证件前填到一半的内容（有就照它，不再从识别结果重填） */
+  draft?: FieldsDraft;
+  /** 每改一处就告诉上层，退回拍证件时留着 */
+  onDraft?: (d: FieldsDraft) => void;
   onSaved: (g: Guest) => void;
   onRetake: () => void;
   /** 「住所の答えや書類をまちがえたとき」→ G13 从头再来（T20 第 1 节） */
@@ -104,8 +123,11 @@ export function FieldsStep({
 }) {
   const { t, tError } = useI18n();
   const resident = guest.residesInJapan === true;
-  const [form, setForm] = useState<FieldsForm>(() => initialForm(guest, docType, analysis));
-  const [langTouched, setLangTouched] = useState(false);
+  const [form, setForm] = useState<FieldsForm>(() => draft?.form ?? initialForm(guest, docType, analysis));
+  const [langTouched, setLangTouched] = useState(draft?.langTouched ?? false);
+  useEffect(() => {
+    onDraft?.({ form, langTouched });
+  }, [form, langTouched, onDraft]);
   const [bad, setBad] = useState<FieldName[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -122,11 +144,21 @@ export function FieldsStep({
     });
   };
 
+  // 有没填好的：红字画出来以后，光标放到第一个有问题的栏（ISSUE-20261225-0529）
+  const formRef = useRef<HTMLFormElement>(null);
+  const [focusTick, setFocusTick] = useState(0);
+  useEffect(() => {
+    if (focusTick) focusFirstInvalid(formRef.current);
+  }, [focusTick]);
+
   async function submit(e: FormEvent) {
     e.preventDefault();
     const v = validateFields(form, docType, resident);
     setBad(v);
-    if (v.length) return;
+    if (v.length) {
+      setFocusTick((n) => n + 1);
+      return;
+    }
     setBusy(true);
     setError(null);
     const r = await run<Guest>(
@@ -155,11 +187,11 @@ export function FieldsStep({
     (p: FieldControlProps) => <input {...p} name={name} value={form[name]} onChange={(e) => set(name, e.target.value)} {...extra} />;
 
   return (
-    <form onSubmit={submit} noValidate>
+    <form ref={formRef} onSubmit={submit} noValidate>
       <h1 className="screen-title">{t("guest.fields.title")}</h1>
-      {analysis ? (
+      {analysis || docRead === true ? (
         <p className="muted">{t("guest.fields.fromDoc", { doc: t(DOC_LABEL[docType]) })}</p>
-      ) : (
+      ) : docRead === null && guest.fields && "docType" in guest.fields ? null : (
         <InfoNotice>{t("guest.fields.manual")}</InfoNotice>
       )}
 

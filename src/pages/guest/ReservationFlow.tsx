@@ -24,10 +24,13 @@ interface Props {
   room?: string;
   /** 「別の予約を登録する」：这台手机忘掉这一笔，回到对预约 */
   onSwitchReservation?: () => void;
+  /** 这台手机（这个会话）的「本人」：有了以后再加的人先出 G4（CR-20261224-1702，见 proxy.ts） */
+  principalId?: string | null;
+  onPrincipal?: (guestId: string | null) => void;
 }
 
 /** 对上预约以后：人数和同意 → 住客列表 → 每位住客登记 → 完成 */
-export function ReservationFlow({ client, portal, onTokenInvalid, onConsentOutdated, room, onSwitchReservation }: Props) {
+export function ReservationFlow({ client, portal, onTokenInvalid, onConsentOutdated, room, onSwitchReservation, principalId, onPrincipal }: Props) {
   const { t, tError } = useI18n();
   const [reservation, setReservation] = useState<Reservation | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -50,6 +53,14 @@ export function ReservationFlow({ client, portal, onTokenInvalid, onConsentOutda
   );
   const fetchReservation = useCallback(() => run<Reservation>(client.GET("/public/guest/reservation", {})), [client]);
   const reload = useCallback(() => fetchReservation().then(apply), [fetchReservation, apply]);
+  // 一览上按「最新の状態にする」没取到：说一句（断网时按了什么都不出，像钮坏了；ISSUE-20261225-0437 随手 1）。自动重读的不出
+  const [refreshError, setRefreshError] = useState<string | null>(null);
+  const refreshByHand = useCallback(async () => {
+    setRefreshError(null);
+    const r = await fetchReservation();
+    apply(r);
+    if (!r.ok && !(TOKEN_INVALID_CODES.has(r.code) || r.status === 401)) setRefreshError(r.code);
+  }, [fetchReservation, apply]);
 
   // 回到这一页、手机重新亮起时自动取一次最新的（各自用手机登记：别人登记完了这里要看得到，T20 第 3 节）
   useEffect(() => {
@@ -129,6 +140,8 @@ export function ReservationFlow({ client, portal, onTokenInvalid, onConsentOutda
         }}
         onTokenInvalid={onTokenInvalid}
         onSwitchReservation={onSwitchReservation}
+        principalId={principalId}
+        onPrincipal={onPrincipal}
       />
     );
   }
@@ -152,7 +165,8 @@ export function ReservationFlow({ client, portal, onTokenInvalid, onConsentOutda
       reservation={reservation}
       timeZone={tz}
       onOpenGuest={(guestId, index, opts) => setView({ kind: "wizard", guestId, index, restart: opts?.restart })}
-      onRefresh={() => void reload()}
+      onRefresh={() => void refreshByHand()}
+      refreshError={refreshError ? tError(refreshError) : null}
       onSwitchReservation={onSwitchReservation}
       propertyName={portal.property.name}
     />

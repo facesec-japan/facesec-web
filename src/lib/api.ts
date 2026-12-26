@@ -13,6 +13,8 @@ export interface ApiFailure {
   /** 契约的错误码；网络不通时是 NETWORK_ERROR */
   code: string;
   params: Record<string, unknown>;
+  /** VALIDATION_FAILED 时哪些字段不对（契约 ErrorResponse.error.fields） */
+  fields?: { path: string; code: string }[];
 }
 export type ApiResult<T> = { ok: true; data: T } | ApiFailure;
 
@@ -27,12 +29,13 @@ export async function run<T>(p: Promise<FetchResult<T>>): Promise<ApiResult<T>> 
   try {
     const { data, error, response } = await p;
     if (error !== undefined || !response.ok) {
-      const e = (error as { error?: { code?: unknown; params?: unknown } } | undefined)?.error;
+      const e = (error as { error?: { code?: unknown; params?: unknown; fields?: unknown } } | undefined)?.error;
       return {
         ok: false,
         status: response.status,
         code: typeof e?.code === "string" ? e.code : response.status === 404 ? "NOT_FOUND" : `HTTP_${response.status}`,
         params: e?.params && typeof e.params === "object" ? (e.params as Record<string, unknown>) : {},
+        ...(Array.isArray(e?.fields) ? { fields: e.fields as { path: string; code: string }[] } : {}),
       };
     }
     return { ok: true, data: data as T };

@@ -2,7 +2,7 @@
 openapi: 3.1.0
 info:
   title: FaceSec Platform API
-  version: 1.41.0
+  version: 1.56.0
   summary: 无人值守门店与民宿平台的全部接口（公开、B 端、管理、平台、设备、回调）。
   description: |
     契约正本。分组文件（public / host / admin / platform / device / webhooks）由 scripts/bundle.mjs 合并成 dist/openapi.yaml。
@@ -18,7 +18,7 @@ info:
     - 账户只读（租户逾期过宽限）：管理 API 和 B 端 API 的 GET 照常，其他方法返回 TENANT_READ_ONLY，标了 x-allowed-when-read-only 的除外（看账单、付费、导出，以及停用员工、撤销权益、解除清洁人员、退款、开门、手动确认住客这类止损操作）。顾客和住客不受影响。
     - 店长、店员只能看和改负责的门店：标了 x-store-scoped 的接口按令牌里的门店过滤，越界的 id 一律 NOT_FOUND。
     - 不分页的小列表标 x-unpaginated 和 x-max-items（上限）；其余列表一律 cursor 分页。
-    - 通用错误（任何接口都可能返回，不在每个接口重复写）：VALIDATION_FAILED、AUTH_REQUIRED、AUTH_INVALID、PERMISSION_DENIED、NOT_FOUND、CONFLICT（并发修改冲突）、RATE_LIMITED、INTERNAL_ERROR、UPSTREAM_UNAVAILABLE；员工接口另有 STAFF_DISABLED、TENANT_SUSPENDED、TENANT_READ_ONLY、MODULE_DISABLED、REAUTH_REQUIRED；住客接口另有 GUEST_TOKEN_EXPIRED；设备接口另有 DEVICE_SIGNATURE_INVALID、DEVICE_CLOCK_SKEW、DEVICE_REQUEST_REPLAYED、DEVICE_REVOKED；带幂等键的接口另有 IDEMPOTENCY_KEY_REUSED、IDEMPOTENCY_IN_PROGRESS。
+    - 通用错误（任何接口都可能返回，不在每个接口重复写）：VALIDATION_FAILED、AUTH_REQUIRED、AUTH_INVALID、PERMISSION_DENIED、NOT_FOUND、CONFLICT（并发修改冲突）、RATE_LIMITED、INTERNAL_ERROR、UPSTREAM_UNAVAILABLE；员工接口另有 STAFF_DISABLED、TENANT_SUSPENDED、TENANT_READ_ONLY、MODULE_DISABLED、REAUTH_REQUIRED、TENANT_CHANGED（1.54.0，带了 X-Expected-Tenant 时）；住客接口另有 GUEST_TOKEN_EXPIRED；设备接口另有 DEVICE_SIGNATURE_INVALID、DEVICE_CLOCK_SKEW、DEVICE_REQUEST_REPLAYED、DEVICE_REVOKED；带幂等键的接口另有 IDEMPOTENCY_KEY_REUSED、IDEMPOTENCY_IN_PROGRESS。
     - 4xx/5xx 的状态码由 scripts/bundle.mjs 按规则补进合并后的规格（有鉴权 → 401；员工、平台接口 → 403；有路径参数 → 404；有请求体或参数 → 400；有幂等键 → 409；所有接口 → 429、500），分组文件里只写接口特有的。
     - 回调接口（/webhooks）不补 404：路径里的租户、provider、hookKey 对不上一律按验签失败回 401，不区分原因。
     - 每个响应都带 X-Request-Id 头（和错误里的 requestId 相同），排查问题时提供。
@@ -1660,6 +1660,13 @@ paths:
                   description: 在日本有住址 → 驾照、个人编号卡正面或在留卡（图像比对后删除）；否则护照（存复印件）
                 terminalLanguage:
                   $ref: "#/components/schemas/TerminalLanguage"
+                consentByProxy:
+                  type: boolean
+                  default: false
+                  description: |
+                    1.42.0（CR-20261224-1702，发22）。这个会话名下**现在没有本人**（它加的、非代勾、还在的住客）→ 这位就是本人，必须 false，
+                    而且这个会话要已经同意现行同意书，否则 422 CONSENT_REQUIRED {version}。已经有本人 → 这位是替别人登记，必须 true
+                    （页面 G4 勾了「本人の同意を得た」才送），没送 → 422 CONSENT_REQUIRED {version, byProxy: true}，页面出 G4。
       responses:
         "201":
           description: OK
@@ -1672,7 +1679,7 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
         "422":
-          description: GUEST_LIMIT_REACHED、CONSENT_REQUIRED
+          description: GUEST_LIMIT_REACHED、CONSENT_REQUIRED（params.byProxy=true＝要先勾 G4）
           content:
             application/json:
               schema:
@@ -2523,6 +2530,9 @@ components:
         1.7.0（CR-20261203-1420）：代租户时同时带 `X-Acting-Reason: <理由>`（UTF-8 后 percent-encoding，即 encodeURIComponent；解码后 4–200 字），
         写进这次请求产生的每条审计（AuditLogEntry.actingReason）；代租户的读操作也按路径记一条 `acting.read` 审计（同一员工、租户、理由、路径 10 分钟内一条）。
         过渡期（到 staging 启用 WAF 前）缺或不合格只在审计里记 null；之后 /admin/*、/host/* 代租户缺或不合格 → 400 VALIDATION_FAILED（fields 的 path 为 `X-Acting-Reason`）。
+        **1.54.0（CR-20261225-0905）`X-Expected-Tenant: <tenantId>`**（可以不带）：页面上写着的那一家。租户员工调 /admin/*、/host/* 时带了、又和令牌里的租户不一样 →
+        409 TENANT_CHANGED，什么都不做、不进审计（读也一样），回答里不带现在是哪一家；值不是 UUID → 400 VALIDATION_FAILED（path `X-Expected-Tenant`）。
+        不核：GET /admin/me、POST /admin/me/current-tenant、POST /admin/invitations/accept（本来就在换），平台员工代租户（看 X-Acting-Tenant）。没带的照旧。
     connectAuth:
       type: http
       scheme: bearer
@@ -4193,6 +4203,7 @@ components:
           $ref: "#/components/schemas/Lang"
         consentRequired:
           type: boolean
+          description: 1.42.0 起按**这个会话（这台手机）**算：这个会话还没同意现行版本的同意书（CR-20261224-1702）。以前是整笔预约。换版以后又是 true；已登记完的住客不回头要求
         checkInGuide:
           type: string
           description: 入住须知（到场 Check-in 指引）
@@ -4360,6 +4371,26 @@ components:
             - $ref: "#/components/schemas/GuestFaceConsent"
             - type: "null"
           description: 把脸登记到终端的同意（G8b，1.41.0，CR-20261224-0047）。null＝没同意过（老数据也是 null）。和 G2（证件比对）分开
+        consent:
+          description: |
+            1.42.0（CR-20261224-1702）。这位住客的同意书（G2）是谁、什么时候同意的。**只在后台、房东接口里回**，住客接口不回。
+            byProxy：false＝本人勾的，true＝同住的人代勾（勾了「本人の同意を得た」），null＝不知道（1.42.0 以前的老数据，从预约那条补的）。
+          oneOf:
+            - type: object
+              required:
+                - version
+                - consentedAt
+                - byProxy
+              properties:
+                version:
+                  type: string
+                consentedAt:
+                  $ref: "#/components/schemas/Timestamp"
+                byProxy:
+                  type:
+                    - boolean
+                    - "null"
+            - type: "null"
         canContinue:
           type: boolean
           description: |

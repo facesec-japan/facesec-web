@@ -19,7 +19,8 @@
     "typecheck": "tsc -b",
     "lint": "eslint . && node scripts/check-i18n.mjs",
     "test": "vitest run",
-    "e2e": "playwright test"
+    "e2e": "playwright test --project=chrome",
+    "e2e:webkit": "playwright test --project=webkit"
   },
   "dependencies": {
     "@aws-amplify/ui-react": "6.15.7",
