@@ -1,12 +1,15 @@
+import { lazy, Suspense, type ReactNode } from "react";
 import { Route, Routes } from "react-router";
 import { BrandFrame } from "./components/BrandFrame";
 import { ErrorNotice, Skeleton } from "./components/Notice";
 import { useI18n } from "./i18n";
 import { GuestApp } from "./pages/guest/GuestApp";
-import { HostEntryPage } from "./pages/host-entry/HostEntryPage";
 import { TenantHome, TenantHomeRoute } from "./pages/portal/TenantHome";
-import { LicensesPage } from "./pages/licenses/LicensesPage";
 import { useSite } from "./pages/portal/site";
+
+// 住客不会打开的页（房东录入预约、第三方许可）按需加载，不占住客页首屏的 JS（上限 150 KB）
+const HostEntryPage = lazy(() => import("./pages/host-entry/HostEntryPage").then((m) => ({ default: m.HostEntryPage })));
+const LicensesPage = lazy(() => import("./pages/licenses/LicensesPage").then((m) => ({ default: m.LicensesPage })));
 
 export function App() {
   return (
@@ -14,15 +17,24 @@ export function App() {
       {/* 住客的房间链接：/p/{物件短 ID}?room={房间码} */}
       <Route path="/p/:property" element={<GuestApp />} />
       {/* 房东“录入预约”链接：/host-entry/{令牌} */}
-      <Route path="/host-entry/:token" element={<HostEntryPage />} />
+      <Route path="/host-entry/:token" element={<Later><HostEntryPage /></Later>} />
       {/* 房东首页（平台公开面）：/t/{租户} */}
       <Route path="/t/:tenant" element={<TenantHomeRoute />} />
       {/* 首页：房东自己的域名上是房东首页；平台公开面的首页 T20 设计好再做 */}
       {/* 第三方许可（T20 P5） */}
-      <Route path="/licenses" element={<LicensesPage />} />
+      <Route path="/licenses" element={<Later><LicensesPage /></Later>} />
       <Route path="/" element={<SiteHome />} />
       <Route path="*" element={<NotFound />} />
     </Routes>
+  );
+}
+
+function Later({ children }: { children: ReactNode }) {
+  const { t } = useI18n();
+  return (
+    <Suspense fallback={<BrandFrame><Skeleton label={t("common.loading")} /></BrandFrame>}>
+      {children}
+    </Suspense>
   );
 }
 
