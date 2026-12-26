@@ -545,7 +545,7 @@ test.describe("住客页的分支（ja）", () => {
     await expect(page.getByTestId("desktop-notice")).toHaveCount(0);
   });
 
-  test("G14：运营方远程开了门 → 完成页最上面每次一条、新的在上；写理由（その他照原文）、不写操作人；能打电话", async ({ page, request }) => {
+  test("G14：运营方远程开了门 → 完成页最上面一张卡，最新的一次全写，更早的收在「以前の記録」；不认得的理由写その他、没开成的不出；能打电话", async ({ page, request }) => {
     await page.goto("/p/demo?room=101");
     await page.getByLabel(d["guest.match.phoneLast4"]!, { exact: true }).fill("1234");
     await page.getByRole("button", { name: d["guest.match.submit"] }).click();
@@ -563,22 +563,34 @@ test.describe("住客页的分支（ja）", () => {
     await expect(page.getByTestId("remote-unlocks")).toHaveCount(0);
 
     await request.post("http://localhost:4020/__remote-unlock", { data: { phoneLast4: "1234", at: "2026-01-16T05:02:00Z", reasonCode: "MAINTENANCE" } });
+    await request.post("http://localhost:4020/__remote-unlock", { data: { phoneLast4: "1234", at: "2026-01-16T07:00:00Z", reasonCode: "SOMETHING_NEW" } });
+    await request.post("http://localhost:4020/__remote-unlock", { data: { phoneLast4: "1234", at: "2026-01-16T08:00:00Z", result: "NOT_OPENED", reasonCode: "MAINTENANCE" } });
     await request.post("http://localhost:4020/__remote-unlock", { data: { phoneLast4: "1234", at: "2026-01-16T09:30:00Z", result: "SIGNAL_SENT", reasonCode: "OTHER", reasonText: "エアコンの水漏れ" } });
     await page.reload();
-    const list = page.getByTestId("remote-unlocks");
-    const items = list.getByRole("status");
-    await expect(items).toHaveCount(2);
-    // 新的在上：送了信号那条（18:30 JST）在前
-    await expect(items.nth(0)).toContainText(d["guest.unlock.SIGNAL_SENT.ROOM"]!);
-    await expect(items.nth(0)).toContainText(fill(d["guest.unlock.reason.OTHER"]!, { text: "エアコンの水漏れ" }));
-    await expect(items.nth(0)).toContainText("18:30");
-    await expect(items.nth(1)).toContainText(d["guest.unlock.OPENED.ROOM"]!);
-    await expect(items.nth(1)).toContainText(d["guest.unlock.reason.MAINTENANCE"]!);
-    await expect(items.nth(1)).toContainText("14:02");
-    await expect(items.nth(1)).toContainText(d["guest.unlock.note"]!);
-    await expect(items.nth(1).getByRole("link", { name: d["guest.unlock.call"] })).toHaveAttribute("href", /^tel:/);
+    // 一张卡：只有最新的一次全写出来（T20 12/26 20:55）
+    const card = page.getByTestId("remote-unlocks");
+    await expect(card).toHaveCount(1);
+    await expect(card).toContainText(d["guest.unlock.SIGNAL_SENT.ROOM"]!);
+    await expect(card).toContainText(fill(d["guest.unlock.reason.OTHER"]!, { text: "エアコンの水漏れ" }));
+    await expect(card).toContainText("18:30");
+    await expect(card).toContainText(d["guest.unlock.note"]!);
+    await expect(card.getByRole("link", { name: d["guest.unlock.call"] })).toHaveCount(1);
+    await expect(card.getByRole("link", { name: d["guest.unlock.call"] })).toHaveAttribute("href", /^tel:/);
+    // 更早的收着：没开成的不算，2 件；点开一次一行，不认得的理由写「その他」
+    const earlier = card.getByTestId("unlock-earlier");
+    const summary = earlier.getByText(fill(d["guest.unlock.earlier"]!, { n: 2 }));
+    await expect(summary).toBeVisible();
+    await expect(earlier.getByRole("listitem").first()).toBeHidden();
+    await summary.click();
+    const rows = earlier.getByRole("listitem");
+    await expect(rows).toHaveCount(2);
+    await expect(rows.nth(0)).toContainText("16:00");
+    await expect(rows.nth(0)).toContainText(d["guest.unlock.short.OPENED"]!);
+    await expect(rows.nth(0)).toContainText(fill(d["guest.unlock.reason.OTHER"]!, { text: "" }).replace(/[：:]\s*$/, ""));
+    await expect(rows.nth(1)).toContainText("14:02");
+    await expect(rows.nth(1)).toContainText(d["guest.unlock.reason.MAINTENANCE"]!);
     // 在完成页的最上面
-    const top = await list.boundingBox();
+    const top = await card.boundingBox();
     const done = await page.getByRole("heading", { name: d["guest.done.title"] }).boundingBox();
     expect(top!.y).toBeLessThan(done!.y);
     await shot(page, "ja-9-remote-unlock");
