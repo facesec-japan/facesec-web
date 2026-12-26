@@ -1,5 +1,5 @@
 import { PortalContext } from "./portalContext";
-import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { Component, lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useParams, useSearchParams } from "react-router";
 import { BrandFrame } from "../../components/BrandFrame";
 import { ErrorNotice, InfoNotice, Loading, Skeleton } from "../../components/Notice";
@@ -8,12 +8,27 @@ import { currentDeviceEnv, isDesktop } from "../../lib/device";
 import { useI18n } from "../../i18n";
 import { MatchForm } from "./MatchForm";
 import { PortalIntro } from "./PortalIntro";
-import { ReservationFlow } from "./ReservationFlow";
 import { parseLinkToken, parseRoom } from "./matchLogic";
 import { useGuestSession } from "./session";
 
 // 电脑打开时劝换手机的一屏（带二维码库），只在电脑上加载
 const DesktopNotice = lazy(() => import("./DesktopNotice"));
+
+// 对上预约以后的整段（证件取景、自拍、同意、完成页…）按需加载：第一屏只要对预约那一屏（首屏 JS 上限 150 KB）。
+// 门户一到就在后台先取，住客按「予約を確認する」的时候多半已经到了
+const loadFlow = () => import("./ReservationFlow");
+const ReservationFlow = lazy(() => loadFlow().then((m) => ({ default: m.ReservationFlow })));
+
+/** 分块没取到（断网、刚发了新版）：说一句，按了重新打开页面 */
+class ChunkBoundary extends Component<{ fallback: ReactNode; children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  render() {
+    return this.state.failed ? this.props.fallback : this.props.children;
+  }
+}
 
 type Portal = Schemas["PropertyPortal"];
 type PortalState = { kind: "loading" } | { kind: "error"; code: string } | { kind: "ok"; portal: Portal };
@@ -64,6 +79,9 @@ export function GuestApp() {
   useEffect(() => {
     if (portal.kind === "ok") document.title = portal.portal.property.name;
   }, [portal]);
+  useEffect(() => {
+    if (portal.kind === "ok") void loadFlow().catch(() => undefined);
+  }, [portal.kind]);
 
   if (portal.kind === "loading") {
     return (
@@ -85,25 +103,38 @@ export function GuestApp() {
     <PortalContext.Provider value={p}>
     <BrandFrame brand={p.tenant}>
       {session.token ? (
-        <ReservationFlow
-          client={client}
-          portal={p}
-          onTokenInvalid={session.invalidate}
-          principalId={session.principal}
-          onPrincipal={session.rememberPrincipal}
-          onConsentOutdated={() => setPortalRev((n) => n + 1)}
-          onSwitchReservation={() => {
-            session.leave();
-            // 运营方发的 t= 是那一笔的，别的预约对不上：从地址上拿掉（room= 留着）
-            if (linkToken) {
-              const next = new URLSearchParams(search);
-              next.delete("t");
-              setSearch(next, { replace: true });
-            }
-            window.scrollTo?.(0, 0);
-          }}
-          room={room}
-        />
+        <ChunkBoundary
+          fallback={
+            <ErrorNotice>
+              {tError("NETWORK_ERROR")}{" "}
+              <button type="button" className="link" onClick={() => window.location.reload()}>
+                {t("common.retry")}
+              </button>
+            </ErrorNotice>
+          }
+        >
+          <Suspense fallback={<Skeleton label={t("common.loading")} />}>
+            <ReservationFlow
+              client={client}
+              portal={p}
+              onTokenInvalid={session.invalidate}
+              principalId={session.principal}
+              onPrincipal={session.rememberPrincipal}
+              onConsentOutdated={() => setPortalRev((n) => n + 1)}
+              onSwitchReservation={() => {
+                session.leave();
+                // 运营方发的 t= 是那一笔的，别的预约对不上：从地址上拿掉（room= 留着）
+                if (linkToken) {
+                  const next = new URLSearchParams(search);
+                  next.delete("t");
+                  setSearch(next, { replace: true });
+                }
+                window.scrollTo?.(0, 0);
+              }}
+              room={room}
+            />
+          </Suspense>
+        </ChunkBoundary>
       ) : (
         <>
           {/* 电脑：劝换手机的一屏。带 room=、t= 时放最上面；什么都不带的物件页先给人看介绍，放介绍后面（T20 验收 3） */}
