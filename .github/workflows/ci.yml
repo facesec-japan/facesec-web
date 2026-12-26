@@ -7,13 +7,15 @@
 # 省钱（ISSUE-20261227-0434，老板 12/27 04:33）：全套先在本地跑（tools/local-ci.sh，结果贴进 PR）。
 #   PR 上只跑短的：secrets、test 里的 lint 和 typecheck；webkit、deps 在 PR 上跳过（跳过的算通过，检查名字不改）。
 #   全套（test 的 unit、build、e2e，webkit，deps）在合并进 main 那一次跑；main 上新提交来了就取消旧的，几个 PR 攒一批合只跑一次。
-#   在哪台机器上跑：仓库或组织变量 CI_RUNNER（没设＝GitHub 的 ubuntu-latest；自己的 runner 坏了删掉变量就回来）。
+#   在哪台机器上跑：仓库变量 CI_RUNS_ON（和 platform #727 同名；没设＝GitHub 的 ubuntu-latest；自己的 runner 坏了删掉变量就回来）。
+#   草稿 PR 不跑，转可审（ready_for_review）时跑。合进 main 那次绿了，deploy-dev 才部署（workflow_run）。
 name: CI
 
 on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -24,7 +26,8 @@ permissions:
 
 jobs:
   test:
-    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    runs-on: ${{ vars.CI_RUNS_ON || 'ubuntu-latest' }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -55,7 +58,7 @@ jobs:
   # 同一套 e2e 在 WebKit（iPhone Safari 的引擎）上再跑一遍；实时取景、活体只在 Chrome 跑
   webkit:
     if: github.event_name != 'pull_request'
-    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    runs-on: ${{ vars.CI_RUNS_ON || 'ubuntu-latest' }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -77,7 +80,8 @@ jobs:
           retention-days: 7
 
   secrets:
-    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    runs-on: ${{ vars.CI_RUNS_ON || 'ubuntu-latest' }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
@@ -90,7 +94,7 @@ jobs:
   # 依赖漏洞：高危、严重让检查失败，中低只报告；暂时修不了的写 .github/audit-ignore.json（原因 + 到期日）
   deps:
     if: github.event_name != 'pull_request'
-    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    runs-on: ${{ vars.CI_RUNS_ON || 'ubuntu-latest' }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4

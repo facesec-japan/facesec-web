@@ -8,18 +8,15 @@
 # 只部署测试账号；不存 AWS 密钥。没设变量时整个跳过、只提示。staging 从 W4 起另加。
 name: deploy-dev
 
+# ISSUE-20261227-0434 起 PR 上不跑全套：等合进 main 那次的 CI（全套）绿了才部署（T11 05:01「没跑绿全套的提交，不进任何环境」）。
+# 部署的是那次 CI 测过的提交（不是触发时 main 的最新提交）。main 上 CI 被新提交取消的那次不部署，新提交绿了一起上。
+# 以前 push 触发时按路径过滤；现在 main 每次绿了都部署（合并攒成一批，次数少；只改工具、文档时也会部署同样的东西，没坏处）。
+# 手动跑（workflow_dispatch）时也要这个提交合进 main 那次的 CI 是绿的。
 on:
-  push:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
     branches: [main]
-    paths:
-      - "src/**"
-      - "public/**"
-      - "packages/**"
-      - "index.html"
-      - "vite.config.ts"
-      - "package.json"
-      - "pnpm-lock.yaml"
-      - ".github/workflows/deploy-dev.yml"
   workflow_dispatch:
 
 concurrency:
@@ -32,20 +29,36 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
+    permissions:
+      actions: read
     outputs:
       ready: ${{ steps.check.outputs.ready }}
+      sha: ${{ steps.check.outputs.sha }}
     steps:
       - id: check
         env:
           ROLE: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          RUN_EVENT: ${{ github.event.workflow_run.event }}
+          RUN_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          RUN_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          RUN_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
-          if [ "${GITHUB_REF}" != "refs/heads/main" ]; then
-            echo "::notice::只部署 main（当前 ${GITHUB_REF}），跳过"; echo "ready=false" >> "$GITHUB_OUTPUT"
-          elif [ -z "$ROLE" ]; then
-            echo "::notice::仓库变量 AWS_DEPLOY_ROLE_ARN 还没设（AWS 测试账号开好后老板在 facesec-web 设，和 facesec-platform 同一个值；见项目库 07-运维/AWS开通 第 6 步），跳过部署"; echo "ready=false" >> "$GITHUB_OUTPUT"
+          skip() { echo "::notice::$1"; echo "ready=false" >> "$GITHUB_OUTPUT"; exit 0; }
+          if [ "$EVENT" = "workflow_run" ]; then
+            sha="$RUN_SHA"
+            [ "$RUN_EVENT" = "push" ] && [ "$RUN_BRANCH" = "main" ] || skip "不是合进 main 的 CI（$RUN_EVENT／$RUN_BRANCH），跳过"
+            [ "$RUN_CONCLUSION" = "success" ] || skip "提交 ${sha::7} 合进 main 那次的 CI 是 $RUN_CONCLUSION，不部署"
           else
-            echo "ready=true" >> "$GITHUB_OUTPUT"
+            [ "${GITHUB_REF}" = "refs/heads/main" ] || skip "只部署 main（当前 ${GITHUB_REF}），跳过"
+            sha="$GITHUB_SHA"
+            ok=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$sha&event=push&status=success" --jq '.total_count')
+            [ "${ok:-0}" -gt 0 ] || skip "提交 ${sha::7} 合进 main 那次的 CI 没有绿的，不部署"
           fi
+          [ -n "$ROLE" ] || skip "仓库变量 AWS_DEPLOY_ROLE_ARN 还没设（AWS 测试账号开好后老板在 facesec-web 设，和 facesec-platform 同一个值；见项目库 07-运维/AWS开通 第 6 步），跳过部署"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "ready=true" >> "$GITHUB_OUTPUT"
 
   deploy:
     needs: check
@@ -61,6 +74,8 @@ jobs:
       ENV_NAME: dev
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.check.outputs.sha }}
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
@@ -149,10 +164,12 @@ jobs:
 
       - name: 摘要
         if: always()
+        env:
+          DEPLOY_SHA: ${{ needs.check.outputs.sha }}
         run: |
           {
             echo "## deploy-dev（住客页）"
-            echo "- 提交：${GITHUB_SHA::7}"
+            echo "- 提交：${DEPLOY_SHA::7}"
             echo "- 结果：${{ job.status }}"
             echo "- 住客页：${{ steps.edge.outputs.url }}"
           } >> "$GITHUB_STEP_SUMMARY"
