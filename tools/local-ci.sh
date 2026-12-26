@@ -5,6 +5,8 @@
 #   tools/local-ci.sh --here     # 直接在工作区跑（没提交的改动也算；PR 上不能贴这种结果）
 #   tools/local-ci.sh --only test,webkit
 #   tools/local-ci.sh --keep     # 跑完留着临时副本（查失败用）
+#   tools/local-ci.sh --quick    # 只跑 PR 上 GitHub 跑的那几样（secrets、lint、typecheck）
+#   tools/local-ci.sh --post 74  # 跑完把结果贴成 PR #74 的评论（要 gh；PR 的头提交要和 HEAD 一样）
 #
 # 步骤、版本和 CI 对齐：
 #   secrets  gitleaks v8.24.3（有 docker 用同一个镜像，没有就下官方二进制、对校验和），.gitleaks.toml，只扫当前代码
@@ -23,11 +25,15 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 JOBS="secrets,deps,test,webkit"
 HERE=0
 KEEP=0
+QUICK=0
+POST=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --here) HERE=1 ;;
     --keep) KEEP=1 ;;
     --only) shift; JOBS="${1:?--only 后面写 secrets,deps,test,webkit 里的几个}" ;;
+    --quick) QUICK=1; JOBS="secrets,test" ;;
+    --post) shift; POST="${1:?--post 后面写 PR 号}" ;;
     -h|--help) sed -n '2,20p' "$0"; exit 0 ;;
     *) echo "不认得的参数：$1（--here、--keep、--only a,b）" >&2; exit 2 ;;
   esac
@@ -135,6 +141,14 @@ fi
 cleanup() { [ "$HERE" = 1 ] || [ "$KEEP" = 1 ] || { git -C "$ROOT" worktree remove --force "$WORK" 2>/dev/null; rm -rf "$WORK"; }; }
 trap cleanup EXIT
 
+# ---- 和 CI 不一样的地方（印在结果里） ----
+DIFFS=()
+[ -n "$NOTE_NODE" ] && DIFFS+=("$NOTE_NODE")
+if has_job secrets && ! { command -v docker >/dev/null && docker info >/dev/null 2>&1; }; then DIFFS+=("gitleaks 用官方二进制（CI 用同版本的 docker 镜像）"); fi
+if has_job test; then DIFFS+=("Chrome 用本机装的 $(google-chrome --version 2>/dev/null | grep -oE '[0-9]+' | head -1 || echo '?') 版（CI 用 runner 自带的）"); fi
+if has_job webkit; then DIFFS+=("WebKit 不装系统依赖（CI 是 --with-deps）"); fi
+[ "$QUICK" = 1 ] && DIFFS+=("--quick：只跑 PR 上那几样，不能当全套贴")
+
 # ---- 一步 ----
 STOP_JOB=""
 step() {
@@ -175,9 +189,11 @@ if has_job test; then
   [ "${INSTALLED:-1}" = 0 ] || STOP_JOB=test
   step test lint "${PNPM[@]}" lint
   step test typecheck "${PNPM[@]}" typecheck
-  step test unit "${PNPM[@]}" test
-  step test build "${PNPM[@]}" build
-  step test e2e env CI=1 "${PNPM[@]}" e2e
+  if [ "$QUICK" = 0 ]; then
+    step test unit "${PNPM[@]}" test
+    step test build "${PNPM[@]}" build
+    step test e2e env CI=1 "${PNPM[@]}" e2e
+  fi
 fi
 if has_job webkit; then
   STOP_JOB=""
@@ -191,11 +207,22 @@ SECS=$(( $(date +%s) - START ))
 DUR="$((SECS / 60))分$((SECS % 60))秒"
 NODEV="$(node -v)"
 {
-  echo "### 本地全套（tools/local-ci.sh）"
+  if [ "$QUICK" = 1 ]; then
+    echo "### 本地短跑（tools/local-ci.sh --quick，不是全套）"
+    echo
+    echo "提交 \`${SHA}\` · 短跑 ${PASS} 项过 · 失败 ${FAIL} 项 · 用时 ${DUR}"
+  else
+    echo "### 本地全套（tools/local-ci.sh）"
+    echo
+    echo "提交 \`${SHA}\` · 过 ${PASS} 项 · 失败 ${FAIL} 项 · 用时 ${DUR}"
+  fi
   echo
-  echo "提交 \`${SHA}\` · 过 ${PASS} 项 · 失败 ${FAIL} 项 · 用时 ${DUR}"
-  echo
-  echo "在：${WHERE}；Node ${NODEV}、pnpm ${PNPM_WANT}、gitleaks ${GITLEAKS_VERSION}；跑的：${JOBS}${NOTE_NODE:+；**和 CI 不同：${NOTE_NODE}**}"
+  echo "在：${WHERE}；Node ${NODEV}、pnpm ${PNPM_WANT}、gitleaks ${GITLEAKS_VERSION}；跑的：${JOBS}$([ "$QUICK" = 1 ] && echo "（--quick）")"
+  if [ ${#DIFFS[@]} -gt 0 ]; then
+    echo
+    echo "和 CI 不一样："
+    printf -- '- %s\n' "${DIFFS[@]}"
+  fi
   echo
   echo "| job | 步骤 | 结果 | 用时 |"
   echo "|---|---|---|---|"
@@ -204,4 +231,13 @@ NODEV="$(node -v)"
 cat "$OUT/summary.md"
 echo
 echo "提交 ${SHA}  过 ${PASS} 项  失败 ${FAIL} 项  用时 ${DUR}"
+if [ -n "$POST" ]; then
+  REPO="$(git -C "$ROOT" remote get-url origin | sed -E 's#(git@github.com:|https://github.com/)##; s#\.git$##')"
+  HEAD_PR="$(gh api "repos/$REPO/pulls/$POST" --jq .head.sha 2>/dev/null)"
+  if [ "$HERE" = 1 ] || [ "$QUICK" = 1 ] || [ "${HEAD_PR:0:7}" != "${SHA:0:7}" ]; then
+    say "不贴：--here／--quick 的结果，或者 PR #$POST 的头提交（${HEAD_PR:0:7}）不是 ${SHA}"
+  else
+    gh api "repos/$REPO/issues/$POST/comments" -F body=@"$OUT/summary.md" --jq '"贴在 \(.html_url)"' || say "贴不上 PR #$POST"
+  fi
+fi
 [ "$FAIL" = 0 ]
