@@ -841,6 +841,90 @@ test.describe("住客页的分支（ja）", () => {
     await expect(page.getByTestId("passcode-code")).toHaveText("7KQ2MX");
   });
 
+  test("物件相册（手机）：第一张在最上面、右下角 1 / 3、左右滑；按了看大图，← → 换、Esc 关、焦点回到刚才那张；视频不自动播放", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" }); // 换张不带动画，截图稳定
+    await page.goto("/p/demo?room=101");
+    const album = page.getByTestId("album");
+    await expect(album.locator("img")).toHaveCount(3);
+    await expect(album.getByText("外観")).toBeVisible();
+    // 没有说明的那张：alt 用「物件名の写真（全 3枚中 3枚目）」
+    await expect(album.getByRole("img", { name: fill(d["guest.portal.photoAlt"]!, { name: "デモハウス浅草", n: 3, total: 3 }) })).toHaveCount(1);
+    await expect(album.locator(".album-count")).toHaveText("1 / 3");
+    const strip = album.getByRole("region", { name: d["guest.portal.photos"] });
+    await strip.evaluate((el) => el.scrollTo({ left: el.clientWidth, behavior: "instant" }));
+    await expect(album.locator(".album-count")).toHaveText("2 / 3");
+    // 不带 Referer（链接里有令牌）
+    await expect(album.locator("img").first()).toHaveAttribute("referrerpolicy", "no-referrer");
+    await shot(page, "ja-0-album");
+
+    // 看大图：从第 2 张开
+    await album.getByRole("button", { name: "リビング" }).click();
+    const viewer = page.getByTestId("viewer");
+    await expect(viewer).toBeVisible();
+    await expect(viewer.locator(".viewer-count")).toContainText(fill(d["guest.portal.photoPos"]!, { n: 2, total: 3 }));
+    await expect(viewer.getByText("リビング")).toBeVisible();
+    await page.keyboard.press("ArrowRight");
+    await expect(viewer.locator(".viewer-count")).toContainText(fill(d["guest.portal.photoPos"]!, { n: 3, total: 3 }));
+    await page.screenshot({ path: "test-results/screens/ja-0-album-viewer.png" }); // 大图是整屏的，不用 fullPage
+    await page.keyboard.press("ArrowLeft");
+    await expect(viewer.locator(".viewer-count")).toContainText(fill(d["guest.portal.photoPos"]!, { n: 2, total: 3 }));
+    await page.keyboard.press("ArrowRight");
+    await expect(viewer.locator(".viewer-count")).toContainText(fill(d["guest.portal.photoPos"]!, { n: 3, total: 3 }));
+    await page.keyboard.press("Escape");
+    await expect(viewer).toHaveCount(0);
+    // 关了：相册停在刚才那张，焦点也在那张
+    await expect(album.locator(".album-count")).toHaveText("3 / 3");
+    await expect(album.getByRole("button", { name: fill(d["guest.portal.photoAlt"]!, { name: "デモハウス浅草", n: 3, total: 3 }) })).toBeFocused();
+
+    const video = page.getByTestId("intro-video").locator("video");
+    await expect(video).toHaveAttribute("controls", "");
+    await expect(video).toHaveAttribute("playsinline", "");
+    await expect(video).toHaveAttribute("preload", "metadata");
+    await expect(video).toHaveAttribute("poster", /poster\.jpg$/);
+    expect(await video.evaluate((v: HTMLVideoElement) => v.autoplay || !v.paused)).toBe(false);
+  });
+
+  test("物件相册（电脑）：1 大 2 小、第三张写「ほか 5枚」；按了从第 3 张看大图，箭头换，× 关了焦点回到那格", async ({ page, request }) => {
+    await request.post("http://localhost:4020/__media", { data: { photos: 8 } });
+    await page.setViewportSize({ width: 1024, height: 800 });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/p/demo?room=101");
+    const album = page.getByTestId("album");
+    await expect(album).toHaveClass(/album-grid n3/);
+    await expect(album.locator("img")).toHaveCount(3);
+    const more = album.getByRole("button", { name: new RegExp(fill(d["guest.portal.morePhotos"]!, { n: 5 })) });
+    await expect(more).toBeVisible();
+    await shot(page, "ja-0-album-pc");
+    await more.click();
+    const viewer = page.getByTestId("viewer");
+    await expect(viewer.locator(".viewer-count")).toContainText(fill(d["guest.portal.photoPos"]!, { n: 3, total: 8 }));
+    await viewer.getByRole("button", { name: d["guest.portal.viewerNext"] }).click();
+    await expect(viewer.locator(".viewer-count")).toContainText(fill(d["guest.portal.photoPos"]!, { n: 4, total: 8 }));
+    await expect(viewer.getByRole("img", { name: fill(d["guest.portal.photoAlt"]!, { name: "デモハウス浅草", n: 4, total: 8 }) })).toBeVisible();
+    await page.screenshot({ path: "test-results/screens/ja-0-album-pc-viewer.png" });
+    await viewer.getByRole("button", { name: d["guest.portal.viewerClose"] }).click();
+    await expect(viewer).toHaveCount(0);
+    await expect(more).toBeFocused();
+  });
+
+  test("物件相册：没有照片时整块不出（物件名在最上面）；读不出来的那张写一句，不挡登记", async ({ page, request }) => {
+    await request.post("http://localhost:4020/__media", { data: { photos: 0, video: false } });
+    await page.goto("/p/demo");
+    await expect(page.getByRole("heading", { level: 1, name: "デモハウス浅草" })).toBeVisible();
+    await expect(page.getByTestId("album")).toHaveCount(0);
+    await expect(page.getByTestId("intro-video")).toHaveCount(0);
+    await expect(page.locator(".intro > :first-child")).toHaveClass(/title/);
+
+    await request.post("http://localhost:4020/__media", { data: { photos: 2, broken: [0] } });
+    await page.goto("/p/demo?room=101");
+    const album = page.getByTestId("album");
+    await expect(album.getByText(d["guest.portal.photoFailed"]!)).toBeVisible();
+    await expect(album.locator("img")).toHaveCount(1);
+    await page.getByLabel(d["guest.match.phoneLast4"]!, { exact: true }).fill("1234");
+    await page.getByRole("button", { name: d["guest.match.submit"] }).click();
+    await expect(page.getByLabel(d["guest.setup.consent.agree"]!)).toBeVisible();
+  });
+
   test("证件有反光可以就用这张；在留卡连续 2 次读不出 → 请联系运营方", async ({ page, request }) => {
     await request.post("http://localhost:4020/__guest-count", { data: { phoneLast4: "5678", count: 2 } });
     await page.goto("/p/demo?room=102");

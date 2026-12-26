@@ -4,16 +4,16 @@ import { InfoNotice } from "../../components/Notice";
 import { formatLocalTime } from "../../lib/dates";
 import { useI18n } from "../../i18n";
 import type { Schemas } from "../../lib/api";
+import { PropertyPhotos, PropertyVideo } from "./PropertyMedia";
 
-/** 物件专属链接打开的第一页：房东品牌、物件介绍、房屋规则、入住退房时刻 */
+/** 物件专属链接打开的第一页：相册、房东品牌、物件介绍、介绍视频、房屋规则、入住退房时刻 */
 /** below=true：放在「ご予約の確認」下面（带 room= 或 t= 时），物件名用 h2（每屏一个 h1） */
 export function PortalIntro({ portal, room, below = false }: { portal: Schemas["PropertyPortal"]; room: string | undefined; below?: boolean }) {
   const { t } = useI18n();
   const p = portal.property;
-  const photo = p.photoUrls?.[0];
   return (
     <section className="card intro">
-      {photo ? <img className="intro-photo" src={photo} alt="" referrerPolicy="no-referrer" /> : null}
+      <PropertyPhotos property={p} />
       {below ? <h2 className="title">{p.name}</h2> : <h1 className="title">{p.name}</h1>}
       {room ? <p className="room-badge">{t("guest.portal.room", { room })}</p> : null}
       {portal.tenant.welcome ? <p className="welcome">{portal.tenant.welcome}</p> : null}
@@ -35,6 +35,7 @@ export function PortalIntro({ portal, room, below = false }: { portal: Schemas["
         </div>
       </dl>
       {p.introduction ? <SimpleMarkdown className="prose" text={p.introduction} /> : null}
+      <PropertyVideo property={p} />
       {/* 「ご到着前に、宿泊される全員の…」：放在房规上面，不像是运营者信息的一部分（T20 验收） */}
       <p className="lead">{t("guest.portal.lead")}</p>
       {p.hasNoiseMonitor ? <InfoNotice>{t("guest.portal.noiseMonitor")}</InfoNotice> : null}

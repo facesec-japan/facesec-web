@@ -3,6 +3,17 @@
 // 数据全是假的（见 mock/README.md 的场景表）。照片的字节读完就丢，不存。
 //   node mock/server.mjs           # http://localhost:4020/v1/...
 import { createServer } from "node:http";
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const MEDIA_DIR = join(dirname(fileURLToPath(import.meta.url)), "media");
+const MEDIA = `http://localhost:${process.env.PORT ?? 4020}/mock-media`;
+const MEDIA_PHOTOS = [
+  { file: "photo-1.jpg", caption: { ja: "外観", en: "Exterior", zh: "外观" } },
+  { file: "photo-2.jpg", caption: { ja: "リビング", en: "Living room", zh: "客厅" } },
+  { file: "photo-3.jpg" },
+];
 import { randomUUID, createHash, createHmac, randomBytes } from "node:crypto";
 
 const TZ = "Asia/Tokyo";
@@ -116,11 +127,21 @@ function newState() {
     passcodeDisplay: true, // 部署开关 GUEST_PASSCODE_DISPLAY（POST /__passcode-display 可以改；dev、staging 现在是关的）
     faceConsentRequired: false, // 开关 GUEST_FACE_CONSENT_REQUIRED（1.41.0；POST /__face-consent-required 可以改）：开着时登记完还有人没同意 → 改密码；没全员同意不能改回刷脸
     termsBlocked: false, // 运营者还没同意利用规约（1.41.0 发16）：住客对预约 409 TERMS_VERSION_MISMATCH → E9（POST /__terms-blocked）
+    media: { photos: 3, video: true, broken: [] }, // 相册张数（样例图 3 张轮着用）、有没有视频、哪几张读不出来（POST /__media）
     guestOtp: false, // 住客 OTP（契约 1.34.0，ISSUE-20261213-2135；POST /__guest-otp 可以改）：物件开了、G1/G2 复测过了才 true
   };
 }
 
 let state = newState();
+
+/** 相册：样例图 3 张轮着用（第 4 张起不带说明）；broken 里的那几张给一个读不出来的地址 */
+function mediaPhotos() {
+  return Array.from({ length: state.media.photos }, (_, i) => {
+    const x = MEDIA_PHOTOS[i % MEDIA_PHOTOS.length];
+    const url = state.media.broken.includes(i) ? `${MEDIA}/missing-${i}.jpg` : `${MEDIA}/${x.file}${i >= MEDIA_PHOTOS.length ? `?n=${i}` : ""}`;
+    return { url, ...(i < MEDIA_PHOTOS.length && x.caption ? { caption: x.caption } : {}) };
+  });
+}
 
 function send(res, status, body, headers = {}) {
   res.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", ...headers });
@@ -311,10 +332,21 @@ async function handle(req, res) {
   const m = (re) => re.exec(p);
   const lang = langOf(req);
   let mm;
+  // 样例图和视频（只有模拟服务器有）
+  if ((mm = m(/^\/mock-media\/([\w.-]+)$/)) && req.method === "GET") {
+    const f = join(MEDIA_DIR, mm[1]);
+    if (!/^[\w-]+\.(jpg|mp4)$/.test(mm[1]) || !existsSync(f)) return err(res, 404, "NOT_FOUND");
+    res.writeHead(200, { "content-type": mm[1].endsWith(".mp4") ? "video/mp4" : "image/jpeg", "cache-control": "no-cache" });
+    return res.end(readFileSync(f));
+  }
 
   if (req.method === "OPTIONS") return send(res, 204);
   if (p === "/__reset" && req.method === "POST") {
     state = newState();
+    return send(res, 204);
+  }
+  if (p === "/__media" && req.method === "POST") {
+    state.media = { ...state.media, ...(await readJson(req)) };
     return send(res, 204);
   }
   if (p === "/__face-consent-required" && req.method === "POST") {
@@ -398,7 +430,10 @@ async function handle(req, res) {
         hasElectricLock: true,
         // 1.41.0（法2）届出番号
         permit: { kind: "MINPAKU_NOTIFICATION", number: "M130000000（見本）", issuedOn: null, holderName: null, manager: null },
-        photoUrls: [],
+        // 相册、介绍视频（契约 1.16.0）：合成的样例图（mock/media，不是真的物件），说明按语言
+        photos: mediaPhotos().map((x) => ({ url: x.url, ...(x.caption ? { caption: pick(x.caption, lang) } : {}) })),
+        photoUrls: mediaPhotos().map((x) => x.url),
+        video: state.media.video ? { url: `${MEDIA}/intro.mp4`, posterUrl: `${MEDIA}/poster.jpg`, durationSec: 2 } : null,
         airbnbListingUrl: null,
       },
       consent: { version: state.consentVersion, effectiveDate: state.consentVersion, title: pick(TEXT.consentTitle, lang), bodyMarkdown: pick(TEXT.consentBody, lang) },
