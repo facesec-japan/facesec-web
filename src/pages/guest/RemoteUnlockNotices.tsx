@@ -2,17 +2,8 @@ import { useI18n, type MessageKey } from "../../i18n";
 import { formatTimestamp } from "../../lib/dates";
 import type { Schemas } from "../../lib/api";
 
-/**
- * 契约里还没有这个字段（T7 12/26 在 ISSUE-0725 提的形状，等 T1、T3、T4 定）：
- * GET /public/guest/reservation → remoteUnlocks[]，只有这间房（一栋出租时是大门）的，只有真开了或送了信号的，新的在前，退房以后是空的。
- */
-export type RemoteUnlock = {
-  at: string;
-  result: "OPENED" | "SIGNAL_SENT";
-  door?: "ROOM" | "FRONT_DOOR";
-  reasonCode: "GUEST_REQUEST" | "SAFETY_CHECK" | "MAINTENANCE" | "OTHER";
-  reasonText?: string | null;
-};
+/** 契约 1.68.0（CR-20261226-2050）：GET /public/guest/reservation → remoteUnlocks[]。旧平台不带这一栏 */
+export type RemoteUnlock = NonNullable<Schemas["GuestReservation"]["remoteUnlocks"]>[number];
 
 const RESULTS = new Set(["OPENED", "SIGNAL_SENT"]);
 const REASONS = new Set(["GUEST_REQUEST", "SAFETY_CHECK", "MAINTENANCE", "OTHER"]);
@@ -22,11 +13,19 @@ const REASONS = new Set(["GUEST_REQUEST", "SAFETY_CHECK", "MAINTENANCE", "OTHER"
  * 不认得的理由也要出，当「その他」（以后多一种理由，住客照样知道门被开过；T20 12/26 20:55）。
  */
 export function remoteUnlocksOf(reservation: Schemas["GuestReservation"]): RemoteUnlock[] {
-  const list = (reservation as { remoteUnlocks?: unknown }).remoteUnlocks;
+  const list: unknown = reservation.remoteUnlocks;
   if (!Array.isArray(list)) return [];
   return (list as RemoteUnlock[])
     .filter((u) => u && RESULTS.has(u.result) && typeof u.at === "string")
-    .map((u) => (REASONS.has(u.reasonCode) ? u : { ...u, reasonCode: "OTHER", reasonText: null }));
+    .map((u) => (REASONS.has(u.reasonCode) ? u : { ...u, reasonCode: "OTHER" as const, reasonText: null }));
+}
+
+/**
+ * 开的是哪扇门：整栋预约住着好几间（预约的 areaCode 为空）时 ROOM 写房间名（T20 12/26 20:55）；按房间的预约照旧写「お部屋のドア」
+ */
+export function unlockDoor(u: RemoteUnlock, reservationAreaCode: string | null | undefined): { name: string } | "ROOM" | "FRONT_DOOR" {
+  if (u.door === "FRONT_DOOR") return "FRONT_DOOR";
+  return !reservationAreaCode && u.areaName ? { name: u.areaName } : "ROOM";
 }
 
 /**
@@ -39,7 +38,14 @@ export function RemoteUnlockNotices({ reservation, timeZone, phone }: { reservat
   const list = remoteUnlocksOf(reservation);
   if (list.length === 0) return null;
   const [latest, ...earlier] = list as [RemoteUnlock, ...RemoteUnlock[]];
-  const fallbackDoor = reservation.areaCode ? "ROOM" : "FRONT_DOOR";
+  const headline = (u: RemoteUnlock) => {
+    const d = unlockDoor(u, reservation.areaCode);
+    return typeof d === "object" ? t(`guest.unlock.${u.result}.NAMED` as MessageKey, { name: d.name }) : t(`guest.unlock.${u.result}.${d}` as MessageKey);
+  };
+  const door = (u: RemoteUnlock) => {
+    const d = unlockDoor(u, reservation.areaCode);
+    return typeof d === "object" ? t("guest.unlock.door.NAMED", { name: d.name }) : t(`guest.unlock.door.${d}` as MessageKey);
+  };
   const reason = (u: RemoteUnlock) => {
     if (u.reasonCode !== "OTHER") return t(`guest.unlock.reason.${u.reasonCode}` as MessageKey);
     const text = (u.reasonText ?? "").trim();
@@ -57,7 +63,7 @@ export function RemoteUnlockNotices({ reservation, timeZone, phone }: { reservat
           <path d="M22 21h-3" />
         </svg>
         <div>
-          <strong>{t(`guest.unlock.${latest.result}.${latest.door ?? fallbackDoor}` as MessageKey)}</strong>
+          <strong>{headline(latest)}</strong>
           <span>{when(latest)}</span>
         </div>
       </div>
@@ -84,7 +90,7 @@ export function RemoteUnlockNotices({ reservation, timeZone, phone }: { reservat
           <ul>
             {earlier.map((u, i) => (
               <li key={`${u.at}-${i}`}>
-                <span className="unlock-when">{when(u)}</span> {t("guest.unlock.line", { what: t(`guest.unlock.short.${u.result}` as MessageKey), reason: reason(u) })}
+                <span className="unlock-when">{when(u)}</span> {t("guest.unlock.line", { what: t(`guest.unlock.short.${u.result}` as MessageKey, { door: door(u) }), reason: reason(u) })}
               </li>
             ))}
           </ul>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Schemas } from "../../lib/api";
-import { remoteUnlocksOf } from "./RemoteUnlockNotices";
+import { remoteUnlocksOf, unlockDoor, type RemoteUnlock } from "./RemoteUnlockNotices";
 
 const r = (remoteUnlocks: unknown) => ({ remoteUnlocks }) as unknown as Schemas["GuestReservation"];
 
@@ -19,5 +19,12 @@ describe("remoteUnlocksOf（G14）", () => {
   it("不认得的理由也出，当「その他」、不带原文（T20 12/26 20:55）", () => {
     const list = remoteUnlocksOf(r([{ at: "2026-01-16T05:02:00Z", result: "OPENED", reasonCode: "SOMETHING_NEW", reasonText: "?" }]));
     expect(list).toEqual([{ at: "2026-01-16T05:02:00Z", result: "OPENED", reasonCode: "OTHER", reasonText: null }]);
+  });
+  it("哪扇门：大门；按房间的预约写お部屋；整栋预约住着好几间时写房间名（T20 12/26 20:55）", () => {
+    const u = (door: "ROOM" | "FRONT_DOOR", areaName: string | null) => ({ at: "2026-01-16T05:02:00Z", result: "OPENED", door, reasonCode: "MAINTENANCE", reasonText: null, areaName }) as RemoteUnlock;
+    expect(unlockDoor(u("FRONT_DOOR", null), null)).toBe("FRONT_DOOR");
+    expect(unlockDoor(u("ROOM", "101"), "101")).toBe("ROOM");
+    expect(unlockDoor(u("ROOM", "201"), null)).toEqual({ name: "201" });
+    expect(unlockDoor(u("ROOM", null), null)).toBe("ROOM");
   });
 });

@@ -198,7 +198,7 @@ function guestReservation(r, lang, tok) {
     doorMethod: r.doorMethod,
     areaCode: r.room ?? null, // 公共入口上输的房间号（契约 1.24.0；整栋为 null）
     // G14（T20 民宿_远程开门 v0.3 第 2 节）：运营方远程开了这间房的门（真开了或送了信号），新的在前；退房以后不出。
-    // 契约里还没有这个字段（T7 12/26 提的形状），POST /__remote-unlock 加一条
+    // 契约 1.68.0（CR-20261226-2050）；POST /__remote-unlock 加一条
     remoteUnlocks: r.checkOutDate < today() ? [] : [...(r.remoteUnlocks ?? [])].reverse(),
     guests,
     overallStatus: allDone ? "ONLINE_DONE" : guests.length ? "IN_PROGRESS" : "NOT_STARTED",
@@ -372,9 +372,10 @@ async function handle(req, res) {
         (x.remoteUnlocks ??= []).push({
           at: b.at ?? new Date().toISOString(),
           result: b.result ?? "OPENED",
-          door: x.room ? "ROOM" : "FRONT_DOOR",
+          door: b.door ?? (x.room ? "ROOM" : "FRONT_DOOR"),
           reasonCode: b.reasonCode ?? "MAINTENANCE",
           reasonText: b.reasonCode === "OTHER" ? (b.reasonText ?? "") : null,
+          areaName: (b.door ?? (x.room ? "ROOM" : "FRONT_DOOR")) === "ROOM" ? (b.areaName ?? x.room ?? null) : null,
         });
     return send(res, 204);
   }

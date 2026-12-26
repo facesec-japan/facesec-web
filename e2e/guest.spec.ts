@@ -585,7 +585,7 @@ test.describe("住客页的分支（ja）", () => {
     const rows = earlier.getByRole("listitem");
     await expect(rows).toHaveCount(2);
     await expect(rows.nth(0)).toContainText("16:00");
-    await expect(rows.nth(0)).toContainText(d["guest.unlock.short.OPENED"]!);
+    await expect(rows.nth(0)).toContainText(fill(d["guest.unlock.short.OPENED"]!, { door: d["guest.unlock.door.ROOM"]! }));
     await expect(rows.nth(0)).toContainText(fill(d["guest.unlock.reason.OTHER"]!, { text: "" }).replace(/[：:]\s*$/, ""));
     await expect(rows.nth(1)).toContainText("14:02");
     await expect(rows.nth(1)).toContainText(d["guest.unlock.reason.MAINTENANCE"]!);
