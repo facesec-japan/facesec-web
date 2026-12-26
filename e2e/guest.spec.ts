@@ -545,6 +545,45 @@ test.describe("住客页的分支（ja）", () => {
     await expect(page.getByTestId("desktop-notice")).toHaveCount(0);
   });
 
+  test("G14：运营方远程开了门 → 完成页最上面每次一条、新的在上；写理由（その他照原文）、不写操作人；能打电话", async ({ page, request }) => {
+    await page.goto("/p/demo?room=101");
+    await page.getByLabel(d["guest.match.phoneLast4"]!, { exact: true }).fill("1234");
+    await page.getByRole("button", { name: d["guest.match.submit"] }).click();
+    await agreeG2(page, d);
+    await page.getByRole("button", { name: d["guest.list.start"] }).click();
+    await chooseResidency(page, d);
+    await page.getByTestId("doc-input").setInputFiles(DOC);
+    await page.getByRole("button", { name: d["guest.doc.use"] }).click();
+    await page.getByRole("button", { name: d["guest.fields.submit"] }).click();
+    await page.getByRole("button", { name: d["guest.selfie.start"] }).click();
+    await page.getByRole("button", { name: d["guest.selfie.mockDone"] }).click();
+    await agreeFace(page, d);
+    await expect(page.getByRole("heading", { name: d["guest.done.title"] })).toBeVisible();
+    // 还没开过：不出
+    await expect(page.getByTestId("remote-unlocks")).toHaveCount(0);
+
+    await request.post("http://localhost:4020/__remote-unlock", { data: { phoneLast4: "1234", at: "2026-01-16T05:02:00Z", reasonCode: "MAINTENANCE" } });
+    await request.post("http://localhost:4020/__remote-unlock", { data: { phoneLast4: "1234", at: "2026-01-16T09:30:00Z", result: "SIGNAL_SENT", reasonCode: "OTHER", reasonText: "エアコンの水漏れ" } });
+    await page.reload();
+    const list = page.getByTestId("remote-unlocks");
+    const items = list.getByRole("status");
+    await expect(items).toHaveCount(2);
+    // 新的在上：送了信号那条（18:30 JST）在前
+    await expect(items.nth(0)).toContainText(d["guest.unlock.SIGNAL_SENT.ROOM"]!);
+    await expect(items.nth(0)).toContainText(fill(d["guest.unlock.reason.OTHER"]!, { text: "エアコンの水漏れ" }));
+    await expect(items.nth(0)).toContainText("18:30");
+    await expect(items.nth(1)).toContainText(d["guest.unlock.OPENED.ROOM"]!);
+    await expect(items.nth(1)).toContainText(d["guest.unlock.reason.MAINTENANCE"]!);
+    await expect(items.nth(1)).toContainText("14:02");
+    await expect(items.nth(1)).toContainText(d["guest.unlock.note"]!);
+    await expect(items.nth(1).getByRole("link", { name: d["guest.unlock.call"] })).toHaveAttribute("href", /^tel:/);
+    // 在完成页的最上面
+    const top = await list.boundingBox();
+    const done = await page.getByRole("heading", { name: d["guest.done.title"] }).boundingBox();
+    expect(top!.y).toBeLessThan(done!.y);
+    await shot(page, "ja-9-remote-unlock");
+  });
+
   test("开门方式：完成页选密码 → 显示码和用法；改回刷脸；部署开关关着时说入住前会显示", async ({ page, request }) => {
     await page.goto("/p/demo?room=101");
     await page.getByLabel(d["guest.match.phoneLast4"]!, { exact: true }).fill("1234");

@@ -197,6 +197,9 @@ function guestReservation(r, lang, tok) {
     wifi: { ssid: "DEMO-STAY-GUEST", password: "demo-password" },
     doorMethod: r.doorMethod,
     areaCode: r.room ?? null, // 公共入口上输的房间号（契约 1.24.0；整栋为 null）
+    // G14（T20 民宿_远程开门 v0.3 第 2 节）：运营方远程开了这间房的门（真开了或送了信号），新的在前；退房以后不出。
+    // 契约里还没有这个字段（T7 12/26 提的形状），POST /__remote-unlock 加一条
+    remoteUnlocks: r.checkOutDate < today() ? [] : [...(r.remoteUnlocks ?? [])].reverse(),
     guests,
     overallStatus: allDone ? "ONLINE_DONE" : guests.length ? "IN_PROGRESS" : "NOT_STARTED",
   };
@@ -362,6 +365,19 @@ async function handle(req, res) {
     return send(res, 204);
   }
   // 测试用：改预约人数（房东那边改的；住客页不能改，CR-1247）。count: null＝日历读进来没有人数
+  if (p === "/__remote-unlock" && req.method === "POST") {
+    const b = await readJson(req);
+    for (const x of state.reservations)
+      if (x.phoneLast4 === b.phoneLast4)
+        (x.remoteUnlocks ??= []).push({
+          at: b.at ?? new Date().toISOString(),
+          result: b.result ?? "OPENED",
+          door: x.room ? "ROOM" : "FRONT_DOOR",
+          reasonCode: b.reasonCode ?? "MAINTENANCE",
+          reasonText: b.reasonCode === "OTHER" ? (b.reasonText ?? "") : null,
+        });
+    return send(res, 204);
+  }
   if (p === "/__guest-count" && req.method === "POST") {
     const b = await readJson(req);
     for (const x of state.reservations) if (x.phoneLast4 === b.phoneLast4) x.guestCount = b.count;

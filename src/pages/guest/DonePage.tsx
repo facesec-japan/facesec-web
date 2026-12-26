@@ -9,6 +9,8 @@ import type { DoorMethod } from "./guestOtp";
 import { SwitchReservation } from "./GuestList";
 import { isGuestDone } from "./progress";
 import { ReservationSummary } from "./ReservationSummary";
+import { RemoteUnlockNotices } from "./RemoteUnlockNotices";
+import { operatorPhone } from "../../components/BrandFrame";
 import { tenantHomePath, useSite, withBack } from "../portal/site";
 
 /**
@@ -104,71 +106,75 @@ export function DonePage({
 
   const done = reservation.guests.filter(isGuestDone).length;
   return (
-    <section className="card done">
-      <div className="done-mark" aria-hidden="true">
-        ✓
-      </div>
-      <h1 className="screen-title">{t("guest.done.title")}</h1>
-      <p>{t("guest.done.body")}</p>
-      <ReservationSummary reservation={reservation} timeZone={timeZone} showDeadline={false} />
-      {/* 「N名とも登録済み」放在最上面（T20 画板 G9、G10）。不放「宿泊者を追加」：人数按预约（CR-20261224-1247） */}
-      <div className="done-count" data-testid="done-count">
-        <span>{done === 1 ? t("guest.done.count.one") : done === 2 ? t("guest.done.count.two") : t("guest.done.count.many", { n: done })}</span>
-      </div>
-      <DoorMethodCard
-        key={rev}
-        client={client}
-        initial={method}
-        roomCode={room}
-        timeZone={timeZone}
-        onChange={setMethod}
-        confirmChange={confirmChange}
-        onTokenInvalid={onTokenInvalid}
-      />
-      {method === "FACE" ? (
-        <>
-          <h3>{t("guest.done.arrival")}</h3>
-          {/* 终端是按钮模式：先按「顔で解錠」才认脸（T20 发3）；按钮上的字和终端一字不差 */}
-          <ol className="steps" data-testid="arrival-steps">
-            <li>
-              {t("guest.done.arrival.1")}
-              <TerminalButton kind="FACE" />
-            </li>
-            <li>{t("guest.done.arrival.2")}</li>
-            <li>{t("guest.done.arrival.3")}</li>
-          </ol>
-        </>
-      ) : null}
-      {reservation.checkInGuide ? (
-        <>
-          <h3>{t("guest.done.guide")}</h3>
-          <SimpleMarkdown className="prose" text={reservation.checkInGuide} />
-        </>
-      ) : null}
-      {reservation.wifi ? (
-        <dl className="facts">
-          <div>
-            <dt>Wi-Fi</dt>
-            <dd>{reservation.wifi.ssid}</dd>
-          </div>
-          {reservation.wifi.password ? (
-            <div>
-              <dt>{t("guest.done.wifiPassword")}</dt>
-              <dd className="mono">{reservation.wifi.password}</dd>
-            </div>
-          ) : null}
-        </dl>
-      ) : null}
-      {/* 最下面两行普通的字（没有要做的事了，不放大钮）；房东首页上能回来（ISSUE-0953） */}
-      <div className="done-links">
-        {onSwitchReservation ? <SwitchReservation onSwitch={onSwitchReservation} /> : null}
-        {TENANT_PORTAL_READY ? (
-          <p className="other-properties">
-            <a href={withBack(tenantHomePath(site, portal.tenant.slug), location.pathname + location.search)}>{t("guest.done.otherProperties")}</a>
-          </p>
+    <>
+      {/* G14：运营方远程开了门，放在完成页最上面（T20 民宿_远程开门 v0.3 第 2 节） */}
+      <RemoteUnlockNotices reservation={reservation} timeZone={timeZone} phone={operatorPhone(portal.tenant)} />
+      <section className="card done">
+        <div className="done-mark" aria-hidden="true">
+          ✓
+        </div>
+        <h1 className="screen-title">{t("guest.done.title")}</h1>
+        <p>{t("guest.done.body")}</p>
+        <ReservationSummary reservation={reservation} timeZone={timeZone} showDeadline={false} />
+        {/* 「N名とも登録済み」放在最上面（T20 画板 G9、G10）。不放「宿泊者を追加」：人数按预约（CR-20261224-1247） */}
+        <div className="done-count" data-testid="done-count">
+          <span>{done === 1 ? t("guest.done.count.one") : done === 2 ? t("guest.done.count.two") : t("guest.done.count.many", { n: done })}</span>
+        </div>
+        <DoorMethodCard
+          key={rev}
+          client={client}
+          initial={method}
+          roomCode={room}
+          timeZone={timeZone}
+          onChange={setMethod}
+          confirmChange={confirmChange}
+          onTokenInvalid={onTokenInvalid}
+        />
+        {method === "FACE" ? (
+          <>
+            <h3>{t("guest.done.arrival")}</h3>
+            {/* 终端是按钮模式：先按「顔で解錠」才认脸（T20 发3）；按钮上的字和终端一字不差 */}
+            <ol className="steps" data-testid="arrival-steps">
+              <li>
+                {t("guest.done.arrival.1")}
+                <TerminalButton kind="FACE" />
+              </li>
+              <li>{t("guest.done.arrival.2")}</li>
+              <li>{t("guest.done.arrival.3")}</li>
+            </ol>
+          </>
         ) : null}
-      </div>
-    </section>
+        {reservation.checkInGuide ? (
+          <>
+            <h3>{t("guest.done.guide")}</h3>
+            <SimpleMarkdown className="prose" text={reservation.checkInGuide} />
+          </>
+        ) : null}
+        {reservation.wifi ? (
+          <dl className="facts">
+            <div>
+              <dt>Wi-Fi</dt>
+              <dd>{reservation.wifi.ssid}</dd>
+            </div>
+            {reservation.wifi.password ? (
+              <div>
+                <dt>{t("guest.done.wifiPassword")}</dt>
+                <dd className="mono">{reservation.wifi.password}</dd>
+              </div>
+            ) : null}
+          </dl>
+        ) : null}
+        {/* 最下面两行普通的字（没有要做的事了，不放大钮）；房东首页上能回来（ISSUE-0953） */}
+        <div className="done-links">
+          {onSwitchReservation ? <SwitchReservation onSwitch={onSwitchReservation} /> : null}
+          {TENANT_PORTAL_READY ? (
+            <p className="other-properties">
+              <a href={withBack(tenantHomePath(site, portal.tenant.slug), location.pathname + location.search)}>{t("guest.done.otherProperties")}</a>
+            </p>
+          ) : null}
+        </div>
+      </section>
+    </>
   );
 }
 

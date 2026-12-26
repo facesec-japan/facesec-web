@@ -1,0 +1,78 @@
+import { useI18n, type MessageKey } from "../../i18n";
+import { formatTimestamp } from "../../lib/dates";
+import type { Schemas } from "../../lib/api";
+
+/**
+ * 契约里还没有这个字段（T7 12/26 在 ISSUE-0725 提的形状，等 T1、T3、T4 定）：
+ * GET /public/guest/reservation → remoteUnlocks[]，只有这间房（一栋出租时是大门）的，只有真开了或送了信号的，新的在前，退房以后是空的。
+ */
+export type RemoteUnlock = {
+  at: string;
+  result: "OPENED" | "SIGNAL_SENT";
+  door?: "ROOM" | "FRONT_DOOR";
+  reasonCode: "GUEST_REQUEST" | "SAFETY_CHECK" | "MAINTENANCE" | "OTHER";
+  reasonText?: string | null;
+};
+
+const RESULTS = new Set(["OPENED", "SIGNAL_SENT"]);
+const REASONS = new Set(["GUEST_REQUEST", "SAFETY_CHECK", "MAINTENANCE", "OTHER"]);
+
+export function remoteUnlocksOf(reservation: Schemas["GuestReservation"]): RemoteUnlock[] {
+  const list = (reservation as { remoteUnlocks?: unknown }).remoteUnlocks;
+  if (!Array.isArray(list)) return [];
+  return (list as RemoteUnlock[]).filter((u) => u && RESULTS.has(u.result) && REASONS.has(u.reasonCode) && typeof u.at === "string");
+}
+
+/**
+ * G14（T20 民宿_远程开门 v0.3 第 2 节，线框 G14Opened）：运营方远程开了门，完成页最上面每次一条，新的在上。
+ * 不写操作人；「その他」房东写的字原样显示、不翻译。
+ */
+export function RemoteUnlockNotices({ reservation, timeZone, phone }: { reservation: Schemas["GuestReservation"]; timeZone: string; phone: string | null }) {
+  const { t, tag } = useI18n();
+  const list = remoteUnlocksOf(reservation);
+  if (list.length === 0) return null;
+  const fallbackDoor = reservation.areaCode ? "ROOM" : "FRONT_DOOR";
+  const reason = (u: RemoteUnlock) => {
+    if (u.reasonCode !== "OTHER") return t(`guest.unlock.reason.${u.reasonCode}` as MessageKey);
+    const text = (u.reasonText ?? "").trim();
+    return text ? t("guest.unlock.reason.OTHER", { text }) : t("guest.unlock.reason.OTHER", { text: "" }).replace(/[：:]\s*$/, "");
+  };
+  return (
+    <div className="unlock-notices" data-testid="remote-unlocks">
+      {list.map((u, i) => (
+        <section key={`${u.at}-${i}`} className="unlock-notice" role="status">
+          <div className="unlock-head">
+            <svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M10 21H2" />
+              <path d="M10 3H7a2 2 0 0 0-2 2v16" />
+              <path d="M14 12h.01" />
+              <path d="M19 21V5a2 2 0 0 0-1.675-1.974l-6.163-1.013A1 1 0 0 0 10 3v18a1 1 0 0 0 1.124.992z" />
+              <path d="M22 21h-3" />
+            </svg>
+            <div>
+              <strong>{t(`guest.unlock.${u.result}.${u.door ?? fallbackDoor}` as MessageKey)}</strong>
+              <span>{formatTimestamp(u.at, tag, timeZone)}</span>
+            </div>
+          </div>
+          <dl className="unlock-reason">
+            <div>
+              <dt>{t("guest.unlock.reason")}</dt>
+              <dd>
+                <strong>{reason(u)}</strong>
+              </dd>
+            </div>
+          </dl>
+          <p>{t("guest.unlock.note")}</p>
+          {phone ? (
+            <a className="unlock-call" href={`tel:${phone.replace(/[^0-9+]/g, "")}`}>
+              <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z" />
+              </svg>
+              {t("guest.unlock.call")}
+            </a>
+          ) : null}
+        </section>
+      ))}
+    </div>
+  );
+}

@@ -1563,3 +1563,68 @@ h2.title {
 .keep-going {
   margin-bottom: 12px;
 }
+
+/* G14：运营方远程开了门（T20 民宿_远程开门 v0.3 第 2 节，线框 G14Opened） */
+.unlock-notices {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.unlock-notice {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid #8c919a;
+  border-radius: 12px;
+  background: #fff;
+}
+.unlock-head {
+  display: flex;
+  gap: 12px;
+}
+.unlock-head svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--brand-link, var(--brand));
+}
+.unlock-head > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.unlock-head strong {
+  font-size: 18px;
+  line-height: 1.4;
+}
+.unlock-reason {
+  margin: 0;
+}
+.unlock-reason > div {
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+}
+.unlock-reason dt {
+  flex: none;
+  min-width: 3em;
+  color: var(--muted);
+  font-size: 14px;
+}
+.unlock-reason dd {
+  margin: 0;
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.unlock-notice p {
+  margin: 0;
+}
+.unlock-call {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  font-weight: 700;
+}
