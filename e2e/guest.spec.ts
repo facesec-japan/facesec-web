@@ -1179,7 +1179,8 @@ test.describe("住客页的分支（ja）", () => {
     expect(new URL(page.url()).pathname).toBe("/p/demo");
   });
 
-  test("各自用手机登记（老板 12:46，T20 第 2、3 节）：自己登完写「あなたの登録が終わりました」「あと1名」；リンクを送る；另一台登完，这台回来自动变完成", async ({ page, browser, request, context }) => {
+  test("各自用手机登记（老板 12:46，T20 第 2、3 节）：自己登完写「あなたの登録が終わりました」「あと1名」；リンクを送る；另一台登完，这台回来自动变完成", async ({ page, browser, request, context, browserName }) => {
+    test.skip(browserName === "webkit", "剪贴板权限只有 Chromium 能给（WebKit 不认 clipboard-write）");
     await request.post("http://localhost:4020/__guest-count", { data: { phoneLast4: "1234", count: 2 } });
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);
     const registerOn = async (p: typeof page, name: string, fresh: boolean) => {
