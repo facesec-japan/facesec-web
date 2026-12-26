@@ -9,7 +9,7 @@
 #   tools/local-ci.sh --post 74  # 跑完把结果贴成 PR #74 的评论（要 gh；PR 的头提交要和 HEAD 一样）
 #
 # 步骤、版本和 CI 对齐：
-#   secrets  gitleaks v8.24.3（有 docker 用同一个镜像，没有就下官方二进制、对校验和），.gitleaks.toml，只扫当前代码
+#   secrets  gitleaks v8.24.3（有 docker 用同一个镜像，没有就下官方二进制、对写死的官方 SHA-256），.gitleaks.toml，只扫当前代码
 #   deps     node scripts/audit-deps.mjs（高危、严重失败）
 #   test     pnpm install --frozen-lockfile → lint → typecheck → test → build → e2e（CI=1，Chrome）
 #   webkit   playwright install webkit → e2e:webkit（CI=1）
@@ -113,15 +113,23 @@ gitleaks_cmd() {
   fi
   local bin="$CACHE/gitleaks-${GITLEAKS_VERSION}/gitleaks"
   if [ ! -x "$bin" ]; then
-    local base="https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}"
-    local tgz="gitleaks_${GITLEAKS_VERSION}_${OS_GL}_${ARCH_GL}.tar.gz"
+    # 官方 checksums 里的值写死在这里（版本跟着 ci.yml 换时一起换）；下下来对不上就停，不用
+    local tgz="gitleaks_${GITLEAKS_VERSION}_${OS_GL}_${ARCH_GL}.tar.gz" want
+    case "$tgz" in
+      gitleaks_8.24.3_linux_x64.tar.gz) want=9991e0b2903da4c8f6122b5c3186448b927a5da4deef1fe45271c3793f4ee29c ;;
+      gitleaks_8.24.3_linux_arm64.tar.gz) want=5f2edbe1f49f7b920f9e06e90759947d3c5dfc16f752fb93aaafc17e9d14cf07 ;;
+      gitleaks_8.24.3_darwin_x64.tar.gz) want=41c44ae8ad1d6eef57d4526ad0fd67d8129eee9a856f55c2b3b9395fd3d9ec0f ;;
+      gitleaks_8.24.3_darwin_arm64.tar.gz) want=b90f13bb8c90ab72083d9b0c842e39dafb82c0e5c3f872f407366b7a58909013 ;;
+      *) echo "没有 ${tgz} 的校验和（换了 gitleaks 版本要把官方 checksums 抄进来）"; return 1 ;;
+    esac
     mkdir -p "$CACHE/gitleaks-${GITLEAKS_VERSION}"
-    curl -fsSL -o "$CACHE/$tgz" "$base/$tgz" &&
-      curl -fsSL -o "$CACHE/gitleaks-checksums.txt" "$base/gitleaks_${GITLEAKS_VERSION}_checksums.txt" &&
-      grep " ${tgz}\$" "$CACHE/gitleaks-checksums.txt" | grep -q "^$(sha256 "$CACHE/$tgz") " &&
-      tar -xzf "$CACHE/$tgz" -C "$CACHE/gitleaks-${GITLEAKS_VERSION}" gitleaks
+    curl -fsSL -o "$CACHE/$tgz" "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/$tgz" || { echo "gitleaks 下载不了"; return 1; }
+    if [ "$(sha256 "$CACHE/$tgz")" != "$want" ]; then
+      rm -f "$CACHE/$tgz"; echo "gitleaks ${tgz} 的 SHA-256 和官方的对不上，不用"; return 1
+    fi
+    tar -xzf "$CACHE/$tgz" -C "$CACHE/gitleaks-${GITLEAKS_VERSION}" gitleaks
     rm -f "$CACHE/$tgz"
-    [ -x "$bin" ] || { echo "gitleaks ${GITLEAKS_VERSION} 没下下来或校验和不对"; return 1; }
+    [ -x "$bin" ] || { echo "gitleaks 解不出来"; return 1; }
   fi
   (cd "$1" && "$bin" dir . --config .gitleaks.toml --redact --no-banner -v)
 }
