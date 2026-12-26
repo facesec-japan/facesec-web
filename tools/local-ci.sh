@@ -14,12 +14,14 @@
 #   test     pnpm install --frozen-lockfile → lint → typecheck → test → build → e2e（CI=1，Chrome）
 #   webkit   playwright install webkit → e2e:webkit（CI=1）
 #   Node 24（CI 的 setup-node 24；本机不是 24 就下 nodejs.org 的 24.x、对 SHASUMS256，放缓存）
-#   pnpm 照 package.json 的 packageManager
+#   pnpm 照 package.json 的 packageManager；时区 UTC（和 runner 一样）
 #
 # 最后印「提交号＋过了几项＋失败几项＋用了多久」，同样的内容写进 .local-ci/summary.md（贴进 PR）。
 # 每一步的输出在 .local-ci/<步骤>.log。有一项失败退出码就是 1。
 # 不用任何密钥、不连 AWS；只从 npm、nodejs.org、GitHub 下载工具。
 set -uo pipefail
+# GitHub 的 runner 是 UTC；工作区多半是日本时间，日期边上的测试会不一样（T1 12/27 05:17 platform 那边红过 48 个）
+export TZ=UTC
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 JOBS="secrets,deps,test,webkit"
