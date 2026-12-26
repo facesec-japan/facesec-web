@@ -48,6 +48,8 @@ describe("tools/local-ci.sh 跟着 ci.yml", () => {
     const v = /gitleaks:v([\d.]+)/.exec(ci)?.[1];
     expect(v).toBeTruthy();
     expect(local).toContain(`GITLEAKS_VERSION="${v}"`);
+    // 下载的二进制对的是写死的官方 SHA-256：换版本时四种都要抄进来
+    for (const f of ["linux_x64", "linux_arm64", "darwin_x64", "darwin_arm64"]) expect(local).toMatch(new RegExp(`gitleaks_${v}_${f}\\.tar\\.gz\\) want=[0-9a-f]{64} ;;`));
   });
 
   it("Node 大版本一样", () => {
