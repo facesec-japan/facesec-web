@@ -43,6 +43,29 @@ jobs:
           path: playwright-report/
           retention-days: 7
 
+  # 同一套 e2e 在 WebKit（iPhone Safari 的引擎）上再跑一遍；实时取景、活体只在 Chrome 跑
+  webkit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps webkit
+      - run: pnpm e2e:webkit
+        env:
+          CI: "1"
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report-webkit
+          path: playwright-report/
+          retention-days: 7
+
   secrets:
     runs-on: ubuntu-latest
     timeout-minutes: 10

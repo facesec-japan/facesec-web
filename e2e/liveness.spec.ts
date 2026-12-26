@@ -27,9 +27,8 @@ test("真活体组件：按需加载、日语、出错回到开始", async ({ pa
   await page.goto("/p/demo?room=101");
   await page.getByLabel(d["guest.match.phoneLast4"]!, { exact: true }).fill("1234");
   await page.getByRole("button", { name: d["guest.match.submit"] }).click();
-  await page.getByLabel(d["guest.setup.guestCount"]!).selectOption("1");
   await page.getByLabel(d["guest.setup.consent.agree"]!).check();
-  await page.getByRole("button", { name: d["guest.setup.submit"] }).click();
+  await page.getByRole("button", { name: d["guest.setup.submitAgree"] }).click();
   await page.getByRole("button", { name: d["guest.list.start"] }).click();
   await page.getByRole("button", { name: d["guest.residency.no"] }).click();
   // 有（假的）摄像头时先出实时取景；这里测活体，证件走“选照片”
@@ -54,7 +53,7 @@ test("真活体组件：按需加载、日语、出错回到开始", async ({ pa
   await expect(alert).toBeVisible({ timeout: 30_000 });
   // 活体组件的 Amplify 样式不能改掉本页的字体
   const font = await page.locator(".frame").evaluate((el) => getComputedStyle(el).fontFamily);
-  expect(font).toContain("system-ui");
+  expect(font).toContain("Hiragino Sans");
   await expect(page.getByRole("button", { name: d["guest.selfie.start"] })).toBeVisible();
   await page.screenshot({ path: "test-results/screens/ja-liveness-error.png", fullPage: true });
 });

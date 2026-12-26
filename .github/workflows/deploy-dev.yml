@@ -71,9 +71,14 @@ jobs:
         run: |
           set -euo pipefail
           unset VITE_API_BASE_URL VITE_MOCK_LIVENESS
+          # 完成页「ほかの物件も見る」：房东首页接口（platform #384）dev 上有了，12/23 T7 在 /t/test-minpaku 核过
+          export VITE_TENANT_PORTAL=1
           pnpm build
           # 上线构建里不能有模拟活体组件
           if grep -lq 'mock-liveness' dist/assets/*.js; then echo "::error::构建里带着模拟活体组件（VITE_MOCK_LIVENESS 被设了？）"; exit 1; fi
+          # 第三方许可页（/licenses）读的清单：生产依赖的许可证原文（英文说明版，T20 P5、T11 12/23「分发要随着给」）
+          node scripts/sbom/sbom-cli.ts sbom
+          cp sbom/THIRD_PARTY_NOTICES.en.md dist/third-party-licenses.txt
 
       - name: 登录 AWS（部署角色）
         uses: aws-actions/configure-aws-credentials@v4
@@ -134,6 +139,10 @@ jobs:
           # /v1 要到 API（404 或 401 说明转发通了；403 多半是落到了 S3）
           api=$(curl -s -o /dev/null -w '%{http_code}' "$WEB/v1/__no_such_path__" || true)
           case "$api" in 401|404) ;; *) echo "::error::/v1 经 CloudFront 没到 API（$api）"; exit 1 ;; esac
+          # 第三方许可清单（/licenses 页读的）
+          # 先存下来再看第一行（curl | head 在 pipefail 下 curl 会因为管道被关掉而报错，12/24 #52 部署时碰到）
+          curl -fsS "$WEB/third-party-licenses.txt" -o "$RUNNER_TEMP/tpl.txt" || { echo "::error::/third-party-licenses.txt 取不到"; exit 1; }
+          head -1 "$RUNNER_TEMP/tpl.txt" | grep -q '^# Third-party licenses' || { echo "::error::/third-party-licenses.txt 不是许可清单"; exit 1; }
           # 链接里有令牌：Referrer-Policy 必须是 no-referrer
           curl -sI "$WEB/" | grep -qi '^referrer-policy: *no-referrer' || { echo "::error::缺 Referrer-Policy: no-referrer"; exit 1; }
           echo "$WEB → 首页、/p、/host-entry 200；/v1 → $api；响应头 OK"

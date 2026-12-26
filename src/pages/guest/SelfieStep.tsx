@@ -1,3 +1,4 @@
+import { ProblemPanel } from "./ProblemPanel";
 import { useState, type ComponentType } from "react";
 import { ErrorNotice, InfoNotice, Loading } from "../../components/Notice";
 import { run, type ApiClient, type Schemas } from "../../lib/api";
@@ -41,6 +42,7 @@ export function SelfieStep({
   client,
   guest,
   onFinished,
+  onPassed,
   onRetakeDocument,
   onTokenInvalid,
   onOtherDevice,
@@ -48,6 +50,8 @@ export function SelfieStep({
   client: ApiClient;
   guest: Guest;
   onFinished: () => void;
+  /** 比对通过（平台回的这位住客）。没给就和 onFinished 一样 */
+  onPassed?: (g: Guest) => void;
   /** 证件那边的问题（证件上找不到人脸、证件没被接受）：回到拍证件这一步 */
   onRetakeDocument: (code: string) => void;
   onTokenInvalid: () => void;
@@ -94,27 +98,39 @@ export function SelfieStep({
       client.POST("/public/guest/guests/{guestId}/liveness/{sessionId}/complete", { params: { path: { guestId: guest.id, sessionId } } }),
     );
     if (!r.ok) return fail(r.code, r.status, { kind: "intro" });
-    if (r.data.result === "PASS") onFinished();
+    if (r.data.result === "PASS") {
+      if (onPassed && r.data.guest) onPassed(r.data.guest);
+      else onFinished();
+    }
     else if (r.data.result === "RETRY") setPhase({ kind: "retry", attemptsLeft: r.data.attemptsLeft });
     else setPhase({ kind: "failed" });
   }
 
   if (phase.kind === "failed") {
     return (
-      <div>
-        <h2>{t("guest.selfie.title")}</h2>
-        <ErrorNotice>{t("guest.selfie.failed")}</ErrorNotice>
-        <p>{t("guest.contactOperator")}</p>
-        <button className="secondary" type="button" onClick={onFinished}>
-          {t("guest.wizard.back")}
-        </button>
-      </div>
+      // E5：比对不过（T20 1b）
+      <ProblemPanel
+        testId="problem-face-mismatch"
+        icon="face"
+        title={t("guest.problem.faceMismatch.title")}
+        body={t("guest.problem.faceMismatch.body")}
+        next={t("guest.problem.faceMismatch.next")}
+        actions={
+          <button className="secondary" type="button" onClick={onFinished}>
+            {t("guest.problem.otherGuests")}
+          </button>
+        }
+      />
     );
   }
 
   return (
     <div>
-      <h2>{t("guest.selfie.title")}</h2>
+      <h1 className="screen-title">{t("guest.selfie.title")}</h1>
+      {/* 横着拿时圆框在屏幕外面（T20 12/25 ISSUE-0725）：只在横屏、矮屏时出 */}
+      <p className="landscape-only notice notice-warn" data-testid="hold-upright">
+        {t("guest.selfie.holdUpright")}
+      </p>
       <ul className="tips">
         <li>{t("guest.selfie.tip.light")}</li>
         <li>{t("guest.selfie.tip.face")}</li>

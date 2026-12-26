@@ -27,3 +27,31 @@ test("实时取景：轻微问题（反光）之后不再自动拍，出快门�
   await expect(page.getByRole("heading", { name: d["guest.fields.title"] })).toBeVisible({ timeout: 20_000 });
   expect(analyzes).toBe(2);
 });
+
+test("开发者模式（capdebug=1）：合格也不自动拍、一开始就有快门，记录一直攒；勾「自動撮影」才拍（ISSUE-20261222-1619）", async ({ page }) => {
+  await page.addInitScript(() => {
+    if (!location.search.includes("capdebug")) history.replaceState(null, "", location.pathname + (location.search ? location.search + "&" : "?") + "capdebug=1");
+  });
+  await toPassportStep(page);
+  await expect(page.getByTestId("cap-debug-metrics")).toContainText("hint=ok", { timeout: 10_000 });
+  await expect(page.getByRole("button", { name: d["guest.capture.shutter"] })).toBeVisible();
+  await page.waitForTimeout(2000);
+  await expect(page.getByRole("heading", { name: d["guest.fields.title"] })).toHaveCount(0);
+  await expect(page.getByTestId("cap-debug").getByRole("button", { name: /コピー（\d{2,}）/ })).toBeVisible();
+  await page.getByTestId("cap-debug").getByRole("checkbox").check();
+  await expect(page.getByRole("heading", { name: d["guest.fields.title"] })).toBeVisible({ timeout: 20_000 });
+});
+
+test("矮屏（iPhone Chrome 上下工具栏都在，390×600）：开发者模式一开始的快门不用滑就看得到（ISSUE-1619 老板真机）", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 600 });
+  await page.addInitScript(() => {
+    if (!location.search.includes("capdebug")) history.replaceState(null, "", location.pathname + (location.search ? location.search + "&" : "?") + "capdebug=1");
+  });
+  await toPassportStep(page);
+  const shutter = page.getByRole("button", { name: d["guest.capture.shutter"] });
+  await expect(shutter).toBeVisible({ timeout: 10_000 });
+  await expect(shutter).toBeInViewport();
+  const box = await page.getByTestId("live-capture").boundingBox();
+  expect(box!.height).toBeGreaterThanOrEqual(220);
+});
+

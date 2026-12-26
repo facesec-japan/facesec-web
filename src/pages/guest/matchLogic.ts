@@ -18,7 +18,8 @@ export interface MatchContext {
 }
 
 export type MatchBody = {
-  checkInDate: string;
+  /** 带 linkToken 时可以不带（契约 1.41.0，CR-20261224-0044） */
+  checkInDate?: string;
   phoneLast4?: string;
   leadGuestName?: string;
   confirmationCode?: string;
@@ -45,9 +46,10 @@ export function normalizePhone(v: string): string {
 
 export type FormProblem = "checkInDate" | "phoneLast4" | "leadGuestName" | "confirmationCode";
 
-export function validateMatch(form: MatchForm, needsCode: boolean): FormProblem[] {
+/** hasLinkToken：房东发的链接（带 t=）不问入住日（契约 1.41.0，CR-20261224-0044） */
+export function validateMatch(form: MatchForm, needsCode: boolean, hasLinkToken = false): FormProblem[] {
   const p: FormProblem[] = [];
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(form.checkInDate)) p.push("checkInDate");
+  if (!hasLinkToken && !/^\d{4}-\d{2}-\d{2}$/.test(form.checkInDate)) p.push("checkInDate");
   if (form.method === "phone" && !/^\d{4}$/.test(normalizePhone(form.phoneLast4))) p.push("phoneLast4");
   if (form.method === "name" && !form.leadGuestName.trim()) p.push("leadGuestName");
   if (needsCode && !form.confirmationCode.trim()) p.push("confirmationCode");
@@ -55,7 +57,8 @@ export function validateMatch(form: MatchForm, needsCode: boolean): FormProblem[
 }
 
 export function buildMatchBody(form: MatchForm, ctx: MatchContext, needsCode: boolean): MatchBody {
-  const body: MatchBody = { checkInDate: form.checkInDate };
+  // 带 t= 的链接页面上不问日期，就不带
+  const body: MatchBody = ctx.linkToken ? {} : { checkInDate: form.checkInDate };
   if (form.method === "phone") body.phoneLast4 = normalizePhone(form.phoneLast4);
   else body.leadGuestName = form.leadGuestName.trim().slice(0, 60);
   if (needsCode && form.confirmationCode.trim()) body.confirmationCode = form.confirmationCode.trim().slice(0, 64);
@@ -71,6 +74,8 @@ export type MatchOutcome =
   | { kind: "needsCode" }
   | { kind: "notFound" }
   | { kind: "linkLocked" }
+  /** 运营者还没同意利用规约（1.41.0 发16）：住客这边没错，等运营者（E9） */
+  | { kind: "notOpen" }
   | { kind: "rateLimited"; retryAfterMinutes: number | undefined }
   | { kind: "error"; code: string; params: Record<string, unknown> };
 
@@ -89,6 +94,8 @@ export function interpretMatch(res: ApiResult<GuestToken>, now = Date.now()): Ma
       return { kind: "notFound" };
     case "GUEST_LINK_LOCKED":
       return { kind: "linkLocked" };
+    case "TERMS_VERSION_MISMATCH":
+      return { kind: "notOpen" };
     case "GUEST_MATCH_LOCKED":
     case "RATE_LIMITED": {
       const s = Number(res.params.retryAfterSeconds);

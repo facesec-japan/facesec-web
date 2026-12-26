@@ -14,10 +14,12 @@ const MEDIA_PHOTOS = [
   { file: "photo-2.jpg", caption: { ja: "リビング", en: "Living room", zh: "客厅" } },
   { file: "photo-3.jpg" },
 ];
-import { randomUUID, createHash } from "node:crypto";
+import { randomUUID, createHash, createHmac, randomBytes } from "node:crypto";
 
 const TZ = "Asia/Tokyo";
 export const HOST_ENTRY_TOKEN = "demo-host-entry-token-0001";
+// 刷脸同意书的版本（平台 GUEST_FACE_CONSENT_VERSION）
+const FACE_CONSENT_VERSION = "1.0";
 const PROPERTY = "demo";
 const FIRST_CONSENT_VERSION = "2026-11-30";
 
@@ -33,6 +35,7 @@ const ROOMS = {
 };
 
 const TEXT = {
+  tenantDescription: { ja: "浅草・上野で一棟貸しの宿を運営しています（見本）。", en: "We run whole-house stays in Asakusa and Ueno (sample).", zh: "我们在浅草、上野经营整栋出租的民宿（示例）。" },
   welcome: { ja: "ようこそ。到着前にオンライン登録をお願いします。", en: "Welcome. Please register online before you arrive.", zh: "欢迎！请在到达前完成线上登记。" },
   intro: {
     ja: "浅草駅から徒歩 8 分の**デモ用**の物件です。\n\n- 2 部屋（101、102）\n- 入口とお部屋のドアに顔認証端末",
@@ -41,9 +44,9 @@ const TEXT = {
   },
   rules: { ja: "- 22 時以降はお静かに\n- 室内禁煙", en: "- Quiet hours after 22:00\n- No smoking indoors", zh: "- 22 点以后请保持安静\n- 室内禁烟" },
   guide: {
-    ja: "入口の端末に顔を向けてください。お部屋のドアも同じように開きます。",
-    en: "Face the terminal at the entrance. Your room door opens the same way.",
-    zh: "请面向入口的终端，房门也用同样方式打开。",
+    ja: "入口は建物の正面です。チェックイン後、お部屋の鍵は開いています。ゴミは玄関横の箱に分けて捨ててください。",
+    en: "The entrance is at the front of the building. After check-in, your room is unlocked. Please sort rubbish into the boxes by the door.",
+    zh: "入口在楼的正面。入住后房门是开着的。垃圾请分类放进门口旁边的箱子。",
   },
   consentTitle: { ja: "宿泊者登録に関する同意書（見本）", en: "Guest registration consent (sample)", zh: "住客登记同意书（样本）" },
   consentBody: {
@@ -70,6 +73,17 @@ function brand(lang) {
     welcome: pick(TEXT.welcome, lang),
     legalInfo: "DEMO STAY（見本）\n住宅宿泊事業 届出番号 M000000000（見本）",
     footer: "Tech service by FaceSec",
+    // 1.41.0（法1）运营者
+    operator: {
+      name: "DEMO STAY 合同会社（見本）",
+      entityType: "CORPORATION",
+      representative: "見本 太郎",
+      address: "東京都台東区浅草 0-0-0（見本）",
+      phone: "03-0000-0000",
+      email: "info@example.com",
+      privacyPolicyUrl: null,
+      complaintContact: null,
+    },
   };
 }
 
@@ -94,9 +108,10 @@ function newState() {
   });
   return {
     reservations: [
-      res({ room: "101", checkInDate: today(), checkOutDate: today(2), phoneLast4: "1234", leadGuestName: "SAMPLE TARO", confirmationCode: "HMAAA11111" }),
-      res({ room: "102", checkInDate: today(), checkOutDate: today(1), phoneLast4: "5678", confirmationCode: "HMBBB22222", scenario: "retake" }),
-      res({ room: "102", checkInDate: today(), checkOutDate: today(3), phoneLast4: "5678", confirmationCode: "HMCCC33333" }),
+      // 人数按预约（CR-20261224-1247：住客页不能改）；测试要别的人数用 POST /__guest-count
+      res({ room: "101", checkInDate: today(), checkOutDate: today(2), phoneLast4: "1234", leadGuestName: "SAMPLE TARO", confirmationCode: "HMAAA11111", guestCount: 1 }),
+      res({ room: "102", checkInDate: today(), checkOutDate: today(1), phoneLast4: "5678", confirmationCode: "HMBBB22222", scenario: "retake", guestCount: 1 }),
+      res({ room: "102", checkInDate: today(), checkOutDate: today(3), phoneLast4: "5678", confirmationCode: "HMCCC33333", guestCount: 1 }),
       res({ room: "101", checkInDate: today(), checkOutDate: today(1), phoneLast4: "0000", confirmationCode: "HMDDD44444", locked: true }),
       res({ room: null, propertyCode: "01", checkInDate: today(), checkOutDate: today(1), phoneLast4: "4321", confirmationCode: "HMEEE55555" }),
       // 已过退房：平台照样发令牌（到期时刻已过），页面要说“已过退房日期”
@@ -105,9 +120,14 @@ function newState() {
     tokens: new Map(), // token → reservationId
     documents: new Map(), // documentId → { guestId, docType, uploaded }
     sessions: new Map(), // liveness sessionId → guestId
+    sessionConsent: new Map(), // 1.42.0（CR-1702）：同意书按会话记——住客令牌 → 同意过的版本
     idem: new Map(), // key → { hash, status, body }
     consentVersion: FIRST_CONSENT_VERSION, // 现行同意书版本（POST /__consent-version 可以改，测“同意书过期”）
+    site: null, // GET /public/site：null＝404（平台公开面），"tenant"＝房东域名（POST /__site）
     passcodeDisplay: true, // 部署开关 GUEST_PASSCODE_DISPLAY（POST /__passcode-display 可以改；dev、staging 现在是关的）
+    faceConsentRequired: false, // 开关 GUEST_FACE_CONSENT_REQUIRED（1.41.0；POST /__face-consent-required 可以改）：开着时登记完还有人没同意 → 改密码；没全员同意不能改回刷脸
+    termsBlocked: false, // 运营者还没同意利用规约（1.41.0 发16）：住客对预约 409 TERMS_VERSION_MISMATCH → E9（POST /__terms-blocked）
+    guestOtp: false, // 住客 OTP（契约 1.34.0，ISSUE-20261213-2135；POST /__guest-otp 可以改）：物件开了、G1/G2 复测过了才 true
   };
 }
 
@@ -161,7 +181,8 @@ function guestReservation(r, lang, tok) {
     verificationDeadline: `${r.checkInDate}T23:59:00+09:00`,
     guestCount: r.guestCount,
     language: r.language,
-    consentRequired: r.consentVersion !== state.consentVersion,
+    // 1.42.0（CR-1702）：按这个会话（这台手机）算，不按整笔预约
+    consentRequired: state.sessionConsent.get(tok) !== state.consentVersion,
     checkInGuide: pick(TEXT.guide, lang),
     wifi: { ssid: "DEMO-STAY-GUEST", password: "demo-password" },
     doorMethod: r.doorMethod,
@@ -172,20 +193,58 @@ function guestReservation(r, lang, tok) {
 }
 
 function guestPasscode(r) {
-  const issued = r.doorMethod === "PASSCODE" && r.guests.some((g) => DONE.has(g.status));
+  const otpEnrolled = r.doorMethod === "OTP" && Boolean(r.otp?.enrolled);
+  const issued = (r.doorMethod === "PASSCODE" && r.guests.some((g) => DONE.has(g.status))) || otpEnrolled;
   const show = issued && state.passcodeDisplay;
   return {
     doorMethod: r.doorMethod,
     issued,
     displayEnabled: state.passcodeDisplay,
-    code: show ? "7KQ2MX" : null,
-    validFrom: show ? `${r.checkInDate}T15:00:00+09:00` : null,
-    validUntil: show ? `${r.checkOutDate}T10:00:00+09:00` : null,
+    code: show && r.doorMethod === "PASSCODE" ? "7KQ2MX" : null,
+    validFrom: show || otpEnrolled ? `${r.checkInDate}T15:00:00+09:00` : null,
+    validUntil: show || otpEnrolled ? `${r.checkOutDate}T10:00:00+09:00` : null,
+    otp: { available: state.guestOtp, enrolled: otpEnrolled, needsReenroll: otpEnrolled && Boolean(r.otp?.needsReenroll) },
   };
 }
 
+// ---------- 住客 OTP（RFC 6238：SHA-1、30 秒、6 位；和终端 passcode-core 同款） ----------
+const B32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+function base32(buf) {
+  let bits = 0, val = 0, out = "";
+  for (const b of buf) {
+    val = (val << 8) | b;
+    bits += 8;
+    while (bits >= 5) {
+      out += B32[(val >>> (bits - 5)) & 31];
+      bits -= 5;
+    }
+  }
+  if (bits > 0) out += B32[(val << (5 - bits)) & 31];
+  return out;
+}
+function unbase32(s) {
+  let bits = 0, val = 0;
+  const out = [];
+  for (const c of s.replace(/=+$/, "").toUpperCase()) {
+    val = (val << 5) | B32.indexOf(c);
+    bits += 5;
+    if (bits >= 8) {
+      out.push((val >>> (bits - 8)) & 255);
+      bits -= 8;
+    }
+  }
+  return Buffer.from(out);
+}
+export function totp(secret, ms = Date.now()) {
+  const counter = Buffer.alloc(8);
+  counter.writeBigUInt64BE(BigInt(Math.floor(ms / 30_000)));
+  const h = createHmac("sha1", unbase32(secret)).update(counter).digest();
+  const o = h[h.length - 1] & 15;
+  return String((h.readUInt32BE(o) & 0x7fffffff) % 1_000_000).padStart(6, "0");
+}
+
 // 模拟服务器内部用的字段不出现在响应里
-const INTERNAL = new Set(["scenario", "analyzed", "attempts", "docType", "faceTries", "noFaceDone", "createdBy"]);
+const INTERNAL = new Set(["scenario", "analyzed", "attempts", "docType", "faceTries", "noFaceDone", "createdBy", "otp", "otpEnrolls", "hasDoc", "consentByProxy"]);
 /**
  * 和真平台一样（T4 PR #131，T11 G2）：完整 fields、editedFields 只给登记这位住客的令牌；
  * 同预约的其他令牌只看状态。
@@ -194,6 +253,10 @@ function publicGuest(g, tok) {
   const mine = g.createdBy === tok;
   const out = Object.fromEntries(Object.entries(g).filter(([k]) => !INTERNAL.has(k) && (mine || k !== "fields")));
   if (!mine) out.editedFields = [];
+  // 1.41.0（CR-1028）：这个会话能不能接着做（自己建的、或者还没留下个人信息会被接过来的）；能不能从头再来
+  const done = DONE.has(g.status);
+  out.canContinue = !done && (mine || !g.hasDoc);
+  out.canRestart = !done && g.faceMatch !== "FAILED";
   return out;
 }
 
@@ -272,8 +335,31 @@ async function handle(req, res) {
     state = newState();
     return send(res, 204);
   }
+  if (p === "/__face-consent-required" && req.method === "POST") {
+    state.faceConsentRequired = Boolean((await readJson(req)).enabled);
+    return send(res, 204);
+  }
+  if (p === "/__terms-blocked" && req.method === "POST") {
+    state.termsBlocked = Boolean((await readJson(req)).enabled);
+    return send(res, 204);
+  }
   if (p === "/__passcode-display" && req.method === "POST") {
     state.passcodeDisplay = Boolean((await readJson(req)).enabled);
+    return send(res, 204);
+  }
+  // 测试用：改预约人数（房东那边改的；住客页不能改，CR-1247）。count: null＝日历读进来没有人数
+  if (p === "/__guest-count" && req.method === "POST") {
+    const b = await readJson(req);
+    for (const x of state.reservations) if (x.phoneLast4 === b.phoneLast4) x.guestCount = b.count;
+    return send(res, 204);
+  }
+  if (p === "/__guest-otp" && req.method === "POST") {
+    const b = await readJson(req);
+    if (b.available !== undefined) state.guestOtp = Boolean(b.available);
+    // 换了终端：平台推完已删密钥，没东西可推 → 要住客重新登记（契约 needsReenroll）
+    if (b.terminalReplaced) for (const r of state.reservations) if (r.otp?.enrolled) r.otp.needsReenroll = true;
+    // 测 10 分钟作废：把待确认密钥的时刻往前拨
+    if (b.expirePending) for (const r of state.reservations) if (r.otp?.pending) r.otp.at -= 11 * 60_000;
     return send(res, 204);
   }
   if (p === "/__consent-version" && req.method === "POST") {
@@ -289,6 +375,31 @@ async function handle(req, res) {
   }
 
   // ---------- 物件门户、对预约 ----------
+  // 这个网址属于谁（契约 1.36.0，域9）：默认 404（服务端 1 月第一周才实现，页面当平台公开面）；POST /__site 可以改成房东域名
+  if (p === "/__site" && req.method === "POST") {
+    const k = (await readJson(req)).kind;
+    state.site = k === "tenant" || k === "platform" ? k : null;
+    return send(res, 200, {});
+  }
+  if (p === "/v1/public/site" && req.method === "GET") {
+    if (!state.site) return err(res, 404, "NOT_FOUND");
+    if (state.site === "platform") return send(res, 200, { kind: "platform", homePath: "/", managementLoginUrl: "https://admin.example.com/" });
+    return send(res, 200, { kind: "tenant", homePath: "/", managementLoginUrl: "https://host.example.com/", tenant: { slug: "demo", name: "DEMO STAY" } });
+  }
+  // 房东首页（TenantPortal）：服务端还没实现，页面先对着契约和这里做
+  if ((mm = m(/^\/v1\/public\/t\/([\w-]+)\/portal$/)) && req.method === "GET") {
+    if (mm[1] !== "demo") return err(res, 404, "NOT_FOUND");
+    return send(res, 200, {
+      tenant: { ...brand(lang), description: pick(TEXT.tenantDescription, lang) },
+      properties: [
+        { code: "01", name: "デモハウス浅草", url: `https://example.com/p/${PROPERTY}`, photoUrl: null, airbnbListingUrl: "https://www.airbnb.com/rooms/000000" },
+        { code: "02", name: "デモハウス上野（見本）", url: "https://example.com/p/demo-ueno", photoUrl: null, airbnbListingUrl: null },
+      ],
+      stores: [],
+      legalEntity: { name: "DEMO STAY 株式会社（見本）", address: "東京都台東区浅草 0-0-0（見本）", phone: "03-0000-0000（見本）" },
+      legalNotice: null,
+    });
+  }
   if ((mm = m(/^\/v1\/public\/p\/([\w-]+)$/)) && req.method === "GET") {
     if (mm[1] !== PROPERTY) return err(res, 404, "NOT_FOUND");
     return send(res, 200, {
@@ -303,6 +414,8 @@ async function handle(req, res) {
         timeZone: TZ,
         hasNoiseMonitor: true,
         hasElectricLock: true,
+        // 1.41.0（法2）届出番号
+        permit: { kind: "MINPAKU_NOTIFICATION", number: "M130000000（見本）", issuedOn: null, holderName: null, manager: null },
         // 相册、介绍视频（契约 1.16.0）：合成的样例图（mock/media，不是真的物件），说明按语言
         photos: MEDIA_PHOTOS.map((x) => ({ url: `${MEDIA}/${x.file}`, ...(x.caption ? { caption: pick(x.caption, lang) } : {}) })),
         photoUrls: MEDIA_PHOTOS.map((x) => `${MEDIA}/${x.file}`),
@@ -316,11 +429,15 @@ async function handle(req, res) {
   if ((mm = m(/^\/v1\/public\/p\/([\w-]+)\/match$/)) && req.method === "POST") {
     if (mm[1] !== PROPERTY) return err(res, 404, "NOT_FOUND");
     const b = await readJson(req);
-    if (!DATE.test(b.checkInDate ?? "")) return err(res, 400, "VALIDATION_FAILED", {}, [{ path: "body.checkInDate", code: "invalid" }]);
+    // 1.41.0：带 linkToken 时入住日可选（填了要对）
+    if (b.checkInDate !== undefined || !b.linkToken) {
+      if (!DATE.test(b.checkInDate ?? "")) return err(res, 400, "VALIDATION_FAILED", {}, [{ path: "body.checkInDate", code: "invalid" }]);
+    }
     if (!b.phoneLast4 && !b.confirmationCode && !b.leadGuestName) return err(res, 400, "VALIDATION_FAILED", {}, [{ path: "body.phoneLast4", code: "required" }]);
     if (b.phoneLast4 === "9999") return err(res, 429, "GUEST_MATCH_LOCKED", { retryAfterSeconds: 900 });
+    if (state.termsBlocked) return err(res, 409, "TERMS_VERSION_MISMATCH", { current: "2026-12-01" });
     let found = state.reservations.filter(
-      (r) => r.property === PROPERTY && r.status !== "CANCELLED" && r.checkInDate === b.checkInDate && (!b.room || r.room === String(b.room).toUpperCase()),
+      (r) => r.property === PROPERTY && r.status !== "CANCELLED" && (b.checkInDate === undefined || r.checkInDate === b.checkInDate) && (!b.room || r.room === String(b.room).toUpperCase()),
     );
     if (b.phoneLast4) found = found.filter((r) => r.phoneLast4 === b.phoneLast4);
     else if (b.leadGuestName) found = found.filter((r) => r.leadGuestName && norm(r.leadGuestName) === norm(b.leadGuestName));
@@ -344,28 +461,65 @@ async function handle(req, res) {
     if (p === "/v1/public/guest/reservation/door-method" && req.method === "PUT") {
       const b = await readJson(req);
       if (b.method !== "FACE" && b.method !== "PASSCODE") return err(res, 400, "VALIDATION_FAILED", {}, [{ path: "body.method", code: "invalid" }]);
+      // 1.41.0：开关开着时，登记完的人没全员同意不能改回刷脸
+      if (b.method === "FACE" && state.faceConsentRequired && r.guests.some((x) => DONE.has(x.status) && !(x.faceConsent && !x.faceConsent.withdrawnAt)))
+        return err(res, 422, "INVALID_STATUS_TRANSITION", { from: "FACE_CONSENT_MISSING", to: "FACE" });
+      if (r.doorMethod === "OTP") r.otp = null; // 平台作废终端上的 OTP（guestOtp/revoke）
       r.doorMethod = b.method;
+      return send(res, 200, guestPasscode(r));
+    }
+    // 住客 OTP（契约 1.34.0）：enroll 每次新密钥、URI 只回这一次；confirm 对了才改成 OTP
+    if (p === "/v1/public/guest/reservation/otp/enroll" && req.method === "POST") {
+      if (!state.guestOtp) return err(res, 422, "OTP_NOT_AVAILABLE");
+      if (r.doorMethod === "OTP" && r.otp?.enrolled && !r.otp.needsReenroll) return err(res, 409, "OTP_ALREADY_ENROLLED");
+      // 每笔预约 1 小时最多 10 次（T4 12/14）
+      const recent = (r.otpEnrolls ?? []).filter((t) => t > Date.now() - 3_600_000);
+      if (recent.length >= 10) return err(res, 429, "RATE_LIMITED");
+      r.otpEnrolls = [...recent, Date.now()];
+      const secret = base32(randomBytes(20));
+      // 重新登记：已登记的那把在终端上还有效，直到新的确认（同一个 id 覆盖）
+      r.otp = { ...(r.otp ?? {}), pending: secret, at: Date.now(), tries: 0 };
+      const label = encodeURIComponent(`デモハウス浅草:${r.room ?? "-"}`);
+      return send(res, 200, { otpauthUri: `otpauth://totp/${label}?secret=${secret}&issuer=${encodeURIComponent("デモハウス浅草")}&algorithm=SHA1&digits=6&period=30` });
+    }
+    if (p === "/v1/public/guest/reservation/otp/confirm" && req.method === "POST") {
+      const b = await readJson(req);
+      if (typeof b.code !== "string" || !/^\d{6}$/.test(b.code)) return err(res, 400, "VALIDATION_FAILED", {}, [{ path: "body.code", code: "invalid" }]);
+      // 没 enroll，或待确认的过了 10 分钟（T4 12/14）
+      if (!r.otp?.pending || Date.now() - r.otp.at > 10 * 60_000) return err(res, 409, "OTP_NOT_STARTED");
+      if (r.otp.tries >= 5) return err(res, 429, "RATE_LIMITED");
+      const now = Date.now();
+      if (![now - 30_000, now, now + 30_000].some((t) => totp(r.otp.pending, t) === b.code)) {
+        r.otp.tries += 1;
+        return err(res, 422, "OTP_CODE_MISMATCH");
+      }
+      r.otp = { pending: null, enrolled: true, tries: 0, needsReenroll: false };
+      r.doorMethod = "OTP";
       return send(res, 200, guestPasscode(r));
     }
     if (p === "/v1/public/guest/reservation/passcode" && req.method === "GET") return send(res, 200, guestPasscode(r));
     if (p === "/v1/public/guest/reservation" && req.method === "PATCH") {
       const b = await readJson(req);
-      if (b.guestCount !== undefined) {
-        if (!Number.isInteger(b.guestCount) || b.guestCount < Math.max(1, r.guests.length) || b.guestCount > 20)
-          return err(res, 422, "VALIDATION_FAILED", {}, [{ path: "body.guestCount", code: "out_of_range" }]);
-        r.guestCount = b.guestCount;
-      }
+      // 1.41.0（CR-1247）：guestCount deprecated，服务端忽略（人数按预约）
+      if (b.guestCount !== undefined) console.warn("[mock] PATCH reservation guestCount ignored (CR-1247)");
       if (b.language) r.language = b.language;
       if (b.consentVersion !== undefined) {
         if (b.consentVersion !== state.consentVersion) return err(res, 422, "CONSENT_REQUIRED", { version: state.consentVersion });
         r.consentVersion = b.consentVersion;
+        state.sessionConsent.set(tok, b.consentVersion);
       }
       return send(res, 200, guestReservation(r, lang, tok));
     }
     if (p === "/v1/public/guest/guests" && req.method === "POST") {
       const b = await readJson(req);
-      if (r.consentVersion !== state.consentVersion) return err(res, 422, "CONSENT_REQUIRED", { version: state.consentVersion });
-      if (r.guestCount == null || r.guests.length >= r.guestCount) return err(res, 422, "GUEST_LIMIT_REACHED", { guestCount: r.guestCount ?? 0 });
+      if (state.sessionConsent.get(tok) !== state.consentVersion) return err(res, 422, "CONSENT_REQUIRED", { version: state.consentVersion });
+      // 1.42.0（CR-1702）：这个会话名下现在有没有本人（它加的、不是代勾的、还在的住客）。有 → 这位是替别人登记，要 consentByProxy: true
+      const hasPrincipal = r.guests.some((x) => x.createdBy === tok && x.consentByProxy === false);
+      if (hasPrincipal && b.consentByProxy !== true) return err(res, 422, "CONSENT_REQUIRED", { version: state.consentVersion, byProxy: true });
+      // 没有本人却说代勾：照 T4 #500 回 400（先查本人、后查人数，和 #500 一样）
+      if (!hasPrincipal && b.consentByProxy === true) return err(res, 400, "VALIDATION_FAILED", {}, [{ path: "consentByProxy", code: "self_first" }]);
+      // 没有人数（日历读进来的）：照样能登记，不设上限（CR-1247 第 4 条）
+      if (r.guestCount != null && r.guests.length >= r.guestCount) return err(res, 422, "GUEST_LIMIT_REACHED", { guestCount: r.guestCount });
       const g = {
         id: randomUUID(),
         isPrimary: Boolean(b.isPrimary) && !r.guests.some((x) => x.isPrimary),
@@ -373,19 +527,59 @@ async function handle(req, res) {
         editedFields: [],
         documentAccepted: false,
         faceMatch: null,
+        faceConsent: null,
         residesInJapan: Boolean(b.residesInJapan),
         terminalLanguage: b.terminalLanguage ?? "en",
         arrivedAt: null,
         scenario: r.scenario && r.guests.length === 0 ? r.scenario : null,
         attempts: 0,
         createdBy: tok,
+        consentByProxy: hasPrincipal,
       };
       r.guests.push(g);
       return send(res, 201, publicGuest(g, tok));
     }
     let g;
     // 住客这一行只有创建它的令牌（会话）能写：传证件、识别、确认字段、活体；别的令牌一律 404（和真平台一样，T4 #131、T11 G2）
-    const guestOf = (id) => r.guests.find((x) => x.id === id && x.createdBy === tok);
+    // T4 #471：还没留下个人信息（没传过证件）的住客，别的会话一写就接过来
+    const guestOf = (id) => {
+      const x = r.guests.find((y) => y.id === id);
+      if (!x) return undefined;
+      if (x.createdBy === tok) return x;
+      if (!x.hasDoc && !DONE.has(x.status)) {
+        x.createdBy = tok;
+        return x;
+      }
+      return undefined;
+    };
+    // 刷脸同意（G8b，1.41.0）：这笔预约的人都能操作（不像证件、活体只认创建它的令牌）；撤回幂等
+    if ((mm = m(/^\/v1\/public\/guest\/guests\/([\w-]+)\/face-consent$/)) && req.method === "PUT") {
+      const fg = r.guests.find((x) => x.id === mm[1]);
+      if (!fg) return err(res, 404, "NOT_FOUND");
+      const b = await readJson(req);
+      if (b.consent === true) {
+        if (b.version !== FACE_CONSENT_VERSION) return err(res, 422, "CONSENT_REQUIRED", { version: FACE_CONSENT_VERSION });
+        fg.faceConsent = { version: b.version, at: new Date().toISOString(), withdrawnAt: null };
+      } else if (b.consent === false) {
+        if (fg.faceConsent && !fg.faceConsent.withdrawnAt) fg.faceConsent = { ...fg.faceConsent, withdrawnAt: new Date().toISOString() };
+        // 开关开着：有人撤回 → 整间改密码（和撤回同一个事务，T4 #464）
+        if (state.faceConsentRequired && (r.doorMethod ?? "FACE") === "FACE") r.doorMethod = "PASSCODE";
+      } else return err(res, 400, "VALIDATION_FAILED", {}, [{ path: "body.consent", code: "invalid" }]);
+      return send(res, 200, publicGuest(fg, tok));
+    }
+    // 1.41.0（CR-1028）：住客自己从头再来——证件、草稿、名簿清掉，住址换成新的，归这个会话；比对次数、faceMatch 不清
+    if ((mm = m(/^\/v1\/public\/guest\/guests\/([\w-]+)\/restart$/)) && req.method === "POST") {
+      const x = r.guests.find((y) => y.id === mm[1]);
+      if (!x) return err(res, 404, "NOT_FOUND");
+      const b = await readJson(req);
+      if (typeof b.residesInJapan !== "boolean") return err(res, 400, "VALIDATION_FAILED", {}, [{ path: "body.residesInJapan", code: "required" }]);
+      if (DONE.has(x.status) || x.faceMatch === "FAILED") return err(res, 422, "INVALID_STATUS_TRANSITION", { from: x.faceMatch === "FAILED" ? "FACE_MATCH_FAILED" : x.status });
+      delete x.fields;
+      delete x.analyzed;
+      delete x.docType;
+      Object.assign(x, { status: "NOT_STARTED", editedFields: [], documentAccepted: false, residesInJapan: b.residesInJapan, createdBy: tok, hasDoc: false });
+      return send(res, 200, publicGuest(x, tok));
+    }
     if ((mm = m(/^\/v1\/public\/guest\/guests\/([\w-]+)$/)) && req.method === "PUT") {
       if (!(g = guestOf(mm[1]))) return err(res, 404, "NOT_FOUND");
       const b = await readJson(req);
@@ -412,6 +606,7 @@ async function handle(req, res) {
       if (!["image/jpeg", "image/png"].includes(b.contentType)) return err(res, 400, "VALIDATION_FAILED", {}, [{ path: "body.contentType", code: "invalid" }]);
       const documentId = randomUUID();
       state.documents.set(documentId, { guestId: g.id, docType: b.docType, uploaded: false });
+      g.hasDoc = true;
       const origin = req.headers.origin ?? `http://${req.headers.host}`;
       g.status = "IN_PROGRESS";
       return send(res, 201, {
@@ -430,8 +625,8 @@ async function handle(req, res) {
       if (!a) return err(res, 422, "DOCUMENT_UNREADABLE");
       g.documentAccepted = true;
       g.analyzed = a.fields;
-      // “retake” 场景第一次：轻微问题（反光）——和真平台一样 200 + issues，证件照样接受，住客可以重拍或就用这张
-      const issues = g.scenario === "retake" && g.attempts === 1 ? ["GLARE"] : [];
+      // “retake” 场景第一次：轻微问题（反光、手指挡住）——和真平台一样 200 + issues，证件照样接受，住客可以重拍或就用这张
+      const issues = g.scenario === "retake" && g.attempts === 1 ? ["GLARE", "OCCLUDED"] : [];
       return send(res, 200, { documentId: mm[1], docType: doc.docType, issues, ...a });
     }
     if ((mm = m(/^\/v1\/public\/guest\/guests\/([\w-]+)\/liveness$/)) && req.method === "POST") {
@@ -459,7 +654,12 @@ async function handle(req, res) {
       if (name.includes("RETRY") && g.faceTries === 1) result = "RETRY";
       if (name.includes("FAIL")) result = g.faceTries >= 2 ? "FAILED" : "RETRY";
       g.faceMatch = result;
-      if (result === "PASS") g.status = "ONLINE_DONE";
+      if (result === "PASS") {
+        g.status = "ONLINE_DONE";
+        // 开关开着：线上登记完成那一刻还有人没同意刷脸 → 平台把预约改成密码（契约 1.41.0 setGuestFaceConsent 的说明）
+        const all = r.guestCount != null && r.guests.length >= r.guestCount && r.guests.every((x) => DONE.has(x.status));
+        if (state.faceConsentRequired && all && (r.doorMethod ?? "FACE") === "FACE" && r.guests.some((x) => !(x.faceConsent && !x.faceConsent.withdrawnAt))) r.doorMethod = "PASSCODE";
+      }
       if (result === "FAILED") g.status = "FAILED";
       return send(res, 200, { result, attemptsLeft: result === "RETRY" ? 2 - g.faceTries : 0, similarity: result === "PASS" ? 97.5 : 72.1, guest: publicGuest(g, tok) });
     }

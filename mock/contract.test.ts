@@ -1,6 +1,7 @@
 // @vitest-environment node
 // 模拟服务器 = 契约：按 1.8.0 的公开规格逐个校验模拟服务器的响应（状态码要在规格里声明，正文要符合 schema）。
 // 这样页面对着模拟服务器开发，接 T4 的真接口时不会因为模拟数据的形状不对而出问题。
+import { createHmac } from "node:crypto";
 import { readFileSync } from "node:fs";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -26,6 +27,19 @@ function responseSchema(path: string, method: string, status: number): { declare
   if (!content) return { declared: true };
   const sch = content.schema as Json;
   return { declared: true, ref: typeof sch.$ref === "string" ? `spec${sch.$ref}` : undefined };
+}
+
+/** RFC 6238（SHA-1、30 秒、6 位），只给测试用 */
+function totp(b32: string, t: number): string {
+  const alpha = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+  let bits = "";
+  for (const c of b32.replace(/=+$/, "").toUpperCase()) bits += alpha.indexOf(c).toString(2).padStart(5, "0");
+  const key = Buffer.from((bits.match(/.{8}/g) ?? []).map((b) => parseInt(b, 2)));
+  const msg = Buffer.alloc(8);
+  msg.writeBigUInt64BE(BigInt(Math.floor(t / 30_000)));
+  const h = createHmac("sha1", key).update(msg).digest();
+  const o = h[h.length - 1]! & 0xf;
+  return String((h.readUInt32BE(o) & 0x7fffffff) % 1_000_000).padStart(6, "0");
 }
 
 let base = "";
@@ -86,13 +100,20 @@ describe("模拟服务器符合契约 1.8.0", () => {
   });
 
   it("住客登记全流程", async () => {
+    // 人数按预约（CR-1247）：房东那边定 2 位
+    await fetch(`${base}/__guest-count`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ phoneLast4: "1234", count: 2 }) });
     const tok = (await call("post", "/public/p/{property}/match", "/public/p/demo/match", { body: { checkInDate: today, phoneLast4: "1234", room: "101" } })).json.token as string;
     const g = (method: string, specPath: string, url: string, body?: unknown) => call(method, specPath, url, { token: tok, body });
     const res0 = await g("get", "/public/guest/reservation", "/public/guest/reservation");
     expect(res0.json.consentRequired).toBe(true);
     expect((await g("post", "/public/guest/guests", "/public/guest/guests", { isPrimary: true, residesInJapan: false })).json.error.code).toBe("CONSENT_REQUIRED");
-    const setup = await g("patch", "/public/guest/reservation", "/public/guest/reservation", { guestCount: 2, language: "en", consentVersion: "2026-11-30" });
+    // 1.41.0（CR-1247）：guestCount 已 deprecated，送了也忽略
+    const setup = await g("patch", "/public/guest/reservation", "/public/guest/reservation", { guestCount: 5, language: "en", consentVersion: "2026-11-30" });
     expect(setup.json.guestCount).toBe(2);
+    // 1.42.0（CR-1702，T4 #500）：这个会话还没有本人，第一位不能代勾
+    const sf = await g("post", "/public/guest/guests", "/public/guest/guests", { residesInJapan: false, consentByProxy: true });
+    expect(sf.status).toBe(400);
+    expect(sf.json.error.fields).toEqual([{ path: "consentByProxy", code: "self_first" }]);
 
     // 外国住客：护照
     const p = (await g("post", "/public/guest/guests", "/public/guest/guests", { isPrimary: true, residesInJapan: false, terminalLanguage: "en" })).json;
@@ -108,18 +129,62 @@ describe("模拟服务器符合契约 1.8.0", () => {
     const sess = (await g("post", "/public/guest/guests/{guestId}/liveness", `/public/guest/guests/${p.id}/liveness`)).json;
     const done = await g("post", "/public/guest/guests/{guestId}/liveness/{sessionId}/complete", `/public/guest/guests/${p.id}/liveness/${sess.sessionId}/complete`);
     expect(done.json.result).toBe("PASS");
+    // 刷脸同意（G8b，1.41.0）：同意、旧版本 422、撤回（幂等）
+    const fc = await g("put", "/public/guest/guests/{guestId}/face-consent", `/public/guest/guests/${p.id}/face-consent`, { consent: true, version: "1.0" });
+    expect(fc.json.faceConsent.withdrawnAt).toBeNull();
+    expect((await g("put", "/public/guest/guests/{guestId}/face-consent", `/public/guest/guests/${p.id}/face-consent`, { consent: true, version: "0.9" })).json.error.code).toBe("CONSENT_REQUIRED");
+    const wd = await g("put", "/public/guest/guests/{guestId}/face-consent", `/public/guest/guests/${p.id}/face-consent`, { consent: false });
+    expect(wd.json.faceConsent.withdrawnAt).not.toBeNull();
+    expect((await g("put", "/public/guest/guests/{guestId}/face-consent", `/public/guest/guests/${p.id}/face-consent`, { consent: false })).status).toBe(200);
 
     // 日本居住者：在留卡读不出 → 手填；住址必填
-    const j = (await g("post", "/public/guest/guests", "/public/guest/guests", { residesInJapan: true })).json;
+    // 1.42.0（CR-1702）：这个会话已经有本人 → 第二位要 consentByProxy（G4），没送 422 {byProxy: true}
+    const np = (await g("post", "/public/guest/guests", "/public/guest/guests", { residesInJapan: true })).json;
+    expect(np.error.code).toBe("CONSENT_REQUIRED");
+    expect(np.error.params.byProxy).toBe(true);
+    const j = (await g("post", "/public/guest/guests", "/public/guest/guests", { residesInJapan: true, consentByProxy: true })).json;
     const d2 = (await g("post", "/public/guest/guests/{guestId}/documents", `/public/guest/guests/${j.id}/documents`, { docType: "RESIDENCE_CARD", contentType: "image/jpeg" })).json;
     await fetch(d2.upload.url.replace(/^https?:\/\/[^/]+/, base), { method: "PUT", headers: d2.upload.headers, body: new Uint8Array([1]) });
     expect((await g("post", "/public/guest/documents/{documentId}/analyze", `/public/guest/documents/${d2.documentId}/analyze`)).json.error.code).toBe("DOCUMENT_UNREADABLE");
     const missing = await g("put", "/public/guest/guests/{guestId}", `/public/guest/guests/${j.id}`, { fullName: "SAMPLE", nationality: "VNM", birthDate: "1999-09-09", docType: "RESIDENCE_CARD", docNumber: "AB0000000CD" });
     expect(missing.json.error.code).toBe("VALIDATION_FAILED");
-    expect((await g("post", "/public/guest/guests", "/public/guest/guests", {})).json.error.code).toBe("GUEST_LIMIT_REACHED");
+    expect((await g("post", "/public/guest/guests", "/public/guest/guests", { consentByProxy: true })).json.error.code).toBe("GUEST_LIMIT_REACHED");
+    // 1.41.0（CR-1028）：从头再来——住址点错了也靠它改；登记完的不行
+    const rs = await g("post", "/public/guest/guests/{guestId}/restart", `/public/guest/guests/${j.id}/restart`, { residesInJapan: false });
+    expect(rs.json.residesInJapan).toBe(false);
+    expect(rs.json.canContinue).toBe(true);
+    expect((await g("post", "/public/guest/guests/{guestId}/restart", `/public/guest/guests/${p.id}/restart`, { residesInJapan: true })).json.error.code).toBe("INVALID_STATUS_TRANSITION");
 
     const end = await g("get", "/public/guest/reservation", "/public/guest/reservation");
     expect(end.json.guests).toHaveLength(2);
+  });
+
+  it("这个网址属于谁（1.36.0）和房东首页（TenantPortal）", async () => {
+    expect((await call("get", "/public/site", "/public/site")).status).toBe(404);
+    await fetch(`${base}/__site`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind: "tenant" }) });
+    expect((await call("get", "/public/site", "/public/site")).json.kind).toBe("tenant");
+    const portal = await call("get", "/public/t/{tenant}/portal", "/public/t/demo/portal");
+    expect(portal.json.properties.length).toBeGreaterThan(0);
+    expect((await call("get", "/public/t/{tenant}/portal", "/public/t/nobody/portal")).status).toBe(404);
+    await fetch(`${base}/__reset`, { method: "POST" });
+  });
+
+  it("住客 OTP（1.34.0）：enroll、confirm、passcode 的形状；错码 422、没 enroll 409", async () => {
+    await fetch(`${base}/__guest-otp`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ available: true }) });
+    const tok = (await call("post", "/public/p/{property}/match", "/public/p/demo/match", { body: { checkInDate: today, phoneLast4: "1234", room: "101" } })).json.token as string;
+    const g = (method: string, specPath: string, url: string, body?: unknown) => call(method, specPath, url, { token: tok, body });
+    expect((await g("post", "/public/guest/reservation/otp/confirm", "/public/guest/reservation/otp/confirm", { code: "000000" })).json.error.code).toBe("OTP_NOT_STARTED");
+    const uri = (await g("post", "/public/guest/reservation/otp/enroll", "/public/guest/reservation/otp/enroll")).json.otpauthUri as string;
+    const secret = new URL(uri).searchParams.get("secret")!;
+    const code = totp(secret, Date.now());
+    const wrong = String((Number(code) + 500_000) % 1_000_000).padStart(6, "0");
+    expect((await g("post", "/public/guest/reservation/otp/confirm", "/public/guest/reservation/otp/confirm", { code: wrong })).json.error.code).toBe("OTP_CODE_MISMATCH");
+    const ok = await g("post", "/public/guest/reservation/otp/confirm", "/public/guest/reservation/otp/confirm", { code });
+    expect(ok.json.doorMethod).toBe("OTP");
+    const pc = await g("get", "/public/guest/reservation/passcode", "/public/guest/reservation/passcode");
+    expect(pc.json.otp).toMatchObject({ available: true, enrolled: true, needsReenroll: false });
+    expect((await g("post", "/public/guest/reservation/otp/enroll", "/public/guest/reservation/otp/enroll")).json.error.code).toBe("OTP_ALREADY_ENROLLED");
+    await fetch(`${base}/__reset`, { method: "POST" });
   });
 
   it("令牌无效 → 401", async () => {

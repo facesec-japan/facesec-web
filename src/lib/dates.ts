@@ -35,7 +35,7 @@ export function formatTimestamp(ts: string, langTag: string, timeZone?: string):
   const t = new Date(ts);
   if (Number.isNaN(t.getTime())) return ts;
   try {
-    return new Intl.DateTimeFormat(langTag, { month: "short", day: "numeric", weekday: "short", hour: "2-digit", minute: "2-digit", timeZone }).format(t);
+    return new Intl.DateTimeFormat(langTag, { month: "short", day: "numeric", weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone }).format(t);
   } catch {
     return t.toLocaleString(langTag);
   }

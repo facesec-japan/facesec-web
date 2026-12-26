@@ -2,7 +2,7 @@
 openapi: 3.1.0
 info:
   title: FaceSec Platform API
-  version: 1.25.0
+  version: 1.56.0
   summary: 无人值守门店与民宿平台的全部接口（公开、B 端、管理、平台、设备、回调）。
   description: |
     契约正本。分组文件（public / host / admin / platform / device / webhooks）由 scripts/bundle.mjs 合并成 dist/openapi.yaml。
@@ -18,7 +18,7 @@ info:
     - 账户只读（租户逾期过宽限）：管理 API 和 B 端 API 的 GET 照常，其他方法返回 TENANT_READ_ONLY，标了 x-allowed-when-read-only 的除外（看账单、付费、导出，以及停用员工、撤销权益、解除清洁人员、退款、开门、手动确认住客这类止损操作）。顾客和住客不受影响。
     - 店长、店员只能看和改负责的门店：标了 x-store-scoped 的接口按令牌里的门店过滤，越界的 id 一律 NOT_FOUND。
     - 不分页的小列表标 x-unpaginated 和 x-max-items（上限）；其余列表一律 cursor 分页。
-    - 通用错误（任何接口都可能返回，不在每个接口重复写）：VALIDATION_FAILED、AUTH_REQUIRED、AUTH_INVALID、PERMISSION_DENIED、NOT_FOUND、CONFLICT（并发修改冲突）、RATE_LIMITED、INTERNAL_ERROR、UPSTREAM_UNAVAILABLE；员工接口另有 STAFF_DISABLED、TENANT_SUSPENDED、TENANT_READ_ONLY、MODULE_DISABLED、REAUTH_REQUIRED；住客接口另有 GUEST_TOKEN_EXPIRED；设备接口另有 DEVICE_SIGNATURE_INVALID、DEVICE_CLOCK_SKEW、DEVICE_REQUEST_REPLAYED、DEVICE_REVOKED；带幂等键的接口另有 IDEMPOTENCY_KEY_REUSED、IDEMPOTENCY_IN_PROGRESS。
+    - 通用错误（任何接口都可能返回，不在每个接口重复写）：VALIDATION_FAILED、AUTH_REQUIRED、AUTH_INVALID、PERMISSION_DENIED、NOT_FOUND、CONFLICT（并发修改冲突）、RATE_LIMITED、INTERNAL_ERROR、UPSTREAM_UNAVAILABLE；员工接口另有 STAFF_DISABLED、TENANT_SUSPENDED、TENANT_READ_ONLY、MODULE_DISABLED、REAUTH_REQUIRED、TENANT_CHANGED（1.54.0，带了 X-Expected-Tenant 时）；住客接口另有 GUEST_TOKEN_EXPIRED；设备接口另有 DEVICE_SIGNATURE_INVALID、DEVICE_CLOCK_SKEW、DEVICE_REQUEST_REPLAYED、DEVICE_REVOKED；带幂等键的接口另有 IDEMPOTENCY_KEY_REUSED、IDEMPOTENCY_IN_PROGRESS。
     - 4xx/5xx 的状态码由 scripts/bundle.mjs 按规则补进合并后的规格（有鉴权 → 401；员工、平台接口 → 403；有路径参数 → 404；有请求体或参数 → 400；有幂等键 → 409；所有接口 → 429、500），分组文件里只写接口特有的。
     - 回调接口（/webhooks）不补 404：路径里的租户、provider、hookKey 对不上一律按验签失败回 401，不区分原因。
     - 每个响应都带 X-Request-Id 头（和错误里的 requestId 相同），排查问题时提供。
@@ -153,6 +153,57 @@ paths:
       security: []
       parameters:
         - $ref: "#/components/parameters/TenantSlug"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/manifest+json:
+              schema:
+                $ref: "#/components/schemas/WebManifest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /public/site:
+    get:
+      tags:
+        - public-store
+      operationId: getPublicSite
+      summary: 这个网址属于谁（按访问的域名认租户，域9；1.36.0）
+      description: |
+        规矩见 hub `01-设计/按访问的域名认租户_域9规矩_v0.1.md`。平台按**用户实际访问的主机名**（边缘转来的，api 不信客户端自己带的 Host）判断：
+        - 主机名是**房东的域名、而且状态 ACTIVE** → `kind: tenant`，带这个租户的 slug、名称；`homePath: "/"`。
+        - 主机名是平台的公开面（`app.`，含 dev、staging 的那个）→ `kind: platform`，没有 `tenant`；页面照路径（`/t/{tenant}`、`/p/{property}`）走。
+        - 别的主机名（没登记、没生效、停用、解绑）→ 404。
+        住客页、房东首页一进来先调这个；**页面里不判断自己在哪个主机名上**。服务端实现 1 月第一周（T1）；**在那之前这个接口回 404，页面拿不到就当 `kind: platform`**，照路径走。
+      security: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicSite"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /public/site/manifest.json:
+    get:
+      tags:
+        - public-store
+      operationId: getPublicSiteManifest
+      summary: 按访问的域名出的 PWA manifest（房东域名下是这个租户的，平台网址下是平台默认的；1.36.0）
+      description: 和 `/public/t/{tenant}/manifest.json` 同一个形状；`start_url`、`scope`、图标都是相对路径（域9 规矩第 4 节第 6 条）。
+      security: []
       responses:
         "200":
           description: OK
@@ -1317,11 +1368,10 @@ paths:
           application/json:
             schema:
               type: object
-              required:
-                - checkInDate
               properties:
                 checkInDate:
                   $ref: "#/components/schemas/LocalDate"
+                  description: 没带 linkToken 时必填（缺了 400 VALIDATION_FAILED，checkInDate required_without_link）；带了 linkToken 可以不填，填了就要对（1.41.0，CR-20261224-0044）
                 phoneLast4:
                   type: string
                   pattern: ^[0-9]{4}$
@@ -1340,7 +1390,8 @@ paths:
                   maxLength: 60
                   description: 代表者姓名（去掉空格、全半角、大小写后比；1.1.0）
               description: |
-                phoneLast4、confirmationCode、leadGuestName 至少一个。按“物件 + 房间（给了就限定）+ checkInDate”找没取消的预约，再用 phoneLast4 或 leadGuestName 筛：
+                phoneLast4、confirmationCode、leadGuestName 至少一个。带 linkToken 时令牌直接定位预约，checkInDate 可以不填（填了不对照样计入 5 次）。
+                没带 linkToken：按“物件 + 房间（给了就限定）+ checkInDate”找没取消的预约，再用 phoneLast4 或 leadGuestName 筛：
                 正好 1 个 → 200；多个 → 422 GUEST_MATCH_NEEDS_CODE（住客页再要确认码）；带了确认码仍不是 1 个 → GUEST_MATCH_NOT_FOUND。
                 只有“定位到一个预约、但第二个条件不对”才计入该预约的 5 次
       responses:
@@ -1401,7 +1452,10 @@ paths:
       tags:
         - public-guest
       operationId: updateGuestReservation
-      summary: 主住客确认入住人数和语言；同意住客登记的同意书
+      summary: 主住客选语言；同意住客登记的同意书（人数 1.41.0 起住客不能改）
+      description: |
+        **人数和入住退房时间只认预约**（老板 12/24 12:46，CR-20261224-1247）：住客页不出选人数，只显示 `GuestReservation.guestCount`。
+        `guestCount` 1.41.0 起作废：服务端忽略（记一行 warn，旧页面不报错），住客页上了新版以后下一版从契约里去掉、再带就 400。
       security:
         - guestAuth: []
       requestBody:
@@ -1415,6 +1469,8 @@ paths:
                   type: integer
                   minimum: 1
                   maximum: 20
+                  deprecated: true
+                  description: 1.41.0 起作废，服务端忽略（CR-20261224-1247）
                 language:
                   $ref: "#/components/schemas/Lang"
                 consentVersion:
@@ -1476,6 +1532,85 @@ paths:
           $ref: "#/components/responses/ServiceUnavailable"
       x-error-codes:
         - INVALID_STATUS_TRANSITION
+  /public/guest/reservation/otp/enroll:
+    post:
+      tags:
+        - public-guest
+      operationId: enrollGuestOtp
+      summary: 住客开始登记 OTP：生成待确认密钥，回 otpauth 链接（1.34.0，CR-20261222-1212，住8）
+      description: |
+        每次生成新的**待确认**密钥（160 bit），盖掉没确认的；10 分钟没 confirm 作废。每笔预约 1 小时最多 10 次（超了 429 RATE_LIMITED）。
+        已登记且 needsReenroll=false → 409 OTP_ALREADY_ENROLLED；otp.available=false → 422 OTP_NOT_AVAILABLE；预约已取消、已退房 → 422 INVALID_STATUS_TRANSITION。
+      security:
+        - guestAuth: []
+      responses:
+        "200":
+          description: OK（回包带 Cache-Control no-store）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GuestOtpEnrollment"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+      x-error-codes:
+        - OTP_ALREADY_ENROLLED
+        - OTP_NOT_AVAILABLE
+        - INVALID_STATUS_TRANSITION
+        - RATE_LIMITED
+  /public/guest/reservation/otp/confirm:
+    post:
+      tags:
+        - public-guest
+      operationId: confirmGuestOtp
+      summary: 住客输验证器 App 上的 6 位数确认 OTP（1.34.0，CR-20261222-1212，住8）
+      description: |
+        平台按 RFC 6238 验（前后各 1 步）。对了：预约改成 OTP，原来的固定码作废，给相关终端（物件公共入口＋这个房间）推 OTP，时段和住客码一样。
+        错 → 422 OTP_CODE_MISMATCH；没 enroll 或待确认已过 10 分钟 → 409 OTP_NOT_STARTED；同一个待确认密钥错 5 次 → 429 RATE_LIMITED（要重新 enroll）。
+      security:
+        - guestAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GuestOtpConfirmInput"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GuestPasscode"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+      x-error-codes:
+        - OTP_NOT_STARTED
+        - OTP_CODE_MISMATCH
+        - OTP_NOT_AVAILABLE
+        - INVALID_STATUS_TRANSITION
+        - RATE_LIMITED
   /public/guest/reservation/passcode:
     get:
       tags:
@@ -1525,6 +1660,13 @@ paths:
                   description: 在日本有住址 → 驾照、个人编号卡正面或在留卡（图像比对后删除）；否则护照（存复印件）
                 terminalLanguage:
                   $ref: "#/components/schemas/TerminalLanguage"
+                consentByProxy:
+                  type: boolean
+                  default: false
+                  description: |
+                    1.42.0（CR-20261224-1702，发22）。这个会话名下**现在没有本人**（它加的、非代勾、还在的住客）→ 这位就是本人，必须 false，
+                    而且这个会话要已经同意现行同意书，否则 422 CONSENT_REQUIRED {version}。已经有本人 → 这位是替别人登记，必须 true
+                    （页面 G4 勾了「本人の同意を得た」才送），没送 → 422 CONSENT_REQUIRED {version, byProxy: true}，页面出 G4。
       responses:
         "201":
           description: OK
@@ -1537,7 +1679,7 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
         "422":
-          description: GUEST_LIMIT_REACHED、CONSENT_REQUIRED
+          description: GUEST_LIMIT_REACHED、CONSENT_REQUIRED（params.byProxy=true＝要先勾 G4）
           content:
             application/json:
               schema:
@@ -1571,6 +1713,123 @@ paths:
                 - $ref: "#/components/schemas/GuestRegistryFields"
                 - $ref: "#/components/schemas/RenterFields"
               description: 预约 kind=ROOM（会议室租客）时用 RenterFields
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Guest"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /public/guest/guests/{guestId}/restart:
+    post:
+      tags:
+        - public-guest
+      operationId: restartGuest
+      summary: 住客「最初からやり直す」：清掉这位住客做到一半的东西，从头再来（1.41.0，CR-20261224-1028）
+      description: |
+        住客令牌，这笔预约的住客（不是的 404）。删证件图（REPLACED）、识别草稿、确认过的名簿、`editedFields`、`docType`，
+        `status` 回 NOT_STARTED，`residesInJapan` 换成请求里的（住址点错了也靠这个改），这位住客归这个会话。
+        **不清**：比对次数、`faceMatch`（两次没过的锁不能靠重来绕过）、`isPrimary`。不给人看以前填的任何东西。
+        登记完（ONLINE_DONE、MANUALLY_VERIFIED、ARRIVED）、`faceMatch=FAILED`、预约已取消或已退房 → 422 INVALID_STATUS_TRANSITION {from}；
+        这些走房东那边的 `POST /admin/guests/{guestId}/reset`。同一位住客 1 小时 5 次（429）。审计 `guest.restart`（不记姓名和证件内容）。
+        别的会话建的住客要不要只许带 linkToken 进来的会话重来：T11 定（见 CR）。
+      security:
+        - guestAuth: []
+      parameters:
+        - name: guestId
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/Id"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                - residesInJapan
+              properties:
+                residesInJapan:
+                  type: boolean
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Guest"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /public/guest/guests/{guestId}/face-consent:
+    put:
+      tags:
+        - public-guest
+      operationId: setGuestFaceConsent
+      summary: 同意或撤回把脸登记到终端（G8b；1.41.0，CR-20261224-0047）
+      description: |
+        住客令牌；guestId 要属于令牌那笔预约，不是的回 404（不说有这个人）。同一笔预约的人能替别人操作：撤回直接生效；同意按 G8b 页面要本人同意，平台照记。
+        版本不是当前的 → 422 CONSENT_REQUIRED {version}。审计 guest.face_consent／guest.face_withdraw（带 byGuestId＝令牌是谁的）；同意、撤回记录和住客资料一样留（名簿 3 年）。
+        GUEST_FACE_CONSENT_REQUIRED 开着时：开门方式是 FACE 的预约，线上登记完成时还有人没同意、或有人撤回 → 平台把预约改成 PASSCODE（发 reservation.door_method_changed）。撤回时终端上的脸删掉；G2 证件比对的自拍照 G2 的期限，不跟着删。
+      security:
+        - guestAuth: []
+      parameters:
+        - name: guestId
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/Id"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: object
+                  additionalProperties: false
+                  required:
+                    - consent
+                    - version
+                  properties:
+                    consent:
+                      const: true
+                    version:
+                      type: string
+                      maxLength: 16
+                - type: object
+                  additionalProperties: false
+                  required:
+                    - consent
+                  properties:
+                    consent:
+                      const: false
       responses:
         "200":
           description: OK
@@ -2271,6 +2530,9 @@ components:
         1.7.0（CR-20261203-1420）：代租户时同时带 `X-Acting-Reason: <理由>`（UTF-8 后 percent-encoding，即 encodeURIComponent；解码后 4–200 字），
         写进这次请求产生的每条审计（AuditLogEntry.actingReason）；代租户的读操作也按路径记一条 `acting.read` 审计（同一员工、租户、理由、路径 10 分钟内一条）。
         过渡期（到 staging 启用 WAF 前）缺或不合格只在审计里记 null；之后 /admin/*、/host/* 代租户缺或不合格 → 400 VALIDATION_FAILED（fields 的 path 为 `X-Acting-Reason`）。
+        **1.54.0（CR-20261225-0905）`X-Expected-Tenant: <tenantId>`**（可以不带）：页面上写着的那一家。租户员工调 /admin/*、/host/* 时带了、又和令牌里的租户不一样 →
+        409 TENANT_CHANGED，什么都不做、不进审计（读也一样），回答里不带现在是哪一家；值不是 UUID → 400 VALIDATION_FAILED（path `X-Expected-Tenant`）。
+        不核：GET /admin/me、POST /admin/me/current-tenant、POST /admin/invitations/accept（本来就在换），平台员工代租户（看 X-Acting-Tenant）。没带的照旧。
     connectAuth:
       type: http
       scheme: bearer
@@ -2959,9 +3221,67 @@ components:
         legalInfo:
           type: string
           description: 法人信息（特定商取引法表示等），租户编辑
+        operator:
+          description: 运营者＝房东（法1，1.41.0）。公开面、住客同意页写「运营者」用它；没登记事業者情報时为 null
+          oneOf:
+            - $ref: "#/components/schemas/PublicOperator"
+            - type: "null"
         footer:
           type: string
           const: Tech service by FaceSec
+    PublicOperator:
+      type: object
+      required:
+        - name
+      description: 公开的运营者信息（法1）。个人（INDIVIDUAL）不回 address（默认，律师可改）
+      properties:
+        name:
+          type: string
+        entityType:
+          type:
+            - string
+            - "null"
+          enum:
+            - CORPORATION
+            - INDIVIDUAL
+            - null
+        representative:
+          type:
+            - string
+            - "null"
+        address:
+          type:
+            - string
+            - "null"
+          description: 一行的地址；个人为 null
+        phone:
+          type:
+            - string
+            - "null"
+        email:
+          type:
+            - string
+            - "null"
+        complaintContact:
+          oneOf:
+            - type: object
+              required:
+                - phone
+              properties:
+                name:
+                  type: string
+                phone:
+                  type: string
+                email:
+                  type: string
+                hours:
+                  type: string
+            - type: "null"
+        privacyPolicyUrl:
+          type:
+            - string
+            - "null"
+          format: uri
     PublicStore:
       type: object
       required:
@@ -3666,6 +3986,11 @@ components:
               description: true 时页面必须写明有分贝监测设备
             hasElectricLock:
               type: boolean
+            permit:
+              description: 届出／许可番号（法2，1.41.0）。holderName 为 null 时已换成运营者名；没登记为 null
+              oneOf:
+                - $ref: "#/components/schemas/LodgingPermit"
+                - type: "null"
             photoUrls:
               type: array
               description: 旧字段（= photos 的 url，同顺序），保留到 T7 改完；新页面用 photos
@@ -3733,7 +4058,50 @@ components:
       additionalProperties: false
       properties:
         method:
-          $ref: "#/components/schemas/DoorMethod"
+          type: string
+          enum:
+            - FACE
+            - PASSCODE
+          description: 只能选刷脸或密码；OTP 只能走 `/public/guest/reservation/otp/confirm`（避免「OTP 但没登记」）。OTP 的预约改成这两种：平台先作废终端上的 OTP（1.34.0）
+    GuestOtpState:
+      type: object
+      additionalProperties: false
+      required:
+        - available
+        - enrolled
+        - needsReenroll
+      description: 住客 OTP 开门的状态（1.34.0，CR-20261222-1212）。开关 `GUEST_OTP_ENABLED` 关着时 available=false，其余 false
+      properties:
+        available:
+          type: boolean
+          description: 物件开了住客 OTP、而且住客页显示密码的开关开着（G1、G2 复测前一律 false）
+        enrolled:
+          type: boolean
+          description: 这笔预约已登记 OTP（confirm 过）
+        needsReenroll:
+          type: boolean
+          description: 换了或加了终端、平台已经没有密钥可推时 true；住客页提示重新登记。为 true 时 enroll 不回 409
+    GuestOtpEnrollment:
+      type: object
+      additionalProperties: false
+      required:
+        - otpauthUri
+      properties:
+        otpauthUri:
+          type: string
+          pattern: ^otpauth://totp/
+          description: |
+            `otpauth://totp/<物件名>:<预约短号>?secret=<Base32>&issuer=<物件名或 FaceSec>&digits=6&period=30`（标签、issuer 按 Key URI 格式 URL 编码）。
+            **只在 enroll 回这一次**，没有 GET；不含住客姓名。回包带 `Cache-Control: no-store`，平台日志、审计都不记。
+    GuestOtpConfirmInput:
+      type: object
+      additionalProperties: false
+      required:
+        - code
+      properties:
+        code:
+          type: string
+          pattern: ^[0-9]{6}$
     GuestPasscode:
       type: object
       required:
@@ -3768,6 +4136,9 @@ components:
             - string
             - "null"
           format: date-time
+        otp:
+          $ref: "#/components/schemas/GuestOtpState"
+          description: 1.34.0 起；平台实现（T4，1/4 后）上线前可能没有这个字段，客户端没有时当 available=false
     GuestReservation:
       type: object
       required:
@@ -3823,12 +4194,16 @@ components:
           type:
             - integer
             - "null"
+          description: |
+            预约人数（房东、日历、导入、录入链接定的；住客不能改，CR-20261224-1247）。页面写「ご予約人数：N名」。
+            null＝预约里没有人数（Airbnb 日历读进来的常这样）：照样能登记、不设上限，但「全员登记完」要等房东填了人数才算。
         doorMethod:
           $ref: "#/components/schemas/DoorMethod"
         language:
           $ref: "#/components/schemas/Lang"
         consentRequired:
           type: boolean
+          description: 1.42.0 起按**这个会话（这台手机）**算：这个会话还没同意现行版本的同意书（CR-20261224-1702）。以前是整笔预约。换版以后又是 true；已登记完的住客不回头要求
         checkInGuide:
           type: string
           description: 入住须知（到场 Check-in 指引）
@@ -3991,6 +4366,60 @@ components:
             - string
             - "null"
           format: date-time
+        faceConsent:
+          oneOf:
+            - $ref: "#/components/schemas/GuestFaceConsent"
+            - type: "null"
+          description: 把脸登记到终端的同意（G8b，1.41.0，CR-20261224-0047）。null＝没同意过（老数据也是 null）。和 G2（证件比对）分开
+        consent:
+          description: |
+            1.42.0（CR-20261224-1702）。这位住客的同意书（G2）是谁、什么时候同意的。**只在后台、房东接口里回**，住客接口不回。
+            byProxy：false＝本人勾的，true＝同住的人代勾（勾了「本人の同意を得た」），null＝不知道（1.42.0 以前的老数据，从预约那条补的）。
+          oneOf:
+            - type: object
+              required:
+                - version
+                - consentedAt
+                - byProxy
+              properties:
+                version:
+                  type: string
+                consentedAt:
+                  $ref: "#/components/schemas/Timestamp"
+                byProxy:
+                  type:
+                    - boolean
+                    - "null"
+            - type: "null"
+        canContinue:
+          type: boolean
+          description: |
+            1.41.0（CR-20261224-1028）。只在住客接口里回（后台不回）。这个会话能不能接着往下做：这个会话建的，
+            或者还没留下个人信息、会被这个会话接过来的。false 的住客页面不放进相机。
+        canRestart:
+          type: boolean
+          description: |
+            1.41.0（CR-20261224-1028）。只在住客接口里回。能不能「最初からやり直す」（`POST …/restart`）：
+            没登记完、`faceMatch` 不是 FAILED。两个都 false（登记完、比对两次没过）照旧写「请联系运营方」。
+    GuestFaceConsent:
+      type: object
+      required:
+        - version
+        - at
+        - withdrawnAt
+      properties:
+        version:
+          type: string
+          description: 同意书版本（GUEST_FACE_CONSENT_VERSION）
+        at:
+          type: string
+          format: date-time
+        withdrawnAt:
+          type:
+            - string
+            - "null"
+          format: date-time
+          description: 撤回了＝不再推脸；终端上的脸删掉
     DocAnalysis:
       type: object
       required:
@@ -4006,7 +4435,7 @@ components:
           $ref: "#/components/schemas/DocType"
         issues:
           type: array
-          description: 质量问题，非空时让住客重拍
+          description: 质量问题，非空时让住客重拍。OCCLUDED：手指或东西挡住了人像、证件号码或护照底部机读区
           items:
             type: string
             enum:
@@ -4018,6 +4447,7 @@ components:
               - WRONG_SIDE
               - WRONG_TYPE
               - LOW_RESOLUTION
+              - OCCLUDED
         fields:
           $ref: "#/components/schemas/GuestRegistryFieldsDraft"
         agreement:
@@ -4057,6 +4487,41 @@ components:
           maximum: 100
         guest:
           $ref: "#/components/schemas/Guest"
+    PublicSite:
+      type: object
+      additionalProperties: false
+      required:
+        - kind
+        - homePath
+        - managementLoginUrl
+      description: 这个网址属于谁（1.36.0，域9）
+      properties:
+        kind:
+          type: string
+          enum:
+            - platform
+            - tenant
+          description: platform＝平台公开面（照路径认租户）；tenant＝房东自己的域名
+        tenant:
+          type: object
+          additionalProperties: false
+          required:
+            - slug
+            - name
+          description: kind=tenant 时才有。品牌、物件一览照旧调 `/public/t/{slug}/portal`
+          properties:
+            slug:
+              $ref: "#/components/schemas/Slug"
+            name:
+              type: string
+              description: 运营者（房东）的显示名
+        homePath:
+          type: string
+          description: 房东首页的路径：kind=tenant 是 "/"；kind=platform 是 "/"（平台首页，页面再按路径走）
+        managementLoginUrl:
+          type: string
+          format: uri
+          description: 「管理者ログイン」链到的地址（`host.` 那个环境的，绝对地址；域4：房东域名上不放登录）
     TenantPortal:
       type: object
       required:
@@ -4129,4 +4594,56 @@ components:
       enum:
         - FACE
         - PASSCODE
-      description: 开门方式（1.19.0，T4，ISSUE-20261216-1045 住3）：FACE＝刷脸；PASSCODE＝密码（有住客网上登记通过就发码，推到物件公共入口＋这个房间的终端）
+        - OTP
+      description: |
+        开门方式（1.19.0，T4，ISSUE-20261216-1045 住3）：FACE＝刷脸；PASSCODE＝密码（有住客网上登记通过就发码，推到物件公共入口＋这个房间的终端）；
+        OTP＝住客手机上的验证器 App 出的 6 位数（1.34.0，CR-20261222-1212，住8；RFC 6238、SHA-1、30 秒），只能经 `POST /public/guest/reservation/otp/confirm` 变成 OTP。
+        客户端遇到不认识的值照刷脸显示。
+    LodgingPermit:
+      type: object
+      additionalProperties: false
+      required:
+        - kind
+        - number
+      description: 物件的届出／许可（法2，1.41.0）。公开面物件页、终端待机页按这个显示
+      properties:
+        kind:
+          type: string
+          enum:
+            - MINPAKU_NOTIFICATION
+            - RYOKAN_PERMIT
+            - TOKKU_MINPAKU
+          description: MINPAKU_NOTIFICATION＝住宅宿泊事業 届出；RYOKAN_PERMIT＝旅館業 許可；TOKKU_MINPAKU＝国家戦略特区 認定
+        number:
+          type: string
+          minLength: 1
+          maxLength: 40
+          description: 届出番号／許可番号（原样）
+        issuedOn:
+          oneOf:
+            - $ref: "#/components/schemas/LocalDate"
+            - type: "null"
+          description: 届出（許可）年月日
+        holderName:
+          type:
+            - string
+            - "null"
+          maxLength: 100
+          description: 届出者。不是租户本人时填；null＝租户的事業者名
+        manager:
+          description: 住宅宿泊管理業者（委托管理时）
+          oneOf:
+            - type: object
+              additionalProperties: false
+              required:
+                - name
+                - registrationNumber
+              properties:
+                name:
+                  type: string
+                  maxLength: 100
+                registrationNumber:
+                  type: string
+                  maxLength: 40
+                  description: 例「国土交通大臣(01)第F00000号」
+            - type: "null"

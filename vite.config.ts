@@ -55,6 +55,6 @@ export default defineConfig({
   },
   test: {
     environment: "jsdom",
-    include: ["src/**/*.test.{ts,tsx}", "mock/**/*.test.{ts,mjs}"],
+    include: ["src/**/*.test.{ts,tsx}", "mock/**/*.test.{ts,mjs}", "scripts/**/*.test.ts"],
   },
 });
