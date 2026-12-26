@@ -132,6 +132,19 @@ test.describe("住客页的分支（ja）", () => {
   test.use({ locale: "ja-JP" });
   const d = dict("ja");
 
+  test("对上预约以后那段按需加载：分块取不到时说一句、能重新打开；取到了照常往下走", async ({ page }) => {
+    let block = true;
+    await page.route(/\/assets\/ReservationFlow-[\w-]+\.js$/, (route) => (block ? route.abort() : route.continue()));
+    await page.goto("/p/demo?room=101");
+    await page.getByLabel(d["guest.match.phoneLast4"]!, { exact: true }).fill("1234");
+    await page.getByRole("button", { name: d["guest.match.submit"] }).click();
+    await expect(page.getByText(d["error.NETWORK_ERROR"]!)).toBeVisible();
+    block = false;
+    await page.getByRole("button", { name: d["common.retry"] }).click();
+    // 重新打开：令牌还在，直接到同意那一步
+    await expect(page.getByLabel(d["guest.setup.consent.agree"]!)).toBeVisible();
+  });
+
   test("同房间同一天多个 → 再要确认码", async ({ page }) => {
     await page.goto("/p/demo?room=102");
     await page.getByLabel(d["guest.match.phoneLast4"]!, { exact: true }).fill("5678");
