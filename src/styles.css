@@ -834,14 +834,16 @@ select:focus-visible {
   font-size: 15px;
 }
 .viewer-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   width: 44px;
   height: 44px;
+  padding: 0;
   border: 0;
   border-radius: 999px;
   background: transparent;
   color: #fff;
-  font-size: 30px;
-  line-height: 1;
   cursor: pointer;
 }
 .viewer-strip {
@@ -883,10 +885,12 @@ select:focus-visible {
   margin-top: -22px;
   border: 0;
   border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
   background: rgba(15, 23, 42, 0.7);
   color: #fff;
-  font-size: 28px;
-  line-height: 1;
   cursor: pointer;
 }
 .viewer-nav.prev {
@@ -898,6 +902,10 @@ select:focus-visible {
 .viewer-nav[aria-disabled="true"] {
   opacity: 0.3;
   cursor: default;
+}
+.viewer-close svg,
+.viewer-nav svg {
+  display: block;
 }
 .viewer-close:focus-visible,
 .viewer-nav:focus-visible {
