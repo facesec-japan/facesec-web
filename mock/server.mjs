@@ -127,11 +127,21 @@ function newState() {
     passcodeDisplay: true, // 部署开关 GUEST_PASSCODE_DISPLAY（POST /__passcode-display 可以改；dev、staging 现在是关的）
     faceConsentRequired: false, // 开关 GUEST_FACE_CONSENT_REQUIRED（1.41.0；POST /__face-consent-required 可以改）：开着时登记完还有人没同意 → 改密码；没全员同意不能改回刷脸
     termsBlocked: false, // 运营者还没同意利用规约（1.41.0 发16）：住客对预约 409 TERMS_VERSION_MISMATCH → E9（POST /__terms-blocked）
+    media: { photos: 3, video: true, broken: [] }, // 相册张数（样例图 3 张轮着用）、有没有视频、哪几张读不出来（POST /__media）
     guestOtp: false, // 住客 OTP（契约 1.34.0，ISSUE-20261213-2135；POST /__guest-otp 可以改）：物件开了、G1/G2 复测过了才 true
   };
 }
 
 let state = newState();
+
+/** 相册：样例图 3 张轮着用（第 4 张起不带说明）；broken 里的那几张给一个读不出来的地址 */
+function mediaPhotos() {
+  return Array.from({ length: state.media.photos }, (_, i) => {
+    const x = MEDIA_PHOTOS[i % MEDIA_PHOTOS.length];
+    const url = state.media.broken.includes(i) ? `${MEDIA}/missing-${i}.jpg` : `${MEDIA}/${x.file}${i >= MEDIA_PHOTOS.length ? `?n=${i}` : ""}`;
+    return { url, ...(i < MEDIA_PHOTOS.length && x.caption ? { caption: x.caption } : {}) };
+  });
+}
 
 function send(res, status, body, headers = {}) {
   res.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", ...headers });
@@ -335,6 +345,10 @@ async function handle(req, res) {
     state = newState();
     return send(res, 204);
   }
+  if (p === "/__media" && req.method === "POST") {
+    state.media = { ...state.media, ...(await readJson(req)) };
+    return send(res, 204);
+  }
   if (p === "/__face-consent-required" && req.method === "POST") {
     state.faceConsentRequired = Boolean((await readJson(req)).enabled);
     return send(res, 204);
@@ -417,9 +431,9 @@ async function handle(req, res) {
         // 1.41.0（法2）届出番号
         permit: { kind: "MINPAKU_NOTIFICATION", number: "M130000000（見本）", issuedOn: null, holderName: null, manager: null },
         // 相册、介绍视频（契约 1.16.0）：合成的样例图（mock/media，不是真的物件），说明按语言
-        photos: MEDIA_PHOTOS.map((x) => ({ url: `${MEDIA}/${x.file}`, ...(x.caption ? { caption: pick(x.caption, lang) } : {}) })),
-        photoUrls: MEDIA_PHOTOS.map((x) => `${MEDIA}/${x.file}`),
-        video: { url: `${MEDIA}/intro.mp4`, posterUrl: `${MEDIA}/poster.jpg`, durationSec: 2 },
+        photos: mediaPhotos().map((x) => ({ url: x.url, ...(x.caption ? { caption: pick(x.caption, lang) } : {}) })),
+        photoUrls: mediaPhotos().map((x) => x.url),
+        video: state.media.video ? { url: `${MEDIA}/intro.mp4`, posterUrl: `${MEDIA}/poster.jpg`, durationSec: 2 } : null,
         airbnbListingUrl: null,
       },
       consent: { version: state.consentVersion, effectiveDate: state.consentVersion, title: pick(TEXT.consentTitle, lang), bodyMarkdown: pick(TEXT.consentBody, lang) },
