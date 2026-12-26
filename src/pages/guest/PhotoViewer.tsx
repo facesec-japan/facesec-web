@@ -63,7 +63,7 @@ export default function PhotoViewer({ photos, alts, start, onClose }: { photos: 
           <span className="visually-hidden">{t("guest.portal.photoPos", { n: index + 1, total })}</span>
         </p>
         <button type="button" className="viewer-close" onClick={() => dlg.current?.close()} aria-label={t("guest.portal.viewerClose")}>
-          <span aria-hidden="true">×</span>
+          <Icon d="M6 6l12 12M18 6L6 18" />
         </button>
       </div>
       <div className="viewer-strip" ref={strip} onScroll={onScroll}>
@@ -77,13 +77,22 @@ export default function PhotoViewer({ photos, alts, start, onClose }: { photos: 
       {total > 1 ? (
         <>
           <button type="button" className="viewer-nav prev" onClick={() => go(at.current - 1)} aria-disabled={index === 0} aria-label={t("guest.portal.viewerPrev")}>
-            <span aria-hidden="true">‹</span>
+            <Icon d="M15 5l-7 7 7 7" />
           </button>
           <button type="button" className="viewer-nav next" onClick={() => go(at.current + 1)} aria-disabled={index === total - 1} aria-label={t("guest.portal.viewerNext")}>
-            <span aria-hidden="true">›</span>
+            <Icon d="M9 5l7 7-7 7" />
           </button>
         </>
       ) : null}
     </dialog>
+  );
+}
+
+/** 「×」「‹」「›」用文字画在圆圈里会偏，换成 SVG（T20 12/26 16:38） */
+function Icon({ d }: { d: string }) {
+  return (
+    <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2.25" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+      <path d={d} />
+    </svg>
   );
 }
