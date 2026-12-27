@@ -971,6 +971,29 @@ test.describe("住客页的分支（ja）", () => {
     await expect(more).toBeFocused();
   });
 
+  test("相册、视频的签名地址过期了（页面开久了）：悄悄再取一次门户换新地址，照常显示；真坏的图只重取一次", async ({ page, request }) => {
+    const fetches = async () => ((await (await request.get("http://localhost:4020/__portal-fetches")).json()) as { count: number }).count;
+    // 第 2 张、视频的地址只有第一次取门户时签的那份过期
+    await request.post("http://localhost:4020/__media", { data: { expire: [1, "video"] } });
+    await page.goto("/p/demo?room=101");
+    const album = page.getByTestId("album");
+    await album.getByRole("region").evaluate((el) => el.scrollTo({ left: el.clientWidth, behavior: "instant" }));
+    await expect.poll(fetches).toBe(2);
+    await expect(album.getByText(d["guest.portal.photoFailed"]!)).toHaveCount(0);
+    await expect(album.locator("img")).toHaveCount(3);
+    await expect.poll(() => album.locator("img").nth(1).evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
+    await expect(page.getByTestId("intro-video").locator("video")).toHaveAttribute("src", /sig=2$/);
+
+    // 真坏的图：再取一次还是坏，就写一句，不再重取
+    await request.post("http://localhost:4020/__reset");
+    await request.post("http://localhost:4020/__media", { data: { broken: [0] } });
+    await page.goto("/p/demo?room=101");
+    await expect(album.getByText(d["guest.portal.photoFailed"]!)).toBeVisible();
+    await expect.poll(fetches).toBe(2);
+    await page.waitForTimeout(800);
+    expect(await fetches()).toBe(2);
+  });
+
   test("物件相册：没有照片时整块不出（物件名在最上面）；读不出来的那张写一句，不挡登记", async ({ page, request }) => {
     await request.post("http://localhost:4020/__media", { data: { photos: 0, video: false } });
     await page.goto("/p/demo");

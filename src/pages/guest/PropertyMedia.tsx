@@ -24,6 +24,18 @@ function useWide(): boolean {
   return wide;
 }
 
+/**
+ * 签名地址过期（读不出来）时请上面再取一次门户。整页 10 分钟最多一次：真坏了的图不会一直重取。
+ * 新地址来了，照片的 key 里有地址，会重新读。
+ */
+const REFRESH_GAP_MS = 10 * 60 * 1000;
+let lastRefresh = -Infinity;
+export function askMediaRefresh(onExpired: (() => void) | undefined) {
+  if (!onExpired || Date.now() - lastRefresh < REFRESH_GAP_MS) return;
+  lastRefresh = Date.now();
+  onExpired();
+}
+
 export function photosOf(property: Property): Photo[] {
   return property.photos ?? (property.photoUrls ?? []).map((url) => ({ url }));
 }
@@ -34,7 +46,7 @@ export function photosOf(property: Property): Photo[] {
  * 第一张马上读，其余到了才读；先留好高度，读的时候页面不跳。没有照片时整块不出。不自动轮播。
  * 旧平台只有 photoUrls 时照样显示。图片不带 Referer（链接里有令牌）。
  */
-export function PropertyPhotos({ property }: { property: Property }) {
+export function PropertyPhotos({ property, onExpired }: { property: Property; onExpired?: () => void }) {
   const { t } = useI18n();
   const photos = photosOf(property);
   const wide = useWide();
@@ -72,13 +84,22 @@ export function PropertyPhotos({ property }: { property: Property }) {
     setIndex(Math.min(total - 1, Math.max(0, Math.round(el.scrollLeft / el.clientWidth))));
   };
   const tile = (i: number, extra?: ReactNode) => (
-    <Tile key={`${i}-${photos[i]!.url}`} photo={photos[i]!} alt={alts[i]!} eager={i === 0} onOpen={() => setOpen(i)} tileRef={(el) => void (tiles.current[i] = el)} extra={extra} />
+    <Tile
+      key={`${i}-${photos[i]!.url}`}
+      photo={photos[i]!}
+      alt={alts[i]!}
+      eager={i === 0}
+      onOpen={() => setOpen(i)}
+      onBroken={() => askMediaRefresh(onExpired)}
+      tileRef={(el) => void (tiles.current[i] = el)}
+      extra={extra}
+    />
   );
 
   const viewer =
     open !== null ? (
       <Suspense fallback={null}>
-        <PhotoViewer photos={photos} alts={alts} start={open} onClose={close} />
+        <PhotoViewer photos={photos} alts={alts} start={open} onClose={close} onBroken={() => askMediaRefresh(onExpired)} />
       </Suspense>
     ) : null;
 
@@ -111,27 +132,52 @@ export function PropertyPhotos({ property }: { property: Property }) {
   );
 }
 
-function Tile({ photo, alt, eager, onOpen, tileRef, extra }: { photo: Photo; alt: string; eager: boolean; onOpen: () => void; tileRef: Ref<HTMLButtonElement>; extra?: ReactNode }) {
+function Tile({
+  photo,
+  alt,
+  eager,
+  onOpen,
+  onBroken,
+  tileRef,
+  extra,
+}: {
+  photo: Photo;
+  alt: string;
+  eager: boolean;
+  onOpen: () => void;
+  onBroken: () => void;
+  tileRef: Ref<HTMLButtonElement>;
+  extra?: ReactNode;
+}) {
   const { t } = useI18n();
   const [failed, setFailed] = useState(false);
   // 读不出来：灰底写一句，不挡下面的「宿泊者登録」
   if (failed) return <div className="album-failed">{t("guest.portal.photoFailed")}</div>;
   return (
     <button type="button" className="album-open" ref={tileRef} onClick={onOpen} aria-haspopup="dialog">
-      <img src={photo.url} alt={alt} loading={eager ? "eager" : "lazy"} referrerPolicy="no-referrer" onError={() => setFailed(true)} />
+      <img
+        src={photo.url}
+        alt={alt}
+        loading={eager ? "eager" : "lazy"}
+        referrerPolicy="no-referrer"
+        onError={() => {
+          setFailed(true);
+          onBroken();
+        }}
+      />
       {extra}
     </button>
   );
 }
 
-export function PropertyVideo({ property }: { property: Property }) {
+export function PropertyVideo({ property, onExpired }: { property: Property; onExpired?: () => void }) {
   const { t } = useI18n();
   const v = property.video;
   if (!v) return null;
   return (
     <div className="intro-video" data-testid="intro-video">
       <h3>{t("guest.portal.video")}</h3>
-      <video controls playsInline preload="metadata" poster={v.posterUrl} src={v.url} aria-label={t("guest.portal.video")}>
+      <video controls playsInline preload="metadata" poster={v.posterUrl} src={v.url} aria-label={t("guest.portal.video")} onError={() => askMediaRefresh(onExpired)}>
         {t("guest.portal.videoUnsupported")}
       </video>
     </div>
