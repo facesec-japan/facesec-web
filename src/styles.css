@@ -46,7 +46,8 @@ h1.title {
 h2 {
   font-size: 1.2rem;
 }
-h3 {
+h3,
+h2.sub-title {
   font-size: 1rem;
   margin-top: 1.2em;
 }
@@ -906,6 +907,10 @@ select:focus-visible {
 .viewer-close svg,
 .viewer-nav svg {
   display: block;
+}
+.viewer-strip:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: -3px;
 }
 .viewer-close:focus-visible,
 .viewer-nav:focus-visible {

@@ -170,13 +170,14 @@ function Tile({
   );
 }
 
-export function PropertyVideo({ property, onExpired }: { property: Property; onExpired?: () => void }) {
+/** below：物件名是 h2（在「ご予約の確認」下面），视频的标题跟着降一级；否则物件名是 h1，这里用 h2（axe heading-order） */
+export function PropertyVideo({ property, onExpired, below = false }: { property: Property; onExpired?: () => void; below?: boolean }) {
   const { t } = useI18n();
   const v = property.video;
   if (!v) return null;
   return (
     <div className="intro-video" data-testid="intro-video">
-      <h3>{t("guest.portal.video")}</h3>
+      {below ? <h3>{t("guest.portal.video")}</h3> : <h2 className="sub-title">{t("guest.portal.video")}</h2>}
       <video controls playsInline preload="metadata" poster={v.posterUrl} src={v.url} aria-label={t("guest.portal.video")} onError={() => askMediaRefresh(onExpired)}>
         {t("guest.portal.videoUnsupported")}
       </video>

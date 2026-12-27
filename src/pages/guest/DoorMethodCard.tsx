@@ -105,7 +105,7 @@ export function DoorMethodCard({
 
   return (
     <section className="door" data-testid="door-method">
-      <h3>{t("guest.door.title")}</h3>
+      <h2 className="sub-title">{t("guest.door.title")}</h2>
       <p className="muted">{t("guest.door.lead")}</p>
       <div className="door-options" role="radiogroup" aria-label={t("guest.door.title")}>
         {options.map((m) => (
