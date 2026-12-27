@@ -592,6 +592,16 @@ test.describe("住客页的分支（ja）", () => {
     await expect(card).toContainText(d["guest.doorTime.open.title"]!);
     await expect(card).toContainText("10:00");
     await shot(page, "ja-9b-door-time-open");
+
+    // 到了时刻，可是密码还没送到终端：蓝的「端末に送っています」；送到了（20 秒取一次）自己换回绿的（T20 1517 18:23）
+    await request.post(`${MOCK}/__door-time`, { data: { phoneLast4: "1234", doorMethod: "PASSCODE", passcodeIssued: false } });
+    await page.reload();
+    await expect(card).toHaveAttribute("data-state", "blocked-sending");
+    await expect(card).toContainText(d["guest.doorTime.sending.title"]!);
+    await shot(page, "ja-9b-door-time-sending");
+    await request.post(`${MOCK}/__door-time`, { data: { phoneLast4: "1234", passcodeIssued: null } });
+    await page.clock.fastForward(21_000);
+    await expect(card).toHaveAttribute("data-state", "open");
   });
 
   test("拍脸分两屏（ISSUE-1521 A2）：说明、黄框、90 天在第一屏；按了「撮影を始める」整屏只剩「‹」、一行字、相机框，矮屏也不用滑；‹ 回第一屏", async ({ page }) => {

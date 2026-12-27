@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { doorTimeOf } from "./DoorTimeCard";
+import { doorBlockOf, doorTimeOf } from "./DoorTimeCard";
 
 const H = 3_600_000;
 const start = Date.parse("2027-01-15T06:00:00Z"); // 15:00 JST
@@ -24,5 +24,21 @@ describe("doorTimeOf（1.75.0 doorOpensAt，ISSUE-1517）", () => {
   it("到了入住时刻：open 到退房；退房以后不出", () => {
     expect(doorTimeOf(r(start), start)).toEqual({ kind: "open", until: iso(end) });
     expect(doorTimeOf(r(start), end)).toBeNull();
+  });
+});
+
+describe("doorBlockOf（时刻到了也开不了的三种，T20 1517 18:23）", () => {
+  it("刷脸：有人同意就能开，没人同意 noFace", () => {
+    expect(doorBlockOf("FACE", 1, null)).toBeNull();
+    expect(doorBlockOf("FACE", 0, null)).toBe("noFace");
+  });
+  it("密码：码的状态没取到先不挡；没送到 sending；送到了能开", () => {
+    expect(doorBlockOf("PASSCODE", 0, null)).toBeNull();
+    expect(doorBlockOf("PASSCODE", 0, { issued: false })).toBe("sending");
+    expect(doorBlockOf("PASSCODE", 0, { issued: true })).toBeNull();
+  });
+  it("认证 App：没设好 noOtp", () => {
+    expect(doorBlockOf("OTP", 0, { issued: false, otp: { enrolled: false } })).toBe("noOtp");
+    expect(doorBlockOf("OTP", 0, { issued: true, otp: { enrolled: true } })).toBeNull();
   });
 });

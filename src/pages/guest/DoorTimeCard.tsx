@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useI18n } from "../../i18n";
+import { useI18n, type MessageKey } from "../../i18n";
 import { formatDateTime } from "../../lib/dates";
 import type { Schemas } from "../../lib/api";
 
@@ -24,6 +24,20 @@ export function doorTimeOf(r: Pick<Schemas["GuestReservation"], "doorOpensAt" | 
   return r.endAt ? { kind: "open", until: r.endAt } : { kind: "early" };
 }
 
+/**
+ * 时刻到了（或房东按了）也开不了的三种（T20 1517 18:23）：
+ * noFace＝刷脸可是没人同意；sending＝密码还没送到终端；noOtp＝认证 App 没设好。还没到时刻的那张不管这些
+ */
+export type DoorBlock = "noFace" | "sending" | "noOtp" | null;
+
+export function doorBlockOf(method: "FACE" | "PASSCODE" | "OTP", faceConsented: number, door: { issued: boolean; otp?: { enrolled?: boolean } | null } | null): DoorBlock {
+  if (method === "FACE") return faceConsented > 0 ? null : "noFace";
+  // 码的状态还没取到：先不挡
+  if (!door) return null;
+  if (method === "PASSCODE") return door.issued ? null : "sending";
+  return door.otp?.enrolled ? null : "noOtp";
+}
+
 /** 房东按了以后，住客这一页一分钟内自己变（T20 1517 B3）：还没到时刻时每分钟悄悄取一次预约 */
 export const DOOR_TIME_POLL_MS = 60_000;
 
@@ -36,12 +50,15 @@ export function DoorTimeCard({
   timeZone,
   phone,
   onPoll,
+  blocked = null,
 }: {
   reservation: Schemas["GuestReservation"];
   timeZone: string;
   phone: string | null;
   /** 悄悄重取预约（取不到就算了） */
   onPoll: () => void;
+  /** 时刻到了也开不了（开门方式那边的状态） */
+  blocked?: DoorBlock;
 }) {
   const { t, tag } = useI18n();
   const [now, setNow] = useState(() => Date.now());
@@ -79,6 +96,21 @@ export function DoorTimeCard({
               {t("guest.doorTime.call")}
             </a>
           ) : null}
+        </div>
+      </div>
+    );
+  }
+  if (blocked) {
+    // ② 送着：蓝；①③ 还没法开：橙
+    const sending = blocked === "sending";
+    return (
+      <div className={`door-time ${sending ? "info" : "warn"}`} data-testid="door-time" data-state={`blocked-${blocked}`} role="status">
+        <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          {sending ? <path d="M21 12a9 9 0 1 1-3-6.7M21 4v5h-5" /> : <path d="M12 8v5M12 16.5h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" />}
+        </svg>
+        <div>
+          <strong>{t(sending ? "guest.doorTime.sending.title" : "guest.doorTime.blocked.title")}</strong>
+          <p>{t(`guest.doorTime.${blocked}.body` as MessageKey)}</p>
         </div>
       </div>
     );
