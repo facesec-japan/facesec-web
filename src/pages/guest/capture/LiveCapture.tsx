@@ -133,6 +133,8 @@ export function LiveCapture({
   const [hint, setHint] = useState<{ hint: Hint; zone: Zone | null }>({ hint: "fitFrame", zone: null });
   const [serverHint, setServerHint] = useState<MessageKey | null>(null);
   const [checking, setChecking] = useState(false);
+  // 拍到那一下框闪一次绿（T20 1521 A1）
+  const [flash, setFlash] = useState(false);
   const [debug] = useState(debugEnabled);
   // 开发者模式：一开始就出快门（默认不自动拍）
   const [manual, setManual] = useState(debug);
@@ -182,6 +184,14 @@ export function LiveCapture({
       busy.current = true;
       setChecking(true);
       setServerHint(null);
+      // 人盯着证件看，不一定看得到字：框闪绿，能震的手机震一下（iPhone 没有 vibrate，就不震）
+      setFlash(true);
+      window.setTimeout(() => setFlash(false), 600);
+      try {
+        navigator.vibrate?.(60);
+      } catch {
+        /* 有的浏览器不让震，算了 */
+      }
       if (!useBest || !best.has) grab(bestCanvas, shotCrop(g, lastQuadVideo, v.videoWidth, v.videoHeight));
       const blob = await new Promise<Blob | null>((r) => bestCanvas.toBlob(r, "image/jpeg", 0.92));
       bestCanvas.width = 0;
@@ -317,11 +327,15 @@ export function LiveCapture({
 
   return (
     <div className="live-capture">
+      {/* 相机框正上方固定一行：会自动拍；快门出来以后换成第二句（T20 民宿_老板1227下午三件 A1，ISSUE-1521） */}
+      <p className="live-lead" data-testid="live-lead">
+        {t(manual ? "guest.capture.lead.manual" : "guest.capture.lead.auto")}
+      </p>
       <div className="live-box" ref={boxRef} data-testid="live-capture">
         <video ref={videoRef} playsInline muted autoPlay />
         {view ? (
           <div
-            className={`live-frame${hint.hint === "ok" || checking ? " good" : ""}`}
+            className={`live-frame${hint.hint === "ok" || checking ? " good" : ""}${flash ? " flash" : ""}`}
             style={{ left: view.x, top: view.y, width: view.w, height: view.h }}
             aria-hidden="true"
           />

@@ -4,8 +4,9 @@ import { d, fake, toPassportStep } from "./live-helpers";
 // 拍得好：对准、拿稳就自动拍，识别过了直接到确认字段（ISSUE-20261210-1520）
 test.use(fake("doc-ok.mjpeg"));
 
-test("实时取景：自动拍 → 确认字段", async ({ page }) => {
+test("实时取景：自动拍 → 确认字段；框上面一直写着会自动拍（ISSUE-1521）", async ({ page }) => {
   await toPassportStep(page);
+  await expect(page.getByTestId("live-lead")).toHaveText(d["guest.capture.lead.auto"]!);
   await page.screenshot({ path: "test-results/screens/ja-live-capture.png", fullPage: true });
   await expect(page.getByRole("heading", { name: d["guest.fields.title"] })).toBeVisible({ timeout: 20_000 });
 });
@@ -19,6 +20,8 @@ test("实时取景：轻微问题（反光）之后不再自动拍，出快门�
   await expect(page.getByTestId("live-hint")).toHaveText(d["guest.doc.issue.GLARE"]!, { timeout: 20_000 });
   const shutter = page.getByRole("button", { name: d["guest.capture.shutter"] });
   await expect(shutter).toBeVisible();
+  // 快门出来以后，框上面那一行换成「押してください」（ISSUE-1521）
+  await expect(page.getByTestId("live-lead")).toHaveText(d["guest.capture.lead.manual"]!);
   // 画面一直合格，也不再自动拍
   await page.waitForTimeout(3000);
   expect(analyzes).toBe(1);
