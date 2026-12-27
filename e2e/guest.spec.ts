@@ -545,6 +545,55 @@ test.describe("住客页的分支（ja）", () => {
     await expect(page.getByTestId("desktop-notice")).toHaveCount(0);
   });
 
+  test("G9b：门从几点能开（1.75.0 doorOpensAt）——没到写时刻和打电话；房东按了以后一分钟内自己变「今から」；到了写到几点", async ({ page, request }) => {
+    const MOCK = "http://localhost:4020";
+    const at = (ms: number) => new Date(Date.now() + ms).toISOString();
+    const H = 3_600_000;
+    await page.goto("/p/demo?room=101");
+    await page.getByLabel(d["guest.match.phoneLast4"]!, { exact: true }).fill("1234");
+    await page.getByRole("button", { name: d["guest.match.submit"] }).click();
+    await agreeG2(page, d);
+    await page.getByRole("button", { name: d["guest.list.start"] }).click();
+    await chooseResidency(page, d);
+    await page.getByTestId("doc-input").setInputFiles(DOC);
+    await page.getByRole("button", { name: d["guest.doc.use"] }).click();
+    await page.getByRole("button", { name: d["guest.fields.submit"] }).click();
+    await page.getByRole("button", { name: d["guest.selfie.start"] }).click();
+    await page.getByRole("button", { name: d["guest.selfie.mockDone"] }).click();
+    await agreeFace(page, d);
+    await expect(page.getByRole("heading", { name: d["guest.done.title"] })).toBeVisible();
+
+    // 没到：入住时刻（3 小时以后）。不再提前 3 小时
+    const start = Date.parse(at(3 * H));
+    await request.post(`${MOCK}/__door-time`, { data: { phoneLast4: "1234", startAt: new Date(start).toISOString(), doorOpensAt: new Date(start).toISOString() } });
+    await page.clock.install();
+    await page.reload();
+    const card = page.getByTestId("door-time");
+    await expect(card).toHaveAttribute("data-state", "before");
+    const hhmm = new Intl.DateTimeFormat("ja-JP", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "Asia/Tokyo" }).format(start);
+    await expect(card).toContainText(hhmm);
+    await expect(card).toContainText(d["guest.doorTime.before.body"]!);
+    await expect(card.getByRole("link", { name: d["guest.doorTime.call"] })).toHaveAttribute("href", /^tel:/);
+    // 在「N名とも登録済み」下面
+    expect((await card.boundingBox())!.y).toBeGreaterThan((await page.getByTestId("done-count").boundingBox())!.y);
+    await shot(page, "ja-9b-door-time-before");
+
+    // 房东按了「今から入れるようにする」：不用刷新，一分钟内自己变
+    await request.post(`${MOCK}/__door-time`, { data: { phoneLast4: "1234", doorOpensAt: at(-60_000) } });
+    await page.clock.fastForward(61_000);
+    await expect(card).toHaveAttribute("data-state", "early");
+    await expect(card).toContainText(d["guest.doorTime.early.title"]!);
+    await expect(card).toContainText(d["guest.doorTime.early.body"]!);
+
+    // 到了入住时刻：写到退房几点
+    await request.post(`${MOCK}/__door-time`, { data: { phoneLast4: "1234", startAt: at(-H), doorOpensAt: at(-2 * H) } });
+    await page.reload();
+    await expect(card).toHaveAttribute("data-state", "open");
+    await expect(card).toContainText(d["guest.doorTime.open.title"]!);
+    await expect(card).toContainText("10:00");
+    await shot(page, "ja-9b-door-time-open");
+  });
+
   test("拍脸分两屏（ISSUE-1521 A2）：说明、黄框、90 天在第一屏；按了「撮影を始める」整屏只剩「‹」、一行字、相机框，矮屏也不用滑；‹ 回第一屏", async ({ page }) => {
     await page.goto("/p/demo?room=101");
     await page.getByLabel(d["guest.match.phoneLast4"]!, { exact: true }).fill("1234");
