@@ -614,7 +614,7 @@ test.describe("住客页的分支（ja）", () => {
       ["android", 412, 846],
     ] as const) {
       await page.setViewportSize({ width: w, height: h });
-      await page.mouse.wheel(0, 2000);
+      await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
       await page.getByRole("button", { name: d["guest.selfie.start"] }).click();
       // 第二屏：回到最上面、整屏盖住，相机框整个在屏幕里
       const screen = page.getByTestId("selfie-screen");
