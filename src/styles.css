@@ -1825,3 +1825,20 @@ h2.title {
     text-align: center;
   }
 }
+/* 时刻到了也开不了（T20 1517 18:23）：送着＝蓝，还没法开＝橙 */
+.door-time.info {
+  border-color: #bfdbfe;
+  background: #eff6ff;
+}
+.door-time.info > svg,
+.door-time.info strong {
+  color: #1d4ed8;
+}
+.door-time.warn {
+  border-color: #fcd9a8;
+  background: #fff7ed;
+}
+.door-time.warn > svg,
+.door-time.warn strong {
+  color: #b45309;
+}

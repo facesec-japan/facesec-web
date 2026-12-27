@@ -215,7 +215,8 @@ function guestReservation(r, lang, tok) {
 
 function guestPasscode(r) {
   const otpEnrolled = r.doorMethod === "OTP" && Boolean(r.otp?.enrolled);
-  const issued = (r.doorMethod === "PASSCODE" && r.guests.some((g) => DONE.has(g.status))) || otpEnrolled;
+  // passcodeIssued: false ＝ 码还没送到终端（POST /__door-time 改）
+  const issued = (r.doorMethod === "PASSCODE" && r.guests.some((g) => DONE.has(g.status)) && r.passcodeIssued !== false) || otpEnrolled;
   const show = issued && state.passcodeDisplay;
   return {
     doorMethod: r.doorMethod,
@@ -377,10 +378,10 @@ async function handle(req, res) {
   }
   // 测试用：改预约人数（房东那边改的；住客页不能改，CR-1247）。count: null＝日历读进来没有人数
   if (p === "/__door-time" && req.method === "POST") {
-    // { phoneLast4, startAt?, endAt?, doorOpensAt? }：ISO 时刻；写 null 回到默认
+    // { phoneLast4, startAt?, endAt?, doorOpensAt?, passcodeIssued?, doorMethod? }：ISO 时刻；写 null 回到默认
     const b = await readJson(req);
     for (const x of state.reservations)
-      if (x.phoneLast4 === b.phoneLast4) for (const k of ["startAt", "endAt", "doorOpensAt"]) if (k in b) x[k] = b[k] ?? undefined;
+      if (x.phoneLast4 === b.phoneLast4) for (const k of ["startAt", "endAt", "doorOpensAt", "passcodeIssued", "doorMethod"]) if (k in b) x[k] = b[k] ?? undefined;
     return send(res, 204);
   }
   if (p === "/__remote-unlock" && req.method === "POST") {

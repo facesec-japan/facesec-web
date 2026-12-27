@@ -10,7 +10,8 @@ import { SwitchReservation } from "./GuestList";
 import { isGuestDone } from "./progress";
 import { ReservationSummary } from "./ReservationSummary";
 import { RemoteUnlockNotices } from "./RemoteUnlockNotices";
-import { DoorTimeCard } from "./DoorTimeCard";
+import { DoorTimeCard, doorBlockOf } from "./DoorTimeCard";
+import type { Passcode } from "./guestOtp";
 import { operatorPhone } from "../../components/BrandFrame";
 import { tenantHomePath, useSite, withBack } from "../portal/site";
 
@@ -49,6 +50,8 @@ export function DonePage({
   const { t } = useI18n();
   const site = useSite();
   const [method, setMethod] = useState<DoorMethod>(reservation.doorMethod ?? "FACE");
+  // 开门方式那边的码的状态（DoorMethodCard 取的：发到终端没有、OTP 设好没有）
+  const [door, setDoor] = useState<Passcode | null>(null);
   // 同意、撤回以后平台回的住客（只用来判断还要不要问）
   const [guests, setGuests] = useState(() => reservation.guests.filter(isGuestDone));
   // 多人版 G8b 只问这台手机登记的、还没答的人（T20 第八次第 2 条）
@@ -111,6 +114,8 @@ export function DonePage({
   };
 
   const done = reservation.guests.filter(isGuestDone).length;
+  // 时刻到了也开不了的三种要换卡（T20 1517 18:23）
+  const blocked = doorBlockOf(method, consentedGuests(guests).length, door);
   return (
     <>
       {/* G14：运营方远程开了门，放在完成页最上面（T20 民宿_远程开门 v0.3 第 2 节） */}
@@ -127,7 +132,7 @@ export function DonePage({
           <span>{done === 1 ? t("guest.done.count.one") : done === 2 ? t("guest.done.count.two") : t("guest.done.count.many", { n: done })}</span>
         </div>
         {/* G9b：门从几点能开（契约 1.75.0 doorOpensAt，ISSUE-1517；T20 B3） */}
-        <DoorTimeCard reservation={reservation} timeZone={timeZone} phone={operatorPhone(portal.tenant)} onPoll={onQuietRefresh ?? noop} />
+        <DoorTimeCard reservation={reservation} timeZone={timeZone} phone={operatorPhone(portal.tenant)} onPoll={onQuietRefresh ?? noop} blocked={blocked} />
         <DoorMethodCard
           key={rev}
           client={client}
@@ -137,6 +142,7 @@ export function DonePage({
           onChange={setMethod}
           confirmChange={confirmChange}
           onTokenInvalid={onTokenInvalid}
+          onPasscode={setDoor}
         />
         {method === "FACE" ? (
           <>
