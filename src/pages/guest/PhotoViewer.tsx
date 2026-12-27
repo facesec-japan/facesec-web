@@ -7,7 +7,20 @@ import type { Photo } from "./PropertyMedia";
  * 「2 / 8」读屏听得到；说明在下面。关了由 PropertyPhotos 把焦点放回刚才那张。
  * 用 <dialog> showModal：后面的页面不能点、Tab 不会跑出去，Esc 由浏览器关。
  */
-export default function PhotoViewer({ photos, alts, start, onClose }: { photos: Photo[]; alts: string[]; start: number; onClose: (at: number) => void }) {
+export default function PhotoViewer({
+  photos,
+  alts,
+  start,
+  onClose,
+  onBroken,
+}: {
+  photos: Photo[];
+  alts: string[];
+  start: number;
+  onClose: (at: number) => void;
+  /** 读不出来（签名地址过期）：请上面换新地址 */
+  onBroken?: () => void;
+}) {
   const { t } = useI18n();
   const dlg = useRef<HTMLDialogElement>(null);
   const strip = useRef<HTMLDivElement>(null);
@@ -69,7 +82,7 @@ export default function PhotoViewer({ photos, alts, start, onClose }: { photos: 
       <div className="viewer-strip" ref={strip} onScroll={onScroll}>
         {photos.map((ph, i) => (
           <figure key={`${i}-${ph.url}`} className="viewer-item" aria-hidden={i !== index}>
-            <img src={ph.url} alt={alts[i]} loading={Math.abs(i - start) <= 1 ? "eager" : "lazy"} referrerPolicy="no-referrer" />
+            <img src={ph.url} alt={alts[i]} loading={Math.abs(i - start) <= 1 ? "eager" : "lazy"} referrerPolicy="no-referrer" onError={onBroken} />
             {ph.caption ? <figcaption>{ph.caption}</figcaption> : null}
           </figure>
         ))}

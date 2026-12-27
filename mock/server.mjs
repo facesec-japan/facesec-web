@@ -127,7 +127,10 @@ function newState() {
     passcodeDisplay: true, // 部署开关 GUEST_PASSCODE_DISPLAY（POST /__passcode-display 可以改；dev、staging 现在是关的）
     faceConsentRequired: false, // 开关 GUEST_FACE_CONSENT_REQUIRED（1.41.0；POST /__face-consent-required 可以改）：开着时登记完还有人没同意 → 改密码；没全员同意不能改回刷脸
     termsBlocked: false, // 运营者还没同意利用规约（1.41.0 发16）：住客对预约 409 TERMS_VERSION_MISMATCH → E9（POST /__terms-blocked）
-    media: { photos: 3, video: true, broken: [] }, // 相册张数（样例图 3 张轮着用）、有没有视频、哪几张读不出来（POST /__media）
+    // 相册张数（样例图 3 张轮着用）、有没有视频、哪几张读不出来（POST /__media）；
+    // expire：这几张（视频写 "video"）只有第一次取门户时给的地址过期（像预签名过了 1 小时），再取一次门户就好
+    media: { photos: 3, video: true, broken: [], expire: [] },
+    portalFetches: 0, // GET /public/p/{property} 来了几次（GET /__portal-fetches）
     guestOtp: false, // 住客 OTP（契约 1.34.0，ISSUE-20261213-2135；POST /__guest-otp 可以改）：物件开了、G1/G2 复测过了才 true
   };
 }
@@ -138,7 +141,8 @@ let state = newState();
 function mediaPhotos() {
   return Array.from({ length: state.media.photos }, (_, i) => {
     const x = MEDIA_PHOTOS[i % MEDIA_PHOTOS.length];
-    const url = state.media.broken.includes(i) ? `${MEDIA}/missing-${i}.jpg` : `${MEDIA}/${x.file}${i >= MEDIA_PHOTOS.length ? `?n=${i}` : ""}`;
+    const q = [i >= MEDIA_PHOTOS.length ? `n=${i}` : "", state.media.expire.includes(i) ? `sig=${state.portalFetches}` : ""].filter(Boolean).join("&");
+    const url = state.media.broken.includes(i) ? `${MEDIA}/missing-${i}.jpg` : `${MEDIA}/${x.file}${q ? `?${q}` : ""}`;
     return { url, ...(i < MEDIA_PHOTOS.length && x.caption ? { caption: x.caption } : {}) };
   });
 }
@@ -339,6 +343,8 @@ async function handle(req, res) {
   if ((mm = m(/^\/mock-media\/([\w.-]+)$/)) && req.method === "GET") {
     const f = join(MEDIA_DIR, mm[1]);
     if (!/^[\w-]+\.(jpg|mp4)$/.test(mm[1]) || !existsSync(f)) return err(res, 404, "NOT_FOUND");
+    // 第一次取门户时签的地址算过期（S3 预签名过期回 403）
+    if (url.searchParams.get("sig") === "1") return err(res, 403, "FORBIDDEN");
     res.writeHead(200, { "content-type": mm[1].endsWith(".mp4") ? "video/mp4" : "image/jpeg", "cache-control": "no-cache" });
     return res.end(readFileSync(f));
   }
@@ -348,6 +354,7 @@ async function handle(req, res) {
     state = newState();
     return send(res, 204);
   }
+  if (p === "/__portal-fetches" && req.method === "GET") return send(res, 200, { count: state.portalFetches });
   if (p === "/__media" && req.method === "POST") {
     state.media = { ...state.media, ...(await readJson(req)) };
     return send(res, 204);
@@ -433,6 +440,7 @@ async function handle(req, res) {
   }
   if ((mm = m(/^\/v1\/public\/p\/([\w-]+)$/)) && req.method === "GET") {
     if (mm[1] !== PROPERTY) return err(res, 404, "NOT_FOUND");
+    state.portalFetches += 1;
     return send(res, 200, {
       tenant: brand(lang),
       property: {
@@ -450,7 +458,9 @@ async function handle(req, res) {
         // 相册、介绍视频（契约 1.16.0）：合成的样例图（mock/media，不是真的物件），说明按语言
         photos: mediaPhotos().map((x) => ({ url: x.url, ...(x.caption ? { caption: pick(x.caption, lang) } : {}) })),
         photoUrls: mediaPhotos().map((x) => x.url),
-        video: state.media.video ? { url: `${MEDIA}/intro.mp4`, posterUrl: `${MEDIA}/poster.jpg`, durationSec: 2 } : null,
+        video: state.media.video
+          ? { url: `${MEDIA}/intro.mp4${state.media.expire.includes("video") ? `?sig=${state.portalFetches}` : ""}`, posterUrl: `${MEDIA}/poster.jpg`, durationSec: 2 }
+          : null,
         airbnbListingUrl: null,
       },
       consent: { version: state.consentVersion, effectiveDate: state.consentVersion, title: pick(TEXT.consentTitle, lang), bodyMarkdown: pick(TEXT.consentBody, lang) },
