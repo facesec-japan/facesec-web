@@ -1,6 +1,6 @@
 import { ProblemPanel } from "./ProblemPanel";
-import { useState, type ComponentType } from "react";
-import { ErrorNotice, InfoNotice, Loading } from "../../components/Notice";
+import { useEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
+import { ErrorNotice, InfoNotice } from "../../components/Notice";
 import { run, type ApiClient, type Schemas } from "../../lib/api";
 import { useI18n } from "../../i18n";
 import { MockLiveness } from "./MockLiveness";
@@ -124,31 +124,29 @@ export function SelfieStep({
     );
   }
 
-  return (
-    <div>
-      <h1 className="screen-title">{t("guest.selfie.title")}</h1>
-      {/* 横着拿时圆框在屏幕外面（T20 12/25 ISSUE-0725）：只在横屏、矮屏时出 */}
-      <p className="landscape-only notice notice-warn" data-testid="hold-upright">
-        {t("guest.selfie.holdUpright")}
-      </p>
-      <ul className="tips">
-        <li>{t("guest.selfie.tip.light")}</li>
-        <li>{t("guest.selfie.tip.face")}</li>
-        <li>{t("guest.selfie.tip.flash")}</li>
-      </ul>
-      <p className="muted small">{t("guest.privacy.selfie")}</p>
-      {phase.kind === "retry" ? (
-        <InfoNotice>
-          {t("guest.selfie.retry")}
-          {phase.attemptsLeft !== undefined ? ` ${t("guest.selfie.attemptsLeft", { n: phase.attemptsLeft })}` : ""}
-        </InfoNotice>
-      ) : null}
-      {error ? <ErrorNotice>{tError(error)}</ErrorNotice> : null}
-      {phase.kind === "starting" || phase.kind === "checking" ? (
-        <Loading label={t(phase.kind === "starting" ? "common.loading" : "guest.selfie.checking")} />
-      ) : null}
-      {phase.kind === "capture" ? (
-        phase.real ? (
+  // 第二屏（T20 1521 A2）：按了「撮影を始める」以后整屏只剩「‹ 戻る」、一行字、相机框；准备中、照合中也在同一个框里
+  if (phase.kind === "starting" || phase.kind === "capture" || phase.kind === "checking") {
+    const checking = phase.kind === "checking";
+    return (
+      <SelfieCameraScreen
+        title={t(checking ? "guest.selfie.checkingTitle" : "guest.selfie.fitFace")}
+        backLabel={t("guest.selfie.back")}
+        // 照合中不能退（比对的请求已经发出去了）
+        onBack={checking ? undefined : () => setPhase({ kind: "intro" })}
+        upright={t("guest.selfie.holdUpright")}
+      >
+        {phase.kind === "starting" ? (
+          <div className="selfie-wait" role="status">
+            <span className="spinner" aria-hidden="true" />
+            <strong>{t("guest.selfie.preparing")}</strong>
+          </div>
+        ) : checking ? (
+          <div className="selfie-wait" role="status">
+            <span className="spinner" aria-hidden="true" />
+            <strong>{t("guest.selfie.comparing")}</strong>
+            <span>{t("guest.selfie.comparingWait")}</span>
+          </div>
+        ) : phase.real ? (
           <div className="liveness">
             <phase.real.Detector
               sessionId={phase.session.sessionId}
@@ -164,13 +162,81 @@ export function SelfieStep({
         ) : MOCK ? (
           // 只在 VITE_MOCK_LIVENESS=1 的构建里有；上线构建会整个去掉
           <MockLiveness onComplete={() => void complete(phase.session.sessionId)} onCancel={() => setPhase({ kind: "intro" })} />
-        ) : null
+        ) : null}
+      </SelfieCameraScreen>
+    );
+  }
+
+  // 第一屏：说明都在这里（明亮的地方、摘帽子、黄框变色、保存 90 天）；没通过要再来时最上面写剩几次
+  return (
+    <div>
+      <h1 className="screen-title">{t("guest.selfie.title")}</h1>
+      {phase.kind === "retry" ? (
+        <InfoNotice>
+          {t("guest.selfie.retry")}
+          {phase.attemptsLeft !== undefined ? ` ${t("guest.selfie.attemptsLeft", { n: phase.attemptsLeft })}` : ""}
+        </InfoNotice>
       ) : null}
-      {phase.kind === "intro" || phase.kind === "retry" ? (
-        <button className="primary" type="button" onClick={() => void start()}>
-          {t(phase.kind === "retry" ? "guest.selfie.again" : "guest.selfie.start")}
-        </button>
-      ) : null}
+      {/* 横着拿时圆框在屏幕外面（T20 12/25 ISSUE-0725）：只在横屏、矮屏时出 */}
+      <p className="landscape-only notice notice-warn" data-testid="hold-upright">
+        {t("guest.selfie.holdUpright")}
+      </p>
+      <ul className="tips">
+        <li>{t("guest.selfie.tip.light")}</li>
+        <li>{t("guest.selfie.tip.face")}</li>
+      </ul>
+      {/* 闪光提醒：AWS 要求开始以前一定让人看到，不折起来（第二屏关掉了 AWS 自己的那块） */}
+      <div className="notice notice-warn selfie-flash" data-testid="selfie-flash">
+        <strong>{t("guest.selfie.flash.title")}</strong>
+        <span>{t("guest.selfie.flash.body")}</span>
+      </div>
+      <p className="muted small">{t("guest.privacy.selfie")}</p>
+      {error ? <ErrorNotice>{tError(error)}</ErrorNotice> : null}
+      <button className="primary" type="button" onClick={() => void start()}>
+        {t(phase.kind === "retry" ? "guest.selfie.again" : "guest.selfie.start")}
+      </button>
+    </div>
+  );
+}
+
+/**
+ * 拍脸的第二屏：盖住整页、回到最上面、后面不能滚；相机框的高＝能看到的高度（100svh）减去上面一行，
+ * 最矮的 iPhone（375×667，去掉浏览器的条约 550）也整个看得到。横着拿时盖一层「縦に持ってください」。
+ */
+function SelfieCameraScreen({ title, backLabel, onBack, upright, children }: { title: string; backLabel: string; onBack?: () => void; upright: string; children: ReactNode }) {
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    window.scrollTo(0, 0);
+    // 读屏的人知道换了一屏
+    titleRef.current?.focus({ preventScroll: true });
+    const root = document.documentElement;
+    const before = root.style.overflow;
+    root.style.overflow = "hidden";
+    return () => {
+      root.style.overflow = before;
+    };
+  }, []);
+  return (
+    <div className="selfie-screen" role="dialog" aria-modal="true" aria-labelledby="selfie-screen-title" data-testid="selfie-screen">
+      <div className="selfie-screen-top">
+        {onBack ? (
+          <button type="button" className="selfie-back" onClick={onBack} aria-label={backLabel}>
+            <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2.25" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M15 5l-7 7 7 7" />
+            </svg>
+          </button>
+        ) : (
+          <span className="selfie-back" aria-hidden="true" />
+        )}
+        <h1 id="selfie-screen-title" ref={titleRef} tabIndex={-1}>
+          {title}
+        </h1>
+        <span className="selfie-back" aria-hidden="true" />
+      </div>
+      <div className="selfie-box">{children}</div>
+      <p className="selfie-upright" aria-hidden="true">
+        {upright}
+      </p>
     </div>
   );
 }

@@ -61,6 +61,9 @@ export default function AmplifyLiveness({ sessionId, region, identityPoolId, lan
         sessionId={sessionId}
         region={region}
         displayText={TEXT[lang]}
+        // AWS 自己的开始页（闪光提醒＋它的「開始」钮）不出：闪光提醒在我们第一屏的黄框里，
+        // 按了「撮影を始める」就直接进相机（T20 1521 A2；AWS 要求开始以前让人看到这句，第一屏一直写着）
+        disableStartScreen
         config={{ credentialProvider }}
         onAnalysisComplete={async () => onComplete()}
         onUserCancel={onCancel}

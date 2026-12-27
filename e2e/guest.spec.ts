@@ -594,6 +594,49 @@ test.describe("住客页的分支（ja）", () => {
     await shot(page, "ja-9b-door-time-open");
   });
 
+  test("拍脸分两屏（ISSUE-1521 A2）：说明、黄框、90 天在第一屏；按了「撮影を始める」整屏只剩「‹」、一行字、相机框，矮屏也不用滑；‹ 回第一屏", async ({ page }) => {
+    await page.goto("/p/demo?room=101");
+    await page.getByLabel(d["guest.match.phoneLast4"]!, { exact: true }).fill("1234");
+    await page.getByRole("button", { name: d["guest.match.submit"] }).click();
+    await agreeG2(page, d);
+    await page.getByRole("button", { name: d["guest.list.start"] }).click();
+    await chooseResidency(page, d);
+    await page.getByTestId("doc-input").setInputFiles(DOC);
+    await page.getByRole("button", { name: d["guest.doc.use"] }).click();
+    await page.getByRole("button", { name: d["guest.fields.submit"] }).click();
+
+    // 第一屏
+    await expect(page.getByTestId("selfie-flash")).toContainText(d["guest.selfie.flash.title"]!);
+    await expect(page.getByText(d["guest.privacy.selfie"]!)).toBeVisible();
+    await shot(page, "ja-7-selfie-intro");
+    for (const [name, w, h] of [
+      ["iphone-se", 375, 667],
+      ["android", 412, 846],
+    ] as const) {
+      await page.setViewportSize({ width: w, height: h });
+      await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+      await page.getByRole("button", { name: d["guest.selfie.start"] }).click();
+      // 第二屏：回到最上面、整屏盖住，相机框整个在屏幕里
+      const screen = page.getByTestId("selfie-screen");
+      await expect(screen.getByRole("heading", { name: d["guest.selfie.fitFace"] })).toBeVisible();
+      await expect(screen.getByRole("button", { name: d["guest.selfie.mockDone"] })).toBeVisible();
+      expect(await page.evaluate(() => window.scrollY)).toBe(0);
+      const box = (await screen.locator(".selfie-box").boundingBox())!;
+      expect(box.y).toBeGreaterThanOrEqual(0);
+      expect(box.y + box.height).toBeLessThanOrEqual(h);
+      // 第一屏的说明、进度条都不在这一屏上
+      await expect(screen.getByText(d["guest.privacy.selfie"]!)).toHaveCount(0);
+      await page.screenshot({ path: `test-results/screens/ja-7b-selfie-camera-${name}.png` });
+      // ‹ 回第一屏
+      await screen.getByRole("button", { name: d["guest.selfie.back"] }).click();
+      await expect(page.getByTestId("selfie-screen")).toHaveCount(0);
+      await expect(page.getByTestId("selfie-flash")).toBeVisible();
+    }
+    await page.getByRole("button", { name: d["guest.selfie.start"] }).click();
+    await page.getByRole("button", { name: d["guest.selfie.mockDone"] }).click();
+    await expect(page.getByTestId("face-consent").or(page.getByRole("heading", { name: d["guest.done.title"] })).first()).toBeVisible();
+  });
+
   test("G14：运营方远程开了门 → 完成页最上面一张卡，最新的一次全写，更早的收在「以前の記録」；不认得的理由写その他、没开成的不出；能打电话", async ({ page, request }) => {
     await page.goto("/p/demo?room=101");
     await page.getByLabel(d["guest.match.phoneLast4"]!, { exact: true }).fill("1234");

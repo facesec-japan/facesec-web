@@ -1723,3 +1723,105 @@ h2.title {
 .door-time.open strong {
   color: #166534;
 }
+
+/* 拍脸（T20 1521 A2，画板 G7、G7b、G7c）：第一屏的闪光提醒黄框；第二屏整屏只剩「‹」、一行字、相机框 */
+.selfie-flash {
+  display: grid;
+  gap: 2px;
+}
+.selfie-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  background: #0f172a;
+  color: #fff;
+  overflow: hidden;
+}
+.selfie-screen-top {
+  display: grid;
+  grid-template-columns: 44px 1fr 44px;
+  align-items: center;
+  min-height: 52px;
+  padding: 4px 8px;
+}
+.selfie-screen-top h1 {
+  margin: 0;
+  font-size: 1.05rem;
+  text-align: center;
+  color: #fff;
+}
+.selfie-screen-top h1:focus {
+  outline: none;
+}
+.selfie-back {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #fff;
+  cursor: pointer;
+}
+.selfie-back:focus-visible {
+  outline: 3px solid #fff;
+}
+/* 相机框的高＝能看到的高度减去上面一行（矮的 iPhone 也不用滑）；不认 svh 的旧浏览器用 vh */
+.selfie-box {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: calc(100vh - 72px);
+  height: calc(100svh - 72px);
+  margin: 0 12px 12px;
+  border-radius: 14px;
+  background: #1e293b;
+  overflow: hidden;
+}
+.selfie-box .liveness {
+  width: min(100%, calc((100svh - 96px) * 0.75));
+  margin: 0;
+}
+.selfie-box .mock-liveness {
+  width: 100%;
+  padding: 16px;
+  color: #fff;
+}
+.selfie-box .mock-liveness .muted {
+  color: #cbd5e1;
+}
+.selfie-wait {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  padding: 24px;
+  text-align: center;
+}
+.selfie-wait span:not(.spinner) {
+  color: #cbd5e1;
+  font-size: 0.9rem;
+}
+/* 横着拿：盖一层「縦に持ってください」 */
+.selfie-upright {
+  display: none;
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  .selfie-upright {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin: 0;
+    padding: 24px;
+    background: rgba(15, 23, 42, 0.94);
+    font-size: 1.1rem;
+    font-weight: 700;
+    text-align: center;
+  }
+}
