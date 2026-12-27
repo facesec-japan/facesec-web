@@ -232,6 +232,8 @@ export function DocumentStep({
             </button>
           ))}
         </div>
+        {/* 选了就开相机、对准了自动拍（T20 1521 A1）；不能开实时相机的手机不写这句 */}
+        {live ? <p className="small muted">{t("guest.doc.chooseNote")}</p> : null}
       </div>
     );
   }
