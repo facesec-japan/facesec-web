@@ -10,6 +10,7 @@ import { SwitchReservation } from "./GuestList";
 import { isGuestDone } from "./progress";
 import { ReservationSummary } from "./ReservationSummary";
 import { RemoteUnlockNotices } from "./RemoteUnlockNotices";
+import { DoorTimeCard } from "./DoorTimeCard";
 import { operatorPhone } from "../../components/BrandFrame";
 import { tenantHomePath, useSite, withBack } from "../portal/site";
 
@@ -23,6 +24,8 @@ export const TENANT_PORTAL_READY = import.meta.env.VITE_TENANT_PORTAL === "1";
  * 全员线上登记完成：开门方式（刷脸/密码）、入住须知、到场 Check-in 指引、「ほかの物件も見る」（门户页做好后）。
  * 刷脸要每人单独同意（G8b，1.41.0）：开门方式是刷脸、登记完的人里有人没同意 → 先出 G8b；从刷脸改成密码 → 先出 G12。
  */
+const noop = () => {};
+
 export function DonePage({
   client,
   portal,
@@ -31,6 +34,7 @@ export function DonePage({
   roomCode,
   onTokenInvalid,
   onSwitchReservation,
+  onQuietRefresh,
 }: {
   client: ApiClient;
   portal: Schemas["PropertyPortal"];
@@ -39,6 +43,8 @@ export function DonePage({
   roomCode: string | undefined;
   onTokenInvalid: () => void;
   onSwitchReservation?: () => void;
+  /** 悄悄重取预约（开门时刻那张卡每分钟用；取不到就算了） */
+  onQuietRefresh?: () => void;
 }) {
   const { t } = useI18n();
   const site = useSite();
@@ -120,6 +126,8 @@ export function DonePage({
         <div className="done-count" data-testid="done-count">
           <span>{done === 1 ? t("guest.done.count.one") : done === 2 ? t("guest.done.count.two") : t("guest.done.count.many", { n: done })}</span>
         </div>
+        {/* G9b：门从几点能开（契约 1.75.0 doorOpensAt，ISSUE-1517；T20 B3） */}
+        <DoorTimeCard reservation={reservation} timeZone={timeZone} phone={operatorPhone(portal.tenant)} onPoll={onQuietRefresh ?? noop} />
         <DoorMethodCard
           key={rev}
           client={client}

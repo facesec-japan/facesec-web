@@ -1654,3 +1654,45 @@ h2.title {
   min-height: 44px;
   font-weight: 700;
 }
+
+/* G9b：门从几点能开（T20 民宿_老板1227下午三件 B3，画板 3f） */
+.door-time {
+  display: flex;
+  gap: 12px;
+  margin: 12px 0;
+  padding: 14px 16px;
+  border: 1px solid var(--line, #e4e7ec);
+  border-radius: 12px;
+  background: #fff;
+}
+.door-time > svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--brand-link, var(--brand));
+}
+.door-time strong {
+  display: block;
+  font-size: 1.05rem;
+  line-height: 1.4;
+}
+.door-time p {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.door-time-call {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 12px;
+  min-height: 44px;
+  text-decoration: none;
+}
+.door-time.open {
+  border-color: #bbe5c8;
+  background: #ecf8f0;
+}
+.door-time.open > svg,
+.door-time.open strong {
+  color: #166534;
+}

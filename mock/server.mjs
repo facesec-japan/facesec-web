@@ -192,6 +192,10 @@ function guestReservation(r, lang, tok) {
     checkOutDate: r.checkOutDate,
     checkInTime: "15:00",
     checkOutTime: "10:00",
+    // 1.75.0（CR-1550）：门从几点能开＝房东按的「今から入れるようにする」那一刻，没按就是入住时刻；POST /__door-time 改
+    startAt: r.startAt ?? `${r.checkInDate}T15:00:00+09:00`,
+    endAt: r.endAt ?? `${r.checkOutDate}T10:00:00+09:00`,
+    doorOpensAt: r.doorOpensAt ?? r.startAt ?? `${r.checkInDate}T15:00:00+09:00`,
     verificationDeadline: `${r.checkInDate}T23:59:00+09:00`,
     guestCount: r.guestCount,
     language: r.language,
@@ -372,6 +376,13 @@ async function handle(req, res) {
     return send(res, 204);
   }
   // 测试用：改预约人数（房东那边改的；住客页不能改，CR-1247）。count: null＝日历读进来没有人数
+  if (p === "/__door-time" && req.method === "POST") {
+    // { phoneLast4, startAt?, endAt?, doorOpensAt? }：ISO 时刻；写 null 回到默认
+    const b = await readJson(req);
+    for (const x of state.reservations)
+      if (x.phoneLast4 === b.phoneLast4) for (const k of ["startAt", "endAt", "doorOpensAt"]) if (k in b) x[k] = b[k] ?? undefined;
+    return send(res, 204);
+  }
   if (p === "/__remote-unlock" && req.method === "POST") {
     const b = await readJson(req);
     for (const x of state.reservations)

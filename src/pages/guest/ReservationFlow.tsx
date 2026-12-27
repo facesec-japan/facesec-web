@@ -62,6 +62,13 @@ export function ReservationFlow({ client, portal, onTokenInvalid, onConsentOutda
     if (!r.ok && !(TOKEN_INVALID_CODES.has(r.code) || r.status === 401)) setRefreshError(r.code);
   }, [fetchReservation, apply]);
 
+  // 开门时刻那张卡每分钟悄悄取一次：取不到就算了，不换成出错页
+  const quietRefresh = useCallback(() => {
+    void fetchReservation().then((r) => {
+      if (r.ok) setReservation(r.data);
+    });
+  }, [fetchReservation]);
+
   // 回到这一页、手机重新亮起时自动取一次最新的（各自用手机登记：别人登记完了这里要看得到，T20 第 3 节）
   useEffect(() => {
     const onVisible = () => {
@@ -156,6 +163,7 @@ export function ReservationFlow({ client, portal, onTokenInvalid, onConsentOutda
         roomCode={room}
         onTokenInvalid={onTokenInvalid}
         onSwitchReservation={onSwitchReservation}
+        onQuietRefresh={quietRefresh}
       />
     );
   }
