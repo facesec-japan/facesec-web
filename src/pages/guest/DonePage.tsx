@@ -132,7 +132,7 @@ export function DonePage({
         />
         {method === "FACE" ? (
           <>
-            <h3>{t("guest.done.arrival")}</h3>
+            <h2 className="sub-title">{t("guest.done.arrival")}</h2>
             {/* 终端是按钮模式：先按「顔で解錠」才认脸（T20 发3）；按钮上的字和终端一字不差 */}
             <ol className="steps" data-testid="arrival-steps">
               <li>
@@ -146,7 +146,7 @@ export function DonePage({
         ) : null}
         {reservation.checkInGuide ? (
           <>
-            <h3>{t("guest.done.guide")}</h3>
+            <h2 className="sub-title">{t("guest.done.guide")}</h2>
             <SimpleMarkdown className="prose" text={reservation.checkInGuide} />
           </>
         ) : null}

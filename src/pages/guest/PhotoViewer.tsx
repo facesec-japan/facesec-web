@@ -79,7 +79,8 @@ export default function PhotoViewer({
           <Icon d="M6 6l12 12M18 6L6 18" />
         </button>
       </div>
-      <div className="viewer-strip" ref={strip} onScroll={onScroll}>
+      {/* 能滑的那一条要能用键盘到（axe scrollable-region-focusable）；← → 在整个对话框上都管用 */}
+      <div className="viewer-strip" ref={strip} onScroll={onScroll} tabIndex={0} role="region" aria-label={t("guest.portal.photos")}>
         {photos.map((ph, i) => (
           <figure key={`${i}-${ph.url}`} className="viewer-item" aria-hidden={i !== index}>
             <img src={ph.url} alt={alts[i]} loading={Math.abs(i - start) <= 1 ? "eager" : "lazy"} referrerPolicy="no-referrer" onError={onBroken} />
