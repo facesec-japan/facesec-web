@@ -45,3 +45,14 @@ export function formatTimestamp(ts: string, langTag: string, timeZone?: string):
 export function formatLocalTime(time: string | undefined): string {
   return time ? time.slice(0, 5) : "";
 }
+
+/** 时刻按物件时区显示，不带星期（「1月15日 15:00」；T20 1517 B3 的开门时刻） */
+export function formatDateTime(ts: string, langTag: string, timeZone?: string): string {
+  const t = new Date(ts);
+  if (Number.isNaN(t.getTime())) return ts;
+  try {
+    return new Intl.DateTimeFormat(langTag, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone }).format(t);
+  } catch {
+    return t.toLocaleString(langTag);
+  }
+}

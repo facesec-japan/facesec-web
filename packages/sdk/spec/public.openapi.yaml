@@ -2,7 +2,7 @@
 openapi: 3.1.0
 info:
   title: FaceSec Platform API
-  version: 1.68.2
+  version: 1.75.0
   summary: 无人值守门店与民宿平台的全部接口（公开、B 端、管理、平台、设备、回调）。
   description: |
     契约正本。分组文件（public / host / admin / platform / device / webhooks）由 scripts/bundle.mjs 合并成 dist/openapi.yaml。
@@ -4166,6 +4166,9 @@ components:
           $ref: "#/components/schemas/Timestamp"
         endAt:
           $ref: "#/components/schemas/Timestamp"
+        doorOpensAt:
+          $ref: "#/components/schemas/Timestamp"
+          description: 1.75.0（CR-20261227-1550）：住客门从几点能开。住客页「何時から開けられます」用它，不再自己算「入住前 3 小时」（不再提前；房东按了「現在から開ける」就是按的那一刻）。平台 1.75.0 起都带，契约上可选
         areaName:
           type:
             - string
