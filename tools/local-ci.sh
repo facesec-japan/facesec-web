@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# facesec-web 本地全套（ISSUE-20261227-0434）：和 .github/workflows/ci.yml 合并那一次跑的一模一样。
+# facesec-web 本地全套（ISSUE-20261227-0434）：和 .github/workflows/ci.yml 全套那一次（每 2 小时的定时、手动）跑的一模一样。
 #
 #   tools/local-ci.sh            # 在当前提交（HEAD）的干净副本里跑全套：secrets、deps、test、webkit
 #   tools/local-ci.sh --here     # 直接在工作区跑（没提交的改动也算；PR 上不能贴这种结果）
 #   tools/local-ci.sh --only test,webkit
 #   tools/local-ci.sh --keep     # 跑完留着临时副本（查失败用）
-#   tools/local-ci.sh --quick    # 只跑 PR 上 GitHub 跑的那几样（secrets、lint、typecheck）
+#   tools/local-ci.sh --quick    # 只跑 PR、合进 main 时 GitHub 跑的那几样（secrets、lint、typecheck）
 #   tools/local-ci.sh --post 74  # 跑完把结果贴成 PR #74 的评论（要 gh；PR 的头提交要和 HEAD 一样）
 #
 # 步骤、版本和 CI 对齐：

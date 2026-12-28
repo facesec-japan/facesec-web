@@ -57,3 +57,43 @@ describe("tools/local-ci.sh 跟着 ci.yml", () => {
     expect(local).toContain(`NODE_MAJOR="${v}"`);
   });
 });
+
+// 省钱（ISSUE-20261227-0434，T0 12/27 18:09、18:51；T11 18:25、19:15；T21 19:32）：
+// PR、合进 main 只跑短的；全套只在定时（每 2 小时）和手动；部署只认 main 上真跑绿了的全套
+describe("全套每 2 小时一次，部署只认它", () => {
+  const root = join(__dirname, "..");
+  const ci = readFileSync(join(root, ".github/workflows/ci.yml"), "utf8");
+  const dev = readFileSync(join(root, ".github/workflows/deploy-dev.yml"), "utf8");
+  const full = "github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'";
+  const job = (name: string) => ci.split(new RegExp(`^  ${name}:$`, "m"))[1]!.split(/^ {2}[\w-]+:$/m)[0]!;
+
+  it("定时、手动都能跑；定时的 gate 看 main 上跑绿过全套没有", () => {
+    expect(ci).toMatch(/^ {2}schedule:\n {4}# .+\n {4}- cron: "22 23,1,3,5,7,9,11,13,15 \* \* \*"$/m);
+    expect(ci).toMatch(/^ {2}workflow_dispatch:$/m);
+    expect(job("gate")).toContain("if: github.event_name == 'schedule'");
+    expect(job("gate")).toContain('.head_branch == "main")] | length');
+  });
+
+  it("全套的几样只在定时、手动；secrets 每次都跑；依赖在锁文件变了时也查", () => {
+    expect(job("test")).toContain(`FULL: \${{ ${full} }}`);
+    for (const cmd of ["pnpm test", "pnpm build", "pnpm e2e"]) expect(job("test")).toContain(`- run: ${cmd}\n        if: env.FULL == 'true'`);
+    expect(job("test")).toMatch(/pnpm-lock\\\.yaml\|package\\\.json[^\n]+then\n\s+node scripts\/audit-deps\.mjs\n/);
+    expect(job("webkit")).toContain(`(${full})`);
+    expect(job("deps")).toContain(`(${full})`);
+    expect(job("secrets")).not.toContain("event_name");
+    for (const j of ["test", "webkit", "secrets", "deps"]) expect(job(j), j).toContain("needs: gate");
+    // 只读：不因为后面接着部署就多拿权限（T11 18:25）
+    expect(ci).not.toMatch(/id-token|: write/);
+  });
+
+  it("deploy-dev 只认 main 上真跑绿了的全套（定时 gate 没跑的那次不部署）", () => {
+    expect(dev).toContain("(github.event.workflow_run.event == 'schedule' || github.event.workflow_run.event == 'workflow_dispatch') && github.event.workflow_run.head_branch == 'main'");
+    expect(dev).toContain('{ [ "$RUN_EVENT" = "schedule" ] || [ "$RUN_EVENT" = "workflow_dispatch" ]; } && [ "$RUN_BRANCH" = "main" ]');
+    expect(dev).toContain('select((.name == "test" or .name == "webkit") and .conclusion == "success")');
+    expect(dev).toContain('select((.event == "schedule" or .event == "workflow_dispatch") and .head_branch == "main")');
+    expect(dev).not.toContain("event=push");
+    expect(dev).not.toContain('"push"');
+    expect(dev).toContain("ref: ${{ needs.check.outputs.sha }}");
+    expect(dev).toContain("needs.check.outputs.sha != ''");
+  });
+});
