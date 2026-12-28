@@ -114,8 +114,8 @@ export function DonePage({
   };
 
   const done = reservation.guests.filter(isGuestDone).length;
-  // 时刻到了也开不了的三种要换卡（T20 1517 18:23）
-  const blocked = doorBlockOf(method, consentedGuests(guests).length, door);
+  // 时刻到了也开不了的要换卡（T20 1517 18:23；门口机送到没有＝契约 1.83.0 doorDelivery）
+  const blocked = doorBlockOf(method, consentedGuests(guests).length, door, reservation.doorDelivery);
   return (
     <>
       {/* G14：运营方远程开了门，放在完成页最上面（T20 民宿_远程开门 v0.3 第 2 节） */}

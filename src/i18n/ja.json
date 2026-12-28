@@ -440,6 +440,7 @@
   "guest.doorTime.noOtp.body": "認証アプリの設定がまだです。下から設定するか、ほかの開け方を選んでください。",
   "guest.doorTime.sending.title": "端末に送っています",
   "guest.doorTime.sending.body": "届くと、開けられます。1分ほどかかります。",
+  "guest.doorTime.offline.body": "端末がつながっていません。運営者にご連絡ください。",
   "guest.status.started": "途中です",
   "guest.list.elsewhere.restart": "別のブラウザまたは端末で始まっています。そちらで続けるか、ここで最初からやり直せます。",
   "guest.list.elsewhere.link": "別のブラウザまたは端末で始まっています。運営者から届いたリンクを開くと、ここからやり直せます。",

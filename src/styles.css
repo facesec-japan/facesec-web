@@ -1842,3 +1842,12 @@ h2.title {
 .door-time.warn strong {
   color: #b45309;
 }
+/* 门口机断着（契约 1.83.0 doorDelivery OFFLINE，T20 稿 B3）：红 */
+.door-time.err {
+  border-color: #f5c2bd;
+  background: var(--error-bg);
+}
+.door-time.err > svg,
+.door-time.err strong {
+  color: var(--error);
+}

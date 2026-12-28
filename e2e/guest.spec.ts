@@ -545,7 +545,7 @@ test.describe("住客页的分支（ja）", () => {
     await expect(page.getByTestId("desktop-notice")).toHaveCount(0);
   });
 
-  test("G9b：门从几点能开（1.75.0 doorOpensAt）——没到写时刻和打电话；房东按了以后一分钟内自己变「今から」；到了写到几点", async ({ page, request }) => {
+  test("G9b：门从几点能开（1.75.0 doorOpensAt；1.83.0 doorDelivery）——没到写时刻和打电话；房东按了以后一分钟内自己变「今から」；到了写到几点", async ({ page, request }) => {
     const MOCK = "http://localhost:4020";
     const at = (ms: number) => new Date(Date.now() + ms).toISOString();
     const H = 3_600_000;
@@ -600,6 +600,22 @@ test.describe("住客页的分支（ja）", () => {
     await expect(card).toContainText(d["guest.doorTime.sending.title"]!);
     await shot(page, "ja-9b-door-time-sending");
     await request.post(`${MOCK}/__door-time`, { data: { phoneLast4: "1234", passcodeIssued: null } });
+    await page.clock.fastForward(21_000);
+    await expect(card).toHaveAttribute("data-state", "open");
+
+    // 门口机断着（契约 1.83.0 doorDelivery OFFLINE，T20 稿 B3）：红，下面有运营方的电话
+    await request.post(`${MOCK}/__door-time`, { data: { phoneLast4: "1234", doorDelivery: { state: "OFFLINE" } } });
+    await page.reload();
+    await expect(card).toHaveAttribute("data-state", "blocked-offline");
+    await expect(card).toContainText(d["guest.doorTime.blocked.title"]!);
+    await expect(card).toContainText(d["guest.doorTime.offline.body"]!);
+    await expect(card.getByRole("link", { name: d["guest.doorTime.call"] })).toHaveAttribute("href", /^tel:/);
+    await shot(page, "ja-9b-door-time-offline");
+    // 连上了、还在送（1 分钟取一次）：蓝；送到了（20 秒取一次）：自己换回绿的
+    await request.post(`${MOCK}/__door-time`, { data: { phoneLast4: "1234", doorDelivery: { state: "SENDING" } } });
+    await page.clock.fastForward(61_000);
+    await expect(card).toHaveAttribute("data-state", "blocked-sending");
+    await request.post(`${MOCK}/__door-time`, { data: { phoneLast4: "1234", doorDelivery: { state: "SENT" } } });
     await page.clock.fastForward(21_000);
     await expect(card).toHaveAttribute("data-state", "open");
   });

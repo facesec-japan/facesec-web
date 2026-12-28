@@ -440,6 +440,7 @@
   "guest.doorTime.noOtp.body": "The authenticator app isn't set up. Set it up below, or choose another way.",
   "guest.doorTime.sending.title": "Sending to the terminal",
   "guest.doorTime.sending.body": "You can open the door once it arrives. This takes about a minute.",
+  "guest.doorTime.offline.body": "The terminal isn't connected. Please contact the operator.",
   "guest.status.started": "In progress",
   "guest.list.elsewhere.restart": "This was started in another browser or on another device. Continue there, or start over here.",
   "guest.list.elsewhere.link": "This was started in another browser or on another device. Open the link the operator sent you to start over here.",
