@@ -196,6 +196,8 @@ function guestReservation(r, lang, tok) {
     startAt: r.startAt ?? `${r.checkInDate}T15:00:00+09:00`,
     endAt: r.endAt ?? `${r.checkOutDate}T10:00:00+09:00`,
     doorOpensAt: r.doorOpensAt ?? r.startAt ?? `${r.checkInDate}T15:00:00+09:00`,
+    // 1.83.0（1517 T20 12/28 15:06）：开门时段送到门口机没有。默认：都登记完＝SENT，没登记完＝null；POST /__door-time 改成 SENDING／OFFLINE
+    doorDelivery: r.doorDelivery ?? (r.guests.length > 0 && r.guests.every((g) => DONE.has(g.status)) ? { state: "SENT" } : null),
     verificationDeadline: `${r.checkInDate}T23:59:00+09:00`,
     guestCount: r.guestCount,
     language: r.language,
@@ -378,10 +380,10 @@ async function handle(req, res) {
   }
   // 测试用：改预约人数（房东那边改的；住客页不能改，CR-1247）。count: null＝日历读进来没有人数
   if (p === "/__door-time" && req.method === "POST") {
-    // { phoneLast4, startAt?, endAt?, doorOpensAt?, passcodeIssued?, doorMethod? }：ISO 时刻；写 null 回到默认
+    // { phoneLast4, startAt?, endAt?, doorOpensAt?, passcodeIssued?, doorMethod?, doorDelivery? }：ISO 时刻；doorDelivery＝{ state }；写 null 回到默认
     const b = await readJson(req);
     for (const x of state.reservations)
-      if (x.phoneLast4 === b.phoneLast4) for (const k of ["startAt", "endAt", "doorOpensAt", "passcodeIssued", "doorMethod"]) if (k in b) x[k] = b[k] ?? undefined;
+      if (x.phoneLast4 === b.phoneLast4) for (const k of ["startAt", "endAt", "doorOpensAt", "passcodeIssued", "doorMethod", "doorDelivery"]) if (k in b) x[k] = b[k] ?? undefined;
     return send(res, 204);
   }
   if (p === "/__remote-unlock" && req.method === "POST") {

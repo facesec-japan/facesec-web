@@ -2,7 +2,7 @@
 openapi: 3.1.0
 info:
   title: FaceSec Platform API
-  version: 1.75.0
+  version: 1.83.0
   summary: 无人值守门店与民宿平台的全部接口（公开、B 端、管理、平台、设备、回调）。
   description: |
     契约正本。分组文件（public / host / admin / platform / device / webhooks）由 scripts/bundle.mjs 合并成 dist/openapi.yaml。
@@ -4169,6 +4169,24 @@ components:
         doorOpensAt:
           $ref: "#/components/schemas/Timestamp"
           description: 1.75.0（CR-20261227-1550）：住客门从几点能开。住客页「何時から開けられます」用它，不再自己算「入住前 3 小时」（不再提前；房东按了「現在から開ける」就是按的那一刻）。平台 1.75.0 起都带，契约上可选
+        doorDelivery:
+          type:
+            - object
+            - "null"
+          required:
+            - state
+          description: |
+            1.83.0（ISSUE-20261227-1517 T20 12/28 15:06）：这位住客的开门时段送到门口机没有，住客页的卡照这个换（字在 T20 12/27 18:24）。
+            和房东那边的 `DoorDelivery` 同一个算法（T3 刷脸、T4 暗証番号），**只给状态，不给门、门口机的名字**。
+            `SENT`＝都收到了（照旧「開けられます」）；`SENDING`＝有没收到的、都连着（一般一分钟内到）；`OFFLINE`＝有没收到、断着的（门口机断网时不要还显示绿的）。
+            null＝不用送（还没登记完、取消、退房、没有 FaceSec 门口机）。平台没给（旧版）就照以前显示
+          properties:
+            state:
+              type: string
+              enum:
+                - SENT
+                - SENDING
+                - OFFLINE
         areaName:
           type:
             - string

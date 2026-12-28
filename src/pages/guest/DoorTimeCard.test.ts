@@ -42,3 +42,27 @@ describe("doorBlockOf（时刻到了也开不了的三种，T20 1517 18:23）", 
     expect(doorBlockOf("OTP", 0, { issued: true, otp: { enrolled: true } })).toBeNull();
   });
 });
+
+describe("doorBlockOf＋门口机送到没有（契约 1.83.0 doorDelivery，T20 1517 12/28 15:06）", () => {
+  const sent = { state: "SENT" } as const;
+  const sending = { state: "SENDING" } as const;
+  const offline = { state: "OFFLINE" } as const;
+  it("没给（旧平台）、null、SENT：照以前", () => {
+    for (const d of [undefined, null, sent]) {
+      expect(doorBlockOf("FACE", 1, null, d)).toBeNull();
+      expect(doorBlockOf("PASSCODE", 0, { issued: true }, d)).toBeNull();
+      expect(doorBlockOf("OTP", 0, { issued: true, otp: { enrolled: true } }, d)).toBeNull();
+    }
+  });
+  it("SENDING：蓝的「端末に送っています」；OFFLINE：红的", () => {
+    expect(doorBlockOf("FACE", 2, null, sending)).toBe("sending");
+    expect(doorBlockOf("FACE", 2, null, offline)).toBe("offline");
+    expect(doorBlockOf("OTP", 0, { issued: true, otp: { enrolled: true } }, offline)).toBe("offline");
+  });
+  it("住客自己要做的先说（没人同意刷脸、认证 App 没设好）；断着比「码还没送到」要紧", () => {
+    expect(doorBlockOf("FACE", 0, null, offline)).toBe("noFace");
+    expect(doorBlockOf("OTP", 0, { issued: false, otp: { enrolled: false } }, offline)).toBe("noOtp");
+    expect(doorBlockOf("PASSCODE", 0, { issued: false }, offline)).toBe("offline");
+    expect(doorBlockOf("PASSCODE", 0, { issued: false }, sent)).toBe("sending");
+  });
+});

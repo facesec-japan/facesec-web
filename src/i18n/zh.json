@@ -440,6 +440,7 @@
   "guest.doorTime.noOtp.body": "验证 App 还没设好。请在下面设置，或者选别的开门方式。",
   "guest.doorTime.sending.title": "正在发给终端",
   "guest.doorTime.sending.body": "送到以后就能开门，要 1 分钟左右。",
+  "guest.doorTime.offline.body": "终端没有连上。请联系运营方。",
   "guest.status.started": "登记到一半",
   "guest.list.elsewhere.restart": "这位的登记是在别的浏览器或手机上开始的。可以回到那边继续，也可以在这里从头再来。",
   "guest.list.elsewhere.link": "这位的登记是在别的浏览器或手机上开始的。打开运营方发给您的链接，就可以在这里从头再来。",
