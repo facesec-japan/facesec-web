@@ -86,6 +86,17 @@ describe("全套每 2 小时一次，部署只认它", () => {
     expect(ci).not.toMatch(/id-token|: write/);
   });
 
+  it("定时不起也一天至少一次：nightly-security 看 main 没跑过全套就起 ci.yml", () => {
+    const n = readFileSync(join(root, ".github/workflows/nightly-security.yml"), "utf8");
+    const fullCi = n.split(/^ {2}full-ci:$/m)[1]!;
+    expect(fullCi).toContain("actions: write");
+    expect(fullCi).toContain('select((.event == "schedule" or .event == "workflow_dispatch") and .head_branch == "main" and (.status != "completed" or .conclusion == "success"))');
+    expect(fullCi).toContain('gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref main');
+    // 起的那个作业不碰代码、不拿别的写权限
+    expect(fullCi).not.toContain("checkout");
+    expect(fullCi).not.toMatch(/contents: write|id-token/);
+  });
+
   it("deploy-dev 只认 main 上真跑绿了的全套（定时 gate 没跑的那次不部署）", () => {
     expect(dev).toContain("(github.event.workflow_run.event == 'schedule' || github.event.workflow_run.event == 'workflow_dispatch') && github.event.workflow_run.head_branch == 'main'");
     expect(dev).toContain('{ [ "$RUN_EVENT" = "schedule" ] || [ "$RUN_EVENT" = "workflow_dispatch" ]; } && [ "$RUN_BRANCH" = "main" ]');
