@@ -1,5 +1,7 @@
 # 每晚的安全扫描（T9，ISSUE-20261202-1018）：泄露密钥扫完整的提交历史（PR 上的 secrets job 只扫当前代码）。
 # 本仓库是公开仓库，历史里有过的密钥即使后来删了也要当成已泄露、马上换掉。日志里只有文件、提交、规则名（--redact）。
+# 另外一件（full-ci）：ci.yml 每 2 小时的定时全套 GitHub 常常不起（12/28〜29 一格都没起；这个每天的定时也晚 3〜8 小时，但会来），
+# 所以这里每天看一次：main 最新的提交在 main 上没跑绿过全套（定时或手动），就起一次 ci.yml，绿了 deploy-dev 接着部署（照 platform #860）。
 name: nightly-security
 
 on:
@@ -22,3 +24,24 @@ jobs:
         run: |
           docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.24.3 \
             git /repo --config /repo/.gitleaks.toml --redact --no-banner -v
+
+  # 一天至少一次全套＋部署 dev：main 最新提交没跑过（也没在跑）全套就起一次 ci.yml（ISSUE-20261227-0434）
+  full-ci:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: write # 起 ci.yml（workflow_dispatch）
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+          n=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=${sha}&per_page=30" \
+            --jq '[.workflow_runs[] | select((.event == "schedule" or .event == "workflow_dispatch") and .head_branch == "main" and (.status != "completed" or .conclusion == "success"))] | length')
+          if [ "${n:-0}" -gt 0 ]; then
+            echo "::notice::main ${sha::7} 已经跑绿过（或正在跑）全套，不起"
+          else
+            gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref main
+            echo "::notice::main ${sha::7} 没跑过全套，起了一次 ci.yml（绿了 deploy-dev 接着部署）"
+          fi
