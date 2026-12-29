@@ -1,5 +1,5 @@
 import { PortalContext } from "./portalContext";
-import { Component, lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from "react";
+import { Component, lazy, Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useParams, useSearchParams } from "react-router";
 import { BrandFrame } from "../../components/BrandFrame";
 import { ErrorNotice, InfoNotice, Loading, Skeleton } from "../../components/Notice";
@@ -76,6 +76,13 @@ export function GuestApp() {
     // 语言变了重新取（publicClient 跟着 lang 换）：租户编辑的文案按 Accept-Language 选
   }, [publicClient, property, portalRev]);
 
+  // 相册、视频的地址是有期限的签名地址（T4 #695 整点签，1〜2 小时）。页面开久了读不出来时，悄悄再取一次门户换新地址；
+  // 取不到就算了（不换掉整页）
+  const refreshMedia = useCallback(async () => {
+    const r = await run<Portal>(publicClient.GET("/public/p/{property}", { params: { path: { property } } }));
+    if (r.ok) setPortal({ kind: "ok", portal: r.data });
+  }, [publicClient, property]);
+
   useEffect(() => {
     if (portal.kind === "ok") document.title = portal.portal.property.name;
   }, [portal]);
@@ -140,7 +147,7 @@ export function GuestApp() {
           {/* 电脑：劝换手机的一屏。带 room=、t= 时放最上面；什么都不带的物件页先给人看介绍，放介绍后面（T20 验收 3） */}
           {onDesktopAnyway || !(room || linkToken) ? null : desktopNotice}
           {/* 带 room= 或 t= 的链接：来是为了登记，「ご予約の確認」放最上面、物件介绍收到下面（T20 G1，验收 12/23 先改 1） */}
-          {room || linkToken ? null : <PortalIntro portal={p} room={room} />}
+          {room || linkToken ? null : <PortalIntro portal={p} room={room} onMediaExpired={refreshMedia} />}
           {onDesktopAnyway || room || linkToken ? null : desktopNotice}
           {/* 链接打开的第一屏也要看得到物件名和房间：二维码被换贴时住客能察觉（T11 12/23 19:06） */}
           {room || linkToken ? (
@@ -159,7 +166,7 @@ export function GuestApp() {
             </button>
           )}
           {/* 预约已结束、链接锁了（E3、E8）时下面不接物件介绍（里面有「到着前に登録を」，和上面打架） */}
-          {(room || linkToken) && !problem ? <PortalIntro portal={p} room={room} below /> : null}
+          {(room || linkToken) && !problem ? <PortalIntro portal={p} room={room} below onMediaExpired={refreshMedia} /> : null}
         </>
       )}
     </BrandFrame>

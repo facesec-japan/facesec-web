@@ -10,7 +10,7 @@ describe("没有任何工作流、脚本替人批准部署", () => {
     readdirSync(join(root, dir), { withFileTypes: true }).flatMap((d) =>
       d.isDirectory() ? files(join(dir, d.name), ext) : ext.test(d.name) && !d.name.endsWith(".test.ts") ? [join(dir, d.name)] : [],
     );
-  const all = [...files(".github/workflows", /\.ya?ml$/), ...files("scripts", /\.(mjs|js|ts|sh|py)$/)];
+  const all = [...files(".github/workflows", /\.ya?ml$/), ...files("scripts", /\.(mjs|js|ts|sh|py)$/), ...files("tools", /\.(mjs|js|ts|sh|py)$/)];
 
   it("扫得到东西（工作流、脚本都在里面）", () => {
     expect(all).toContain(join(".github/workflows", "deploy-dev.yml"));
@@ -23,5 +23,103 @@ describe("没有任何工作流、脚本替人批准部署", () => {
   ])("不调 %s", (_name, re) => {
     const hits = all.filter((f) => re.test(readFileSync(join(root, f), "utf8")));
     expect(hits).toEqual([]);
+  });
+});
+
+// 本地全套和 CI 一模一样（ISSUE-20261227-0434）：ci.yml 里每一条 run、gitleaks 的版本，tools/local-ci.sh 里都要有
+describe("tools/local-ci.sh 跟着 ci.yml", () => {
+  const root = join(__dirname, "..");
+  const ci = readFileSync(join(root, ".github/workflows/ci.yml"), "utf8");
+  const local = readFileSync(join(root, "tools/local-ci.sh"), "utf8");
+
+  it("ci.yml 的每条命令本地都跑", () => {
+    const runs = [...ci.matchAll(/^\s*- run: (.+)$/gm)].map((m) => m[1]!.trim());
+    expect(runs.length).toBeGreaterThan(5);
+    const missing = runs.filter((cmd) => {
+      const [tool, ...rest] = cmd.split(/\s+/);
+      const args = rest.join(" ");
+      if (tool === "pnpm") return !local.includes(`"\${PNPM[@]}" ${args.replace(/ --with-deps/, "")}`);
+      return !local.includes(cmd);
+    });
+    expect(missing).toEqual([]);
+  });
+
+  it("gitleaks 版本一样", () => {
+    const v = /gitleaks:v([\d.]+)/.exec(ci)?.[1];
+    expect(v).toBeTruthy();
+    expect(local).toContain(`GITLEAKS_VERSION="${v}"`);
+    // 下载的二进制对的是写死的官方 SHA-256：换版本时四种都要抄进来
+    for (const f of ["linux_x64", "linux_arm64", "darwin_x64", "darwin_arm64"]) expect(local).toMatch(new RegExp(`gitleaks_${v}_${f}\\.tar\\.gz\\) want=[0-9a-f]{64} ;;`));
+  });
+
+  it("Node 大版本一样", () => {
+    const v = /node-version: (\d+)/.exec(ci)?.[1];
+    expect(local).toContain(`NODE_MAJOR="${v}"`);
+  });
+});
+
+// 省钱（ISSUE-20261227-0434，T0 12/27 18:09、18:51；T11 18:25、19:15；T21 19:32）：
+// PR、合进 main 只跑短的；全套只在定时（每 2 小时）和手动；部署只认 main 上真跑绿了的全套
+describe("全套每 2 小时一次，部署只认它", () => {
+  const root = join(__dirname, "..");
+  const ci = readFileSync(join(root, ".github/workflows/ci.yml"), "utf8");
+  const dev = readFileSync(join(root, ".github/workflows/deploy-dev.yml"), "utf8");
+  const full = "github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'";
+  const job = (name: string) => ci.split(new RegExp(`^  ${name}:$`, "m"))[1]!.split(/^ {2}[\w-]+:$/m)[0]!;
+
+  it("定时、手动都能跑；定时的 gate 看 main 上跑绿过全套没有", () => {
+    expect(ci).toMatch(/^ {2}schedule:\n {4}# .+\n {4}- cron: "22 23,1,3,5,7,9,11,13,15 \* \* \*"$/m);
+    expect(ci).toMatch(/^ {2}workflow_dispatch:$/m);
+    expect(job("gate")).toContain("if: github.event_name == 'schedule'");
+    expect(job("gate")).toContain('.head_branch == "main")] | length');
+  });
+
+  it("全套的几样只在定时、手动；secrets 每次都跑；依赖在锁文件变了时也查", () => {
+    expect(job("test")).toContain(`FULL: \${{ ${full} }}`);
+    for (const cmd of ["pnpm test", "pnpm build", "pnpm e2e"]) expect(job("test")).toContain(`- run: ${cmd}\n        if: env.FULL == 'true'`);
+    expect(job("test")).toMatch(/pnpm-lock\\\.yaml\|package\\\.json[^\n]+then\n\s+node scripts\/audit-deps\.mjs\n/);
+    expect(job("webkit")).toContain(`(${full})`);
+    expect(job("deps")).toContain(`(${full})`);
+    expect(job("secrets")).not.toContain("event_name");
+    for (const j of ["test", "webkit", "secrets", "deps"]) expect(job(j), j).toContain("needs: gate");
+    // 只读：不因为后面接着部署就多拿权限（T11 18:25）；只有 kick-deploy-dev 能起 deploy-dev（actions: write）
+    expect(ci.split(/^ {2}kick-deploy-dev:$/m)[0]).not.toMatch(/id-token|: write/);
+    expect(ci).not.toContain("id-token");
+  });
+
+  it("定时不起也一天至少一次：nightly-security 看 main 没跑过全套就起 ci.yml", () => {
+    const n = readFileSync(join(root, ".github/workflows/nightly-security.yml"), "utf8");
+    const fullCi = n.split(/^ {2}full-ci:$/m)[1]!;
+    expect(fullCi).toContain("actions: write");
+    expect(fullCi).toContain('select((.event == "schedule" or .event == "workflow_dispatch") and .head_branch == "main" and (.status != "completed" or .conclusion == "success"))');
+    expect(fullCi).toContain('gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref main');
+    // 起的那个作业不碰代码、不拿别的写权限
+    expect(fullCi).not.toContain("checkout");
+    expect(fullCi).not.toMatch(/contents: write|id-token/);
+  });
+
+  it("bot 起的全套（不触发 workflow_run）由 kick-deploy-dev 起 deploy-dev，deploy-dev 等它跑完、核过再部署", () => {
+    const kick = ci.split(/^ {2}kick-deploy-dev:$/m)[1]!;
+    expect(kick).toContain("needs: [test, webkit, secrets, deps]");
+    expect(kick).toContain("github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.actor == 'github-actions[bot]'");
+    for (const j of ["test", "webkit", "secrets", "deps"]) expect(kick).toContain(`needs.${j}.result == 'success'`);
+    expect(kick).toMatch(/permissions:\n {6}actions: write\n {4}steps:/);
+    expect(kick).not.toContain("checkout");
+    expect(kick).toContain('-f ref=main -f "inputs[after_ci_run]=${GITHUB_RUN_ID}"');
+    expect(dev).toMatch(/after_ci_run:\n(?: {8}.+\n)+? {8}type: string/);
+    expect(dev).toContain('[ "$path" = ".github/workflows/ci.yml" ] && [ "$ev" = workflow_dispatch ] && [ "$br" = main ]');
+    expect(dev).toContain('[ "$concl" = success ]');
+    expect(dev.split('elif [ -n "$AFTER_CI" ]')[1]!.split("else")[0]).toContain('select((.name == "test" or .name == "webkit") and .conclusion == "success")');
+  });
+
+  it("deploy-dev 只认 main 上真跑绿了的全套（定时 gate 没跑的那次不部署）", () => {
+    expect(dev).toContain("(github.event.workflow_run.event == 'schedule' || github.event.workflow_run.event == 'workflow_dispatch') && github.event.workflow_run.head_branch == 'main'");
+    expect(dev).toContain('{ [ "$RUN_EVENT" = "schedule" ] || [ "$RUN_EVENT" = "workflow_dispatch" ]; } && [ "$RUN_BRANCH" = "main" ]');
+    expect(dev).toContain('select((.name == "test" or .name == "webkit") and .conclusion == "success")');
+    expect(dev).toContain('select((.event == "schedule" or .event == "workflow_dispatch") and .head_branch == "main")');
+    expect(dev).not.toContain("event=push");
+    expect(dev).not.toContain('"push"');
+    expect(dev).toContain("ref: ${{ needs.check.outputs.sha }}");
+    expect(dev).toContain("needs.check.outputs.sha != ''");
   });
 });

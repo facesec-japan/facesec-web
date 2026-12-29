@@ -8,19 +8,24 @@
 # 只部署测试账号；不存 AWS 密钥。没设变量时整个跳过、只提示。staging 从 W4 起另加。
 name: deploy-dev
 
+# 没跑绿全套的提交不进任何环境（T11 12/27 05:01、18:25；ISSUE-20261227-0434）。12/27 18:09 起合进 main 只跑短的（T0），
+# 全套是 CI 每 2 小时的定时（日本时间 8:22〜0:22）或在 main 上手动跑的那次：那次绿了，接着部署那次测过的提交（不是触发时 main 的最新提交）。
+# 定时那次 gate 看到 main 已经跑绿过全套、整次不跑的，也算 success：要 test、webkit 两个作业真跑绿了才部署，不然 2 小时白部署一次（T21 19:32）。
+# 急着上 dev：在 main 上手动跑一次 CI（workflow_dispatch），绿了自己接着部署。
+# 手动跑本文件（workflow_dispatch）时也要这个提交在 main 上跑绿过全套（定时或手动）。
+# GitHub 定时常常不起：nightly-security 每天看一次、main 没跑过全套就用 GITHUB_TOKEN 起 ci.yml。那种跑完不触发 workflow_run，
+# 由 ci.yml 的 kick-deploy-dev 起本文件、带 after_ci_run（那次的运行 id）：这里等它跑完，核过 test、webkit 真跑绿，部署那次测过的提交。
 on:
-  push:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
     branches: [main]
-    paths:
-      - "src/**"
-      - "public/**"
-      - "packages/**"
-      - "index.html"
-      - "vite.config.ts"
-      - "package.json"
-      - "pnpm-lock.yaml"
-      - ".github/workflows/deploy-dev.yml"
   workflow_dispatch:
+    inputs:
+      after_ci_run:
+        description: "ci.yml 的 kick-deploy-dev 填：等这次 CI 跑完、核过再部署（人手动跑留空）"
+        required: false
+        type: string
 
 concurrency:
   group: deploy-dev
@@ -31,25 +36,69 @@ permissions:
 
 jobs:
   check:
+    # PR、合进 main 的短跑完了也会叫到这里：作业都不起（每起一次起码算 1 分钟）
+    if: github.event_name == 'workflow_dispatch' || ((github.event.workflow_run.event == 'schedule' || github.event.workflow_run.event == 'workflow_dispatch') && github.event.workflow_run.head_branch == 'main')
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      actions: read
     outputs:
       ready: ${{ steps.check.outputs.ready }}
+      sha: ${{ steps.check.outputs.sha }}
     steps:
       - id: check
         env:
           ROLE: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          RUN_EVENT: ${{ github.event.workflow_run.event }}
+          RUN_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          RUN_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          RUN_SHA: ${{ github.event.workflow_run.head_sha }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          AFTER_CI: ${{ inputs.after_ci_run }}
         run: |
-          if [ "${GITHUB_REF}" != "refs/heads/main" ]; then
-            echo "::notice::只部署 main（当前 ${GITHUB_REF}），跳过"; echo "ready=false" >> "$GITHUB_OUTPUT"
-          elif [ -z "$ROLE" ]; then
-            echo "::notice::仓库变量 AWS_DEPLOY_ROLE_ARN 还没设（AWS 测试账号开好后老板在 facesec-web 设，和 facesec-platform 同一个值；见项目库 07-运维/AWS开通 第 6 步），跳过部署"; echo "ready=false" >> "$GITHUB_OUTPUT"
+          skip() { echo "::notice::$1"; echo "ready=false" >> "$GITHUB_OUTPUT"; exit 0; }
+          full='[.workflow_runs[] | select((.event == "schedule" or .event == "workflow_dispatch") and .head_branch == "main")] | length'
+          if [ "$EVENT" = "workflow_run" ]; then
+            sha="$RUN_SHA"
+            { [ "$RUN_EVENT" = "schedule" ] || [ "$RUN_EVENT" = "workflow_dispatch" ]; } && [ "$RUN_BRANCH" = "main" ] \
+              || skip "不是 main 上的全套 CI（$RUN_EVENT／$RUN_BRANCH；PR、合进 main 只跑短的），跳过"
+            [ "$RUN_CONCLUSION" = "success" ] || skip "提交 ${sha::7} 那次全套 CI 是 $RUN_CONCLUSION，不部署"
+            # 定时那次 gate 说不跑的也算 success：看 test、webkit 是不是真跑绿了
+            ran=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/jobs" \
+              --jq '[.jobs[] | select((.name == "test" or .name == "webkit") and .conclusion == "success")] | length' 2>/dev/null || echo 0)
+            [ "${ran:-0}" -eq 2 ] || skip "那次 CI 没有新提交、没跑全套（test、webkit 跑绿的 ${ran:-0}／2），不部署"
+          elif [ -n "$AFTER_CI" ]; then
+            # ci.yml 的 kick-deploy-dev 起的：等那次 CI 跑完（最多 15 分钟），核过再部署那次测过的提交
+            [[ "$AFTER_CI" =~ ^[0-9]+$ ]] || skip "after_ci_run 不是运行 id（$AFTER_CI），跳过"
+            for _ in $(seq 45); do
+              st=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$AFTER_CI" --jq .status 2>/dev/null || echo "?")
+              [ "$st" = completed ] && break
+              sleep 20
+            done
+            run=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$AFTER_CI" \
+              --jq '"\(.path)|\(.event)|\(.head_branch)|\(.conclusion)|\(.head_sha)"' 2>/dev/null || echo "")
+            IFS='|' read -r path ev br concl sha <<< "$run"
+            [ "$path" = ".github/workflows/ci.yml" ] && [ "$ev" = workflow_dispatch ] && [ "$br" = main ] \
+              || skip "运行 $AFTER_CI 不是 main 上手动起的全套 CI（$path／$ev／$br），跳过"
+            [ "$concl" = success ] || skip "运行 $AFTER_CI 是 ${concl:-没跑完}，不部署"
+            ran=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$AFTER_CI/jobs" \
+              --jq '[.jobs[] | select((.name == "test" or .name == "webkit") and .conclusion == "success")] | length' 2>/dev/null || echo 0)
+            [ "${ran:-0}" -eq 2 ] || skip "运行 $AFTER_CI 的 test、webkit 跑绿的 ${ran:-0}／2，不部署"
           else
-            echo "ready=true" >> "$GITHUB_OUTPUT"
+            [ "${GITHUB_REF}" = "refs/heads/main" ] || skip "只部署 main（当前 ${GITHUB_REF}），跳过"
+            sha="$GITHUB_SHA"
+            ok=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$sha&status=success&per_page=50" --jq "$full" 2>/dev/null || echo 0)
+            [ "${ok:-0}" -gt 0 ] || skip "提交 ${sha::7} 在 main 上没有跑绿的全套 CI（定时或手动；合进 main 那次只跑短的，不算）。先在 main 上手动跑一次 CI"
           fi
+          [ -n "$ROLE" ] || skip "仓库变量 AWS_DEPLOY_ROLE_ARN 还没设（AWS 测试账号开好后老板在 facesec-web 设，和 facesec-platform 同一个值；见项目库 07-运维/AWS开通 第 6 步），跳过部署"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "ready=true" >> "$GITHUB_OUTPUT"
 
   deploy:
     needs: check
-    if: needs.check.outputs.ready == 'true'
+    if: needs.check.outputs.ready == 'true' && needs.check.outputs.sha != ''
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: dev
@@ -61,6 +110,8 @@ jobs:
       ENV_NAME: dev
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.check.outputs.sha }}
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
@@ -149,10 +200,12 @@ jobs:
 
       - name: 摘要
         if: always()
+        env:
+          DEPLOY_SHA: ${{ needs.check.outputs.sha }}
         run: |
           {
             echo "## deploy-dev（住客页）"
-            echo "- 提交：${GITHUB_SHA::7}"
+            echo "- 提交：${DEPLOY_SHA::7}"
             echo "- 结果：${{ job.status }}"
             echo "- 住客页：${{ steps.edge.outputs.url }}"
           } >> "$GITHUB_STEP_SUMMARY"

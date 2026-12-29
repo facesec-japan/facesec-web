@@ -2,7 +2,7 @@
 openapi: 3.1.0
 info:
   title: FaceSec Platform API
-  version: 1.56.0
+  version: 1.83.0
   summary: 无人值守门店与民宿平台的全部接口（公开、B 端、管理、平台、设备、回调）。
   description: |
     契约正本。分组文件（public / host / admin / platform / device / webhooks）由 scripts/bundle.mjs 合并成 dist/openapi.yaml。
@@ -2536,7 +2536,7 @@ components:
     connectAuth:
       type: http
       scheme: bearer
-      description: 标准预约接口（/connect）。合作方的 OAuth 访问令牌（授权码 + PKCE，1 小时），或运营方后台发的 API 密钥。令牌带租户、门店范围和权限范围（units.read、bookings.read、bookings.write、members.write、entitlements.write、webhooks.manage）
+      description: 标准预约接口（/connect）。合作方的 OAuth 访问令牌（授权码 + PKCE，1 小时），或运营方后台发的 API 密钥。令牌带租户、门店范围和权限范围（units.read、bookings.read、bookings.write、members.write、entitlements.write、webhooks.manage、hr.read、hr.write、hr.manage、hr.events.read）。hr.* 是 1.65.0 起对外接口 /connect/hr 用的，只能是客户后台发的 API 密钥（整家公司，不限门店；合作方授权选不了）
     guestAuth:
       type: http
       scheme: bearer
@@ -4166,6 +4166,27 @@ components:
           $ref: "#/components/schemas/Timestamp"
         endAt:
           $ref: "#/components/schemas/Timestamp"
+        doorOpensAt:
+          $ref: "#/components/schemas/Timestamp"
+          description: 1.75.0（CR-20261227-1550）：住客门从几点能开。住客页「何時から開けられます」用它，不再自己算「入住前 3 小时」（不再提前；房东按了「現在から開ける」就是按的那一刻）。平台 1.75.0 起都带，契约上可选
+        doorDelivery:
+          type:
+            - object
+            - "null"
+          required:
+            - state
+          description: |
+            1.83.0（ISSUE-20261227-1517 T20 12/28 15:06）：这位住客的开门时段送到门口机没有，住客页的卡照这个换（字在 T20 12/27 18:24）。
+            和房东那边的 `DoorDelivery` 同一个算法（T3 刷脸、T4 暗証番号），**只给状态，不给门、门口机的名字**。
+            `SENT`＝都收到了（照旧「開けられます」）；`SENDING`＝有没收到的、都连着（一般一分钟内到）；`OFFLINE`＝有没收到、断着的（门口机断网时不要还显示绿的）。
+            null＝不用送（还没登记完、取消、退房、没有 FaceSec 门口机）。平台没给（旧版）就照以前显示
+          properties:
+            state:
+              type: string
+              enum:
+                - SENT
+                - SENDING
+                - OFFLINE
         areaName:
           type:
             - string
@@ -4222,6 +4243,56 @@ components:
             $ref: "#/components/schemas/Guest"
         overallStatus:
           $ref: "#/components/schemas/VerificationStatus"
+        remoteUnlocks:
+          type: array
+          maxItems: 50
+          description: |
+            1.68.0（CR-20261226-2050，T4、T7、T20）：这一笔预约住着的房间（一栋出租、整栋预约时也算大门）被房东或运营远程打开的记录，新的在前。
+            只有真开了或送了信号的（OPENED、SIGNAL_SENT）。不带操作人。旧平台不带这一栏；民宿以外的预约是空数组。
+            退房以后（已退房或过了 endAt）回空数组（T11 12/27 00:06：住客会话本来也只到退房）；存的记录退房 30 天后删。
+          items:
+            type: object
+            required:
+              - at
+              - result
+              - door
+              - reasonCode
+              - reasonText
+              - areaName
+            properties:
+              at:
+                $ref: "#/components/schemas/Timestamp"
+              result:
+                type: string
+                enum:
+                  - OPENED
+                  - SIGNAL_SENT
+                description: SIGNAL_SENT＝终端只知道信号送了（FS 云的终端），不一定真开了
+              door:
+                type: string
+                enum:
+                  - ROOM
+                  - FRONT_DOOR
+                description: 事件的 areaId 有值＝ROOM，null＝FRONT_DOOR（一栋出租、整栋预约时的大门）
+              reasonCode:
+                type: string
+                enum:
+                  - GUEST_REQUEST
+                  - SAFETY_CHECK
+                  - MAINTENANCE
+                  - OTHER
+                description: 以后加种类时页面写「その他」
+              reasonText:
+                type:
+                  - string
+                  - "null"
+                maxLength: 200
+                description: 只在 OTHER 时有，房东写给住客看的原文
+              areaName:
+                type:
+                  - string
+                  - "null"
+                description: door=ROOM 时是房间名（收到事件时存下的，以后改名不变）；FRONT_DOOR 时 null
     GuestRegistryFields:
       type: object
       required:

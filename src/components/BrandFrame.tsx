@@ -16,9 +16,14 @@ export interface Brand {
  * 房东品牌的外框（T20 设计规范 v0.1 第 6 节）：顶栏固定白底、上面一条 4px 主色线，Logo 和名称、语言切换；
  * 底部固定两行「運営：房东名」「Tech service by FaceSec」（房东不能改）。
  */
+/** 住客打给运营方的电话：苦情窗口优先，没有就用运营者的电话 */
+export function operatorPhone(brand?: Brand): string | null {
+  return brand?.operator?.complaintContact?.phone || brand?.operator?.phone || null;
+}
+
 export function BrandFrame({ brand, children }: { brand?: Brand; children: ReactNode }) {
   const { t } = useI18n();
-  const helpPhone = brand?.operator?.complaintContact?.phone || brand?.operator?.phone || null;
+  const helpPhone = operatorPhone(brand);
   const c = brandColors(brand?.primaryColor, brand?.textOnPrimaryColor);
   const style = {
     "--brand": c.primary,

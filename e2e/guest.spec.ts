@@ -545,6 +545,175 @@ test.describe("住客页的分支（ja）", () => {
     await expect(page.getByTestId("desktop-notice")).toHaveCount(0);
   });
 
+  test("G9b：门从几点能开（1.75.0 doorOpensAt；1.83.0 doorDelivery）——没到写时刻和打电话；房东按了以后一分钟内自己变「今から」；到了写到几点", async ({ page, request }) => {
+    const MOCK = "http://localhost:4020";
+    const at = (ms: number) => new Date(Date.now() + ms).toISOString();
+    const H = 3_600_000;
+    await page.goto("/p/demo?room=101");
+    await page.getByLabel(d["guest.match.phoneLast4"]!, { exact: true }).fill("1234");
+    await page.getByRole("button", { name: d["guest.match.submit"] }).click();
+    await agreeG2(page, d);
+    await page.getByRole("button", { name: d["guest.list.start"] }).click();
+    await chooseResidency(page, d);
+    await page.getByTestId("doc-input").setInputFiles(DOC);
+    await page.getByRole("button", { name: d["guest.doc.use"] }).click();
+    await page.getByRole("button", { name: d["guest.fields.submit"] }).click();
+    await page.getByRole("button", { name: d["guest.selfie.start"] }).click();
+    await page.getByRole("button", { name: d["guest.selfie.mockDone"] }).click();
+    await agreeFace(page, d);
+    await expect(page.getByRole("heading", { name: d["guest.done.title"] })).toBeVisible();
+
+    // 没到：入住时刻（3 小时以后）。不再提前 3 小时
+    const start = Date.parse(at(3 * H));
+    await request.post(`${MOCK}/__door-time`, { data: { phoneLast4: "1234", startAt: new Date(start).toISOString(), doorOpensAt: new Date(start).toISOString() } });
+    await page.clock.install();
+    await page.reload();
+    const card = page.getByTestId("door-time");
+    await expect(card).toHaveAttribute("data-state", "before");
+    const hhmm = new Intl.DateTimeFormat("ja-JP", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "Asia/Tokyo" }).format(start);
+    await expect(card).toContainText(hhmm);
+    await expect(card).toContainText(d["guest.doorTime.before.body"]!);
+    await expect(card.getByRole("link", { name: d["guest.doorTime.call"] })).toHaveAttribute("href", /^tel:/);
+    // 在「N名とも登録済み」下面
+    expect((await card.boundingBox())!.y).toBeGreaterThan((await page.getByTestId("done-count").boundingBox())!.y);
+    await shot(page, "ja-9b-door-time-before");
+
+    // 房东按了「今から入れるようにする」：不用刷新，一分钟内自己变
+    await request.post(`${MOCK}/__door-time`, { data: { phoneLast4: "1234", doorOpensAt: at(-60_000) } });
+    await page.clock.fastForward(61_000);
+    await expect(card).toHaveAttribute("data-state", "early");
+    await expect(card).toContainText(d["guest.doorTime.early.title"]!);
+    await expect(card).toContainText(d["guest.doorTime.early.body"]!);
+
+    // 到了入住时刻：写到退房几点
+    await request.post(`${MOCK}/__door-time`, { data: { phoneLast4: "1234", startAt: at(-H), doorOpensAt: at(-2 * H) } });
+    await page.reload();
+    await expect(card).toHaveAttribute("data-state", "open");
+    await expect(card).toContainText(d["guest.doorTime.open.title"]!);
+    await expect(card).toContainText("10:00");
+    await shot(page, "ja-9b-door-time-open");
+
+    // 到了时刻，可是密码还没送到终端：蓝的「端末に送っています」；送到了（20 秒取一次）自己换回绿的（T20 1517 18:23）
+    await request.post(`${MOCK}/__door-time`, { data: { phoneLast4: "1234", doorMethod: "PASSCODE", passcodeIssued: false } });
+    await page.reload();
+    await expect(card).toHaveAttribute("data-state", "blocked-sending");
+    await expect(card).toContainText(d["guest.doorTime.sending.title"]!);
+    await shot(page, "ja-9b-door-time-sending");
+    await request.post(`${MOCK}/__door-time`, { data: { phoneLast4: "1234", passcodeIssued: null } });
+    await page.clock.fastForward(21_000);
+    await expect(card).toHaveAttribute("data-state", "open");
+
+    // 门口机断着（契约 1.83.0 doorDelivery OFFLINE，T20 稿 B3）：红，下面有运营方的电话
+    await request.post(`${MOCK}/__door-time`, { data: { phoneLast4: "1234", doorDelivery: { state: "OFFLINE" } } });
+    await page.reload();
+    await expect(card).toHaveAttribute("data-state", "blocked-offline");
+    await expect(card).toContainText(d["guest.doorTime.blocked.title"]!);
+    await expect(card).toContainText(d["guest.doorTime.offline.body"]!);
+    await expect(card.getByRole("link", { name: d["guest.doorTime.call"] })).toHaveAttribute("href", /^tel:/);
+    await shot(page, "ja-9b-door-time-offline");
+    // 连上了、还在送（1 分钟取一次）：蓝；送到了（20 秒取一次）：自己换回绿的
+    await request.post(`${MOCK}/__door-time`, { data: { phoneLast4: "1234", doorDelivery: { state: "SENDING" } } });
+    await page.clock.fastForward(61_000);
+    await expect(card).toHaveAttribute("data-state", "blocked-sending");
+    await request.post(`${MOCK}/__door-time`, { data: { phoneLast4: "1234", doorDelivery: { state: "SENT" } } });
+    await page.clock.fastForward(21_000);
+    await expect(card).toHaveAttribute("data-state", "open");
+  });
+
+  test("拍脸分两屏（ISSUE-1521 A2）：说明、黄框、90 天在第一屏；按了「撮影を始める」整屏只剩「‹」、一行字、相机框，矮屏也不用滑；‹ 回第一屏", async ({ page }) => {
+    await page.goto("/p/demo?room=101");
+    await page.getByLabel(d["guest.match.phoneLast4"]!, { exact: true }).fill("1234");
+    await page.getByRole("button", { name: d["guest.match.submit"] }).click();
+    await agreeG2(page, d);
+    await page.getByRole("button", { name: d["guest.list.start"] }).click();
+    await chooseResidency(page, d);
+    await page.getByTestId("doc-input").setInputFiles(DOC);
+    await page.getByRole("button", { name: d["guest.doc.use"] }).click();
+    await page.getByRole("button", { name: d["guest.fields.submit"] }).click();
+
+    // 第一屏
+    await expect(page.getByTestId("selfie-flash")).toContainText(d["guest.selfie.flash.title"]!);
+    await expect(page.getByText(d["guest.privacy.selfie"]!)).toBeVisible();
+    await shot(page, "ja-7-selfie-intro");
+    for (const [name, w, h] of [
+      ["iphone-se", 375, 667],
+      ["android", 412, 846],
+    ] as const) {
+      await page.setViewportSize({ width: w, height: h });
+      await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+      await page.getByRole("button", { name: d["guest.selfie.start"] }).click();
+      // 第二屏：回到最上面、整屏盖住，相机框整个在屏幕里
+      const screen = page.getByTestId("selfie-screen");
+      await expect(screen.getByRole("heading", { name: d["guest.selfie.fitFace"] })).toBeVisible();
+      await expect(screen.getByRole("button", { name: d["guest.selfie.mockDone"] })).toBeVisible();
+      expect(await page.evaluate(() => window.scrollY)).toBe(0);
+      const box = (await screen.locator(".selfie-box").boundingBox())!;
+      expect(box.y).toBeGreaterThanOrEqual(0);
+      expect(box.y + box.height).toBeLessThanOrEqual(h);
+      // 第一屏的说明、进度条都不在这一屏上
+      await expect(screen.getByText(d["guest.privacy.selfie"]!)).toHaveCount(0);
+      await page.screenshot({ path: `test-results/screens/ja-7b-selfie-camera-${name}.png` });
+      // ‹ 回第一屏
+      await screen.getByRole("button", { name: d["guest.selfie.back"] }).click();
+      await expect(page.getByTestId("selfie-screen")).toHaveCount(0);
+      await expect(page.getByTestId("selfie-flash")).toBeVisible();
+    }
+    await page.getByRole("button", { name: d["guest.selfie.start"] }).click();
+    await page.getByRole("button", { name: d["guest.selfie.mockDone"] }).click();
+    await expect(page.getByTestId("face-consent").or(page.getByRole("heading", { name: d["guest.done.title"] })).first()).toBeVisible();
+  });
+
+  test("G14：运营方远程开了门 → 完成页最上面一张卡，最新的一次全写，更早的收在「以前の記録」；不认得的理由写その他、没开成的不出；能打电话", async ({ page, request }) => {
+    await page.goto("/p/demo?room=101");
+    await page.getByLabel(d["guest.match.phoneLast4"]!, { exact: true }).fill("1234");
+    await page.getByRole("button", { name: d["guest.match.submit"] }).click();
+    await agreeG2(page, d);
+    await page.getByRole("button", { name: d["guest.list.start"] }).click();
+    await chooseResidency(page, d);
+    await page.getByTestId("doc-input").setInputFiles(DOC);
+    await page.getByRole("button", { name: d["guest.doc.use"] }).click();
+    await page.getByRole("button", { name: d["guest.fields.submit"] }).click();
+    await page.getByRole("button", { name: d["guest.selfie.start"] }).click();
+    await page.getByRole("button", { name: d["guest.selfie.mockDone"] }).click();
+    await agreeFace(page, d);
+    await expect(page.getByRole("heading", { name: d["guest.done.title"] })).toBeVisible();
+    // 还没开过：不出
+    await expect(page.getByTestId("remote-unlocks")).toHaveCount(0);
+
+    await request.post("http://localhost:4020/__remote-unlock", { data: { phoneLast4: "1234", at: "2026-01-16T05:02:00Z", reasonCode: "MAINTENANCE" } });
+    await request.post("http://localhost:4020/__remote-unlock", { data: { phoneLast4: "1234", at: "2026-01-16T07:00:00Z", reasonCode: "SOMETHING_NEW" } });
+    await request.post("http://localhost:4020/__remote-unlock", { data: { phoneLast4: "1234", at: "2026-01-16T08:00:00Z", result: "NOT_OPENED", reasonCode: "MAINTENANCE" } });
+    await request.post("http://localhost:4020/__remote-unlock", { data: { phoneLast4: "1234", at: "2026-01-16T09:30:00Z", result: "SIGNAL_SENT", reasonCode: "OTHER", reasonText: "エアコンの水漏れ" } });
+    await page.reload();
+    // 一张卡：只有最新的一次全写出来（T20 12/26 20:55）
+    const card = page.getByTestId("remote-unlocks");
+    await expect(card).toHaveCount(1);
+    await expect(card).toContainText(d["guest.unlock.SIGNAL_SENT.ROOM"]!);
+    await expect(card).toContainText(fill(d["guest.unlock.reason.OTHER"]!, { text: "エアコンの水漏れ" }));
+    await expect(card).toContainText("18:30");
+    await expect(card).toContainText(d["guest.unlock.note"]!);
+    await expect(card.getByRole("link", { name: d["guest.unlock.call"] })).toHaveCount(1);
+    await expect(card.getByRole("link", { name: d["guest.unlock.call"] })).toHaveAttribute("href", /^tel:/);
+    // 更早的收着：没开成的不算，2 件；点开一次一行，不认得的理由写「その他」
+    const earlier = card.getByTestId("unlock-earlier");
+    const summary = earlier.getByText(fill(d["guest.unlock.earlier"]!, { n: 2 }));
+    await expect(summary).toBeVisible();
+    await expect(earlier.getByRole("listitem").first()).toBeHidden();
+    await summary.click();
+    const rows = earlier.getByRole("listitem");
+    await expect(rows).toHaveCount(2);
+    await expect(rows.nth(0)).toContainText("16:00");
+    await expect(rows.nth(0)).toContainText(fill(d["guest.unlock.short.OPENED"]!, { door: d["guest.unlock.door.ROOM"]! }));
+    await expect(rows.nth(0)).toContainText(fill(d["guest.unlock.reason.OTHER"]!, { text: "" }).replace(/[：:]\s*$/, ""));
+    await expect(rows.nth(1)).toContainText("14:02");
+    await expect(rows.nth(1)).toContainText(d["guest.unlock.reason.MAINTENANCE"]!);
+    // 在完成页的最上面
+    const top = await card.boundingBox();
+    const done = await page.getByRole("heading", { name: d["guest.done.title"] }).boundingBox();
+    expect(top!.y).toBeLessThan(done!.y);
+    await shot(page, "ja-9-remote-unlock");
+  });
+
   test("开门方式：完成页选密码 → 显示码和用法；改回刷脸；部署开关关着时说入住前会显示", async ({ page, request }) => {
     await page.goto("/p/demo?room=101");
     await page.getByLabel(d["guest.match.phoneLast4"]!, { exact: true }).fill("1234");
@@ -918,6 +1087,29 @@ test.describe("住客页的分支（ja）", () => {
     await viewer.getByRole("button", { name: d["guest.portal.viewerClose"] }).click();
     await expect(viewer).toHaveCount(0);
     await expect(more).toBeFocused();
+  });
+
+  test("相册、视频的签名地址过期了（页面开久了）：悄悄再取一次门户换新地址，照常显示；真坏的图只重取一次", async ({ page, request }) => {
+    const fetches = async () => ((await (await request.get("http://localhost:4020/__portal-fetches")).json()) as { count: number }).count;
+    // 第 2 张、视频的地址只有第一次取门户时签的那份过期
+    await request.post("http://localhost:4020/__media", { data: { expire: [1, "video"] } });
+    await page.goto("/p/demo?room=101");
+    const album = page.getByTestId("album");
+    await album.getByRole("region").evaluate((el) => el.scrollTo({ left: el.clientWidth, behavior: "instant" }));
+    await expect.poll(fetches).toBe(2);
+    await expect(album.getByText(d["guest.portal.photoFailed"]!)).toHaveCount(0);
+    await expect(album.locator("img")).toHaveCount(3);
+    await expect.poll(() => album.locator("img").nth(1).evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
+    await expect(page.getByTestId("intro-video").locator("video")).toHaveAttribute("src", /sig=2$/);
+
+    // 真坏的图：再取一次还是坏，就写一句，不再重取
+    await request.post("http://localhost:4020/__reset");
+    await request.post("http://localhost:4020/__media", { data: { broken: [0] } });
+    await page.goto("/p/demo?room=101");
+    await expect(album.getByText(d["guest.portal.photoFailed"]!)).toBeVisible();
+    await expect.poll(fetches).toBe(2);
+    await page.waitForTimeout(800);
+    expect(await fetches()).toBe(2);
   });
 
   test("物件相册：没有照片时整块不出（物件名在最上面）；读不出来的那张写一句，不挡登记", async ({ page, request }) => {

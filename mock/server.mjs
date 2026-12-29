@@ -127,7 +127,10 @@ function newState() {
     passcodeDisplay: true, // 部署开关 GUEST_PASSCODE_DISPLAY（POST /__passcode-display 可以改；dev、staging 现在是关的）
     faceConsentRequired: false, // 开关 GUEST_FACE_CONSENT_REQUIRED（1.41.0；POST /__face-consent-required 可以改）：开着时登记完还有人没同意 → 改密码；没全员同意不能改回刷脸
     termsBlocked: false, // 运营者还没同意利用规约（1.41.0 发16）：住客对预约 409 TERMS_VERSION_MISMATCH → E9（POST /__terms-blocked）
-    media: { photos: 3, video: true, broken: [] }, // 相册张数（样例图 3 张轮着用）、有没有视频、哪几张读不出来（POST /__media）
+    // 相册张数（样例图 3 张轮着用）、有没有视频、哪几张读不出来（POST /__media）；
+    // expire：这几张（视频写 "video"）只有第一次取门户时给的地址过期（像预签名过了 1 小时），再取一次门户就好
+    media: { photos: 3, video: true, broken: [], expire: [] },
+    portalFetches: 0, // GET /public/p/{property} 来了几次（GET /__portal-fetches）
     guestOtp: false, // 住客 OTP（契约 1.34.0，ISSUE-20261213-2135；POST /__guest-otp 可以改）：物件开了、G1/G2 复测过了才 true
   };
 }
@@ -138,7 +141,8 @@ let state = newState();
 function mediaPhotos() {
   return Array.from({ length: state.media.photos }, (_, i) => {
     const x = MEDIA_PHOTOS[i % MEDIA_PHOTOS.length];
-    const url = state.media.broken.includes(i) ? `${MEDIA}/missing-${i}.jpg` : `${MEDIA}/${x.file}${i >= MEDIA_PHOTOS.length ? `?n=${i}` : ""}`;
+    const q = [i >= MEDIA_PHOTOS.length ? `n=${i}` : "", state.media.expire.includes(i) ? `sig=${state.portalFetches}` : ""].filter(Boolean).join("&");
+    const url = state.media.broken.includes(i) ? `${MEDIA}/missing-${i}.jpg` : `${MEDIA}/${x.file}${q ? `?${q}` : ""}`;
     return { url, ...(i < MEDIA_PHOTOS.length && x.caption ? { caption: x.caption } : {}) };
   });
 }
@@ -188,6 +192,12 @@ function guestReservation(r, lang, tok) {
     checkOutDate: r.checkOutDate,
     checkInTime: "15:00",
     checkOutTime: "10:00",
+    // 1.75.0（CR-1550）：门从几点能开＝房东按的「今から入れるようにする」那一刻，没按就是入住时刻；POST /__door-time 改
+    startAt: r.startAt ?? `${r.checkInDate}T15:00:00+09:00`,
+    endAt: r.endAt ?? `${r.checkOutDate}T10:00:00+09:00`,
+    doorOpensAt: r.doorOpensAt ?? r.startAt ?? `${r.checkInDate}T15:00:00+09:00`,
+    // 1.83.0（1517 T20 12/28 15:06）：开门时段送到门口机没有。默认：都登记完＝SENT，没登记完＝null；POST /__door-time 改成 SENDING／OFFLINE
+    doorDelivery: r.doorDelivery ?? (r.guests.length > 0 && r.guests.every((g) => DONE.has(g.status)) ? { state: "SENT" } : null),
     verificationDeadline: `${r.checkInDate}T23:59:00+09:00`,
     guestCount: r.guestCount,
     language: r.language,
@@ -197,6 +207,9 @@ function guestReservation(r, lang, tok) {
     wifi: { ssid: "DEMO-STAY-GUEST", password: "demo-password" },
     doorMethod: r.doorMethod,
     areaCode: r.room ?? null, // 公共入口上输的房间号（契约 1.24.0；整栋为 null）
+    // G14（T20 民宿_远程开门 v0.3 第 2 节）：运营方远程开了这间房的门（真开了或送了信号），新的在前；退房以后不出。
+    // 契约 1.68.0（CR-20261226-2050）；POST /__remote-unlock 加一条
+    remoteUnlocks: r.checkOutDate < today() ? [] : [...(r.remoteUnlocks ?? [])].reverse(),
     guests,
     overallStatus: allDone ? "ONLINE_DONE" : guests.length ? "IN_PROGRESS" : "NOT_STARTED",
   };
@@ -204,7 +217,8 @@ function guestReservation(r, lang, tok) {
 
 function guestPasscode(r) {
   const otpEnrolled = r.doorMethod === "OTP" && Boolean(r.otp?.enrolled);
-  const issued = (r.doorMethod === "PASSCODE" && r.guests.some((g) => DONE.has(g.status))) || otpEnrolled;
+  // passcodeIssued: false ＝ 码还没送到终端（POST /__door-time 改）
+  const issued = (r.doorMethod === "PASSCODE" && r.guests.some((g) => DONE.has(g.status)) && r.passcodeIssued !== false) || otpEnrolled;
   const show = issued && state.passcodeDisplay;
   return {
     doorMethod: r.doorMethod,
@@ -336,6 +350,8 @@ async function handle(req, res) {
   if ((mm = m(/^\/mock-media\/([\w.-]+)$/)) && req.method === "GET") {
     const f = join(MEDIA_DIR, mm[1]);
     if (!/^[\w-]+\.(jpg|mp4)$/.test(mm[1]) || !existsSync(f)) return err(res, 404, "NOT_FOUND");
+    // 第一次取门户时签的地址算过期（S3 预签名过期回 403）
+    if (url.searchParams.get("sig") === "1") return err(res, 403, "FORBIDDEN");
     res.writeHead(200, { "content-type": mm[1].endsWith(".mp4") ? "video/mp4" : "image/jpeg", "cache-control": "no-cache" });
     return res.end(readFileSync(f));
   }
@@ -345,6 +361,7 @@ async function handle(req, res) {
     state = newState();
     return send(res, 204);
   }
+  if (p === "/__portal-fetches" && req.method === "GET") return send(res, 200, { count: state.portalFetches });
   if (p === "/__media" && req.method === "POST") {
     state.media = { ...state.media, ...(await readJson(req)) };
     return send(res, 204);
@@ -362,6 +379,27 @@ async function handle(req, res) {
     return send(res, 204);
   }
   // 测试用：改预约人数（房东那边改的；住客页不能改，CR-1247）。count: null＝日历读进来没有人数
+  if (p === "/__door-time" && req.method === "POST") {
+    // { phoneLast4, startAt?, endAt?, doorOpensAt?, passcodeIssued?, doorMethod?, doorDelivery? }：ISO 时刻；doorDelivery＝{ state }；写 null 回到默认
+    const b = await readJson(req);
+    for (const x of state.reservations)
+      if (x.phoneLast4 === b.phoneLast4) for (const k of ["startAt", "endAt", "doorOpensAt", "passcodeIssued", "doorMethod", "doorDelivery"]) if (k in b) x[k] = b[k] ?? undefined;
+    return send(res, 204);
+  }
+  if (p === "/__remote-unlock" && req.method === "POST") {
+    const b = await readJson(req);
+    for (const x of state.reservations)
+      if (x.phoneLast4 === b.phoneLast4)
+        (x.remoteUnlocks ??= []).push({
+          at: b.at ?? new Date().toISOString(),
+          result: b.result ?? "OPENED",
+          door: b.door ?? (x.room ? "ROOM" : "FRONT_DOOR"),
+          reasonCode: b.reasonCode ?? "MAINTENANCE",
+          reasonText: b.reasonCode === "OTHER" ? (b.reasonText ?? "") : null,
+          areaName: (b.door ?? (x.room ? "ROOM" : "FRONT_DOOR")) === "ROOM" ? (b.areaName ?? x.room ?? null) : null,
+        });
+    return send(res, 204);
+  }
   if (p === "/__guest-count" && req.method === "POST") {
     const b = await readJson(req);
     for (const x of state.reservations) if (x.phoneLast4 === b.phoneLast4) x.guestCount = b.count;
@@ -416,6 +454,7 @@ async function handle(req, res) {
   }
   if ((mm = m(/^\/v1\/public\/p\/([\w-]+)$/)) && req.method === "GET") {
     if (mm[1] !== PROPERTY) return err(res, 404, "NOT_FOUND");
+    state.portalFetches += 1;
     return send(res, 200, {
       tenant: brand(lang),
       property: {
@@ -433,7 +472,9 @@ async function handle(req, res) {
         // 相册、介绍视频（契约 1.16.0）：合成的样例图（mock/media，不是真的物件），说明按语言
         photos: mediaPhotos().map((x) => ({ url: x.url, ...(x.caption ? { caption: pick(x.caption, lang) } : {}) })),
         photoUrls: mediaPhotos().map((x) => x.url),
-        video: state.media.video ? { url: `${MEDIA}/intro.mp4`, posterUrl: `${MEDIA}/poster.jpg`, durationSec: 2 } : null,
+        video: state.media.video
+          ? { url: `${MEDIA}/intro.mp4${state.media.expire.includes("video") ? `?sig=${state.portalFetches}` : ""}`, posterUrl: `${MEDIA}/poster.jpg`, durationSec: 2 }
+          : null,
         airbnbListingUrl: null,
       },
       consent: { version: state.consentVersion, effectiveDate: state.consentVersion, title: pick(TEXT.consentTitle, lang), bodyMarkdown: pick(TEXT.consentBody, lang) },

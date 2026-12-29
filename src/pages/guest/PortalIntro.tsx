@@ -8,12 +8,23 @@ import { PropertyPhotos, PropertyVideo } from "./PropertyMedia";
 
 /** 物件专属链接打开的第一页：相册、房东品牌、物件介绍、介绍视频、房屋规则、入住退房时刻 */
 /** below=true：放在「ご予約の確認」下面（带 room= 或 t= 时），物件名用 h2（每屏一个 h1） */
-export function PortalIntro({ portal, room, below = false }: { portal: Schemas["PropertyPortal"]; room: string | undefined; below?: boolean }) {
+export function PortalIntro({
+  portal,
+  room,
+  below = false,
+  onMediaExpired,
+}: {
+  portal: Schemas["PropertyPortal"];
+  room: string | undefined;
+  below?: boolean;
+  /** 相册、视频的签名地址过期了（读不出来）：再取一次门户 */
+  onMediaExpired?: () => void;
+}) {
   const { t } = useI18n();
   const p = portal.property;
   return (
     <section className="card intro">
-      <PropertyPhotos property={p} />
+      <PropertyPhotos property={p} onExpired={onMediaExpired} />
       {below ? <h2 className="title">{p.name}</h2> : <h1 className="title">{p.name}</h1>}
       {room ? <p className="room-badge">{t("guest.portal.room", { room })}</p> : null}
       {portal.tenant.welcome ? <p className="welcome">{portal.tenant.welcome}</p> : null}
@@ -35,7 +46,7 @@ export function PortalIntro({ portal, room, below = false }: { portal: Schemas["
         </div>
       </dl>
       {p.introduction ? <SimpleMarkdown className="prose" text={p.introduction} /> : null}
-      <PropertyVideo property={p} />
+      <PropertyVideo property={p} onExpired={onMediaExpired} below={below} />
       {/* 「ご到着前に、宿泊される全員の…」：放在房规上面，不像是运营者信息的一部分（T20 验收） */}
       <p className="lead">{t("guest.portal.lead")}</p>
       {p.hasNoiseMonitor ? <InfoNotice>{t("guest.portal.noiseMonitor")}</InfoNotice> : null}

@@ -22,6 +22,7 @@ export function DoorMethodCard({
   onChange,
   confirmChange,
   onTokenInvalid,
+  onPasscode,
 }: {
   client: ApiClient;
   initial: Method;
@@ -32,6 +33,8 @@ export function DoorMethodCard({
   /** 改之前问外面：要先同意（G8b）或先说明撤回（G12）时外面接过去，回 false 这里就不改（1.41.0） */
   confirmChange?: (from: Method, to: Method) => boolean;
   onTokenInvalid: () => void;
+  /** 码的状态（发到终端没有、OTP 设好没有）给外面：开门时刻那张卡要用（T20 1517 18:23） */
+  onPasscode?: (p: Passcode) => void;
 }) {
   const { t } = useI18n();
   const [method, setMethod] = useState<Method>(initial);
@@ -64,6 +67,22 @@ export function DoorMethodCard({
     // eslint-disable-next-line react-hooks/set-state-in-effect
     if (initial !== "FACE" || GUEST_OTP_ENABLED) void loadPasscode();
   }, [initial, loadPasscode]);
+
+  useEffect(() => {
+    if (passcode) onPasscode?.(passcode);
+  }, [passcode, onPasscode]);
+
+  // 选了密码、码还没送到终端：每 20 秒悄悄再取一次（「1分ほどかかります」；取不到就算了）
+  const waiting = method === "PASSCODE" && passcode !== null && !passcode.issued;
+  useEffect(() => {
+    if (!waiting) return;
+    const id = window.setInterval(() => {
+      void run<Passcode>(client.GET("/public/guest/reservation/passcode", {})).then((r) => {
+        if (r.ok) setPasscode(r.data);
+      });
+    }, 20_000);
+    return () => window.clearInterval(id);
+  }, [waiting, client]);
 
   const put = async (m: Exclude<Method, "OTP">) => {
     setBusy(true);
@@ -105,7 +124,7 @@ export function DoorMethodCard({
 
   return (
     <section className="door" data-testid="door-method">
-      <h3>{t("guest.door.title")}</h3>
+      <h2 className="sub-title">{t("guest.door.title")}</h2>
       <p className="muted">{t("guest.door.lead")}</p>
       <div className="door-options" role="radiogroup" aria-label={t("guest.door.title")}>
         {options.map((m) => (

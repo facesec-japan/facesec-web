@@ -73,7 +73,7 @@ export function SetupStep({
           consent ? (
             <div className="consent">
               {/* 法5（T20 G2）：先几行要点，全文照接口回的正本、折起来；要点只摘正本，不另写条件 */}
-              <h3>{t("guest.setup.summary.title")}</h3>
+              <h2 className="sub-title">{t("guest.setup.summary.title")}</h2>
               <dl className="consent-summary" data-testid="consent-summary">
                 <div>
                   <dt>{t("guest.setup.summary.who")}</dt>

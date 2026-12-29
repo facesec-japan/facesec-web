@@ -46,7 +46,8 @@ h1.title {
 h2 {
   font-size: 1.2rem;
 }
-h3 {
+h3,
+h2.sub-title {
   font-size: 1rem;
   margin-top: 1.2em;
 }
@@ -574,8 +575,8 @@ select:focus-visible {
   aspect-ratio: 3 / 4;
   /* 「撮影」按钮要在屏幕里（ISSUE-1619 老板真机：iPhone Chrome 上下工具栏都在时按钮在屏幕外）：
      svh＝工具栏都出来时的高度，减掉页头、标题、按钮那一行；不认 svh 的旧浏览器用 60vh */
-  max-height: 60vh;
-  max-height: calc(100svh - 260px);
+  max-height: 55vh;
+  max-height: calc(100svh - 310px);
   min-height: 220px;
   overflow: hidden;
   border-radius: 12px;
@@ -596,6 +597,33 @@ select:focus-visible {
 }
 .live-frame.good {
   border-color: #22c55e;
+}
+/* 拍到那一下闪一次绿（T20 1521 A1） */
+.live-frame.flash {
+  animation: live-flash 0.6s ease-out;
+}
+@keyframes live-flash {
+  0% {
+    background: rgba(34, 197, 94, 0.55);
+    border-color: #22c55e;
+  }
+  100% {
+    background: transparent;
+    border-color: #22c55e;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .live-frame.flash {
+    animation: none;
+    border-width: 6px;
+  }
+}
+/* 相机框正上方那一行：一直在，比框里的提示大一号（T20 1521 A1） */
+.live-lead {
+  margin: 0 0 8px;
+  font-size: 1.05rem;
+  font-weight: 700;
+  line-height: 1.45;
 }
 .live-hint {
   position: absolute;
@@ -906,6 +934,10 @@ select:focus-visible {
 .viewer-close svg,
 .viewer-nav svg {
   display: block;
+}
+.viewer-strip:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: -3px;
 }
 .viewer-close:focus-visible,
 .viewer-nav:focus-visible {
@@ -1562,4 +1594,260 @@ h2.title {
 /* 拍证件那页最上面「撮り直さずに、続きに戻る」 */
 .keep-going {
   margin-bottom: 12px;
+}
+
+/* G14：运营方远程开了门（T20 民宿_远程开门 v0.3 第 2 节，线框 G14Opened） */
+.unlock-notice {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 16px;
+  padding: 16px;
+  border: 1px solid #8c919a;
+  border-radius: 12px;
+  background: #fff;
+}
+.unlock-head {
+  display: flex;
+  gap: 12px;
+}
+.unlock-head svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--brand-link, var(--brand));
+}
+.unlock-head > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.unlock-head strong {
+  font-size: 18px;
+  line-height: 1.4;
+}
+.unlock-reason {
+  margin: 0;
+}
+.unlock-reason > div {
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+}
+.unlock-reason dt {
+  flex: none;
+  min-width: 3em;
+  color: var(--muted);
+  font-size: 14px;
+}
+.unlock-reason dd {
+  margin: 0;
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.unlock-notice p {
+  margin: 0;
+}
+.unlock-earlier {
+  border-top: 1px solid #e4e7ec;
+  padding-top: 8px;
+}
+.unlock-earlier summary {
+  padding: 10px 0;
+  cursor: pointer;
+  color: var(--brand-link, var(--brand));
+  font-weight: 700;
+}
+.unlock-earlier ul {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 14px;
+}
+.unlock-earlier li {
+  overflow-wrap: anywhere;
+}
+.unlock-when {
+  color: var(--muted);
+  margin-right: 4px;
+}
+.unlock-call {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  font-weight: 700;
+}
+
+/* G9b：门从几点能开（T20 民宿_老板1227下午三件 B3，画板 3f） */
+.door-time {
+  display: flex;
+  gap: 12px;
+  margin: 12px 0;
+  padding: 14px 16px;
+  border: 1px solid var(--line, #e4e7ec);
+  border-radius: 12px;
+  background: #fff;
+}
+.door-time > svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--brand-link, var(--brand));
+}
+.door-time strong {
+  display: block;
+  font-size: 1.05rem;
+  line-height: 1.4;
+}
+.door-time p {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.door-time-call {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 12px;
+  min-height: 44px;
+  text-decoration: none;
+}
+.door-time.open {
+  border-color: #bbe5c8;
+  background: #ecf8f0;
+}
+.door-time.open > svg,
+.door-time.open strong {
+  color: #166534;
+}
+
+/* 拍脸（T20 1521 A2，画板 G7、G7b、G7c）：第一屏的闪光提醒黄框；第二屏整屏只剩「‹」、一行字、相机框 */
+.selfie-flash {
+  display: grid;
+  gap: 2px;
+}
+.selfie-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  background: #0f172a;
+  color: #fff;
+  overflow: hidden;
+}
+.selfie-screen-top {
+  display: grid;
+  grid-template-columns: 44px 1fr 44px;
+  align-items: center;
+  min-height: 52px;
+  padding: 4px 8px;
+}
+.selfie-screen-top h1 {
+  margin: 0;
+  font-size: 1.05rem;
+  text-align: center;
+  color: #fff;
+}
+.selfie-screen-top h1:focus {
+  outline: none;
+}
+.selfie-back {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #fff;
+  cursor: pointer;
+}
+.selfie-back:focus-visible {
+  outline: 3px solid #fff;
+}
+/* 相机框的高＝能看到的高度减去上面一行（矮的 iPhone 也不用滑）；不认 svh 的旧浏览器用 vh */
+.selfie-box {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: calc(100vh - 72px);
+  height: calc(100svh - 72px);
+  margin: 0 12px 12px;
+  border-radius: 14px;
+  background: #1e293b;
+  overflow: hidden;
+}
+.selfie-box .liveness {
+  width: min(100%, calc((100svh - 96px) * 0.75));
+  margin: 0;
+}
+.selfie-box .mock-liveness {
+  width: 100%;
+  padding: 16px;
+  color: #fff;
+}
+.selfie-box .mock-liveness .muted {
+  color: #cbd5e1;
+}
+.selfie-wait {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  padding: 24px;
+  text-align: center;
+}
+.selfie-wait span:not(.spinner) {
+  color: #cbd5e1;
+  font-size: 0.9rem;
+}
+/* 横着拿：盖一层「縦に持ってください」 */
+.selfie-upright {
+  display: none;
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  .selfie-upright {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin: 0;
+    padding: 24px;
+    background: rgba(15, 23, 42, 0.94);
+    font-size: 1.1rem;
+    font-weight: 700;
+    text-align: center;
+  }
+}
+/* 时刻到了也开不了（T20 1517 18:23）：送着＝蓝，还没法开＝橙 */
+.door-time.info {
+  border-color: #bfdbfe;
+  background: #eff6ff;
+}
+.door-time.info > svg,
+.door-time.info strong {
+  color: #1d4ed8;
+}
+.door-time.warn {
+  border-color: #fcd9a8;
+  background: #fff7ed;
+}
+.door-time.warn > svg,
+.door-time.warn strong {
+  color: #b45309;
+}
+/* 门口机断着（契约 1.83.0 doorDelivery OFFLINE，T20 稿 B3）：红 */
+.door-time.err {
+  border-color: #f5c2bd;
+  background: var(--error-bg);
+}
+.door-time.err > svg,
+.door-time.err strong {
+  color: var(--error);
 }

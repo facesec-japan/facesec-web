@@ -7,7 +7,20 @@ import type { Photo } from "./PropertyMedia";
  * 「2 / 8」读屏听得到；说明在下面。关了由 PropertyPhotos 把焦点放回刚才那张。
  * 用 <dialog> showModal：后面的页面不能点、Tab 不会跑出去，Esc 由浏览器关。
  */
-export default function PhotoViewer({ photos, alts, start, onClose }: { photos: Photo[]; alts: string[]; start: number; onClose: (at: number) => void }) {
+export default function PhotoViewer({
+  photos,
+  alts,
+  start,
+  onClose,
+  onBroken,
+}: {
+  photos: Photo[];
+  alts: string[];
+  start: number;
+  onClose: (at: number) => void;
+  /** 读不出来（签名地址过期）：请上面换新地址 */
+  onBroken?: () => void;
+}) {
   const { t } = useI18n();
   const dlg = useRef<HTMLDialogElement>(null);
   const strip = useRef<HTMLDivElement>(null);
@@ -66,10 +79,11 @@ export default function PhotoViewer({ photos, alts, start, onClose }: { photos: 
           <Icon d="M6 6l12 12M18 6L6 18" />
         </button>
       </div>
-      <div className="viewer-strip" ref={strip} onScroll={onScroll}>
+      {/* 能滑的那一条要能用键盘到（axe scrollable-region-focusable）；← → 在整个对话框上都管用 */}
+      <div className="viewer-strip" ref={strip} onScroll={onScroll} tabIndex={0} role="region" aria-label={t("guest.portal.photos")}>
         {photos.map((ph, i) => (
           <figure key={`${i}-${ph.url}`} className="viewer-item" aria-hidden={i !== index}>
-            <img src={ph.url} alt={alts[i]} loading={Math.abs(i - start) <= 1 ? "eager" : "lazy"} referrerPolicy="no-referrer" />
+            <img src={ph.url} alt={alts[i]} loading={Math.abs(i - start) <= 1 ? "eager" : "lazy"} referrerPolicy="no-referrer" onError={onBroken} />
             {ph.caption ? <figcaption>{ph.caption}</figcaption> : null}
           </figure>
         ))}
