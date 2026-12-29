@@ -82,8 +82,9 @@ describe("全套每 2 小时一次，部署只认它", () => {
     expect(job("deps")).toContain(`(${full})`);
     expect(job("secrets")).not.toContain("event_name");
     for (const j of ["test", "webkit", "secrets", "deps"]) expect(job(j), j).toContain("needs: gate");
-    // 只读：不因为后面接着部署就多拿权限（T11 18:25）
-    expect(ci).not.toMatch(/id-token|: write/);
+    // 只读：不因为后面接着部署就多拿权限（T11 18:25）；只有 kick-deploy-dev 能起 deploy-dev（actions: write）
+    expect(ci.split(/^ {2}kick-deploy-dev:$/m)[0]).not.toMatch(/id-token|: write/);
+    expect(ci).not.toContain("id-token");
   });
 
   it("定时不起也一天至少一次：nightly-security 看 main 没跑过全套就起 ci.yml", () => {
@@ -95,6 +96,20 @@ describe("全套每 2 小时一次，部署只认它", () => {
     // 起的那个作业不碰代码、不拿别的写权限
     expect(fullCi).not.toContain("checkout");
     expect(fullCi).not.toMatch(/contents: write|id-token/);
+  });
+
+  it("bot 起的全套（不触发 workflow_run）由 kick-deploy-dev 起 deploy-dev，deploy-dev 等它跑完、核过再部署", () => {
+    const kick = ci.split(/^ {2}kick-deploy-dev:$/m)[1]!;
+    expect(kick).toContain("needs: [test, webkit, secrets, deps]");
+    expect(kick).toContain("github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.actor == 'github-actions[bot]'");
+    for (const j of ["test", "webkit", "secrets", "deps"]) expect(kick).toContain(`needs.${j}.result == 'success'`);
+    expect(kick).toMatch(/permissions:\n {6}actions: write\n {4}steps:/);
+    expect(kick).not.toContain("checkout");
+    expect(kick).toContain('-f ref=main -f "inputs[after_ci_run]=${GITHUB_RUN_ID}"');
+    expect(dev).toMatch(/after_ci_run:\n(?: {8}.+\n)+? {8}type: string/);
+    expect(dev).toContain('[ "$path" = ".github/workflows/ci.yml" ] && [ "$ev" = workflow_dispatch ] && [ "$br" = main ]');
+    expect(dev).toContain('[ "$concl" = success ]');
+    expect(dev.split('elif [ -n "$AFTER_CI" ]')[1]!.split("else")[0]).toContain('select((.name == "test" or .name == "webkit") and .conclusion == "success")');
   });
 
   it("deploy-dev 只认 main 上真跑绿了的全套（定时 gate 没跑的那次不部署）", () => {

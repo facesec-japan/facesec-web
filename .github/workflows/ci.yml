@@ -168,3 +168,23 @@ jobs:
         with:
           node-version: 24
       - run: node scripts/audit-deps.mjs
+
+  # bot 起的全套绿了起 deploy-dev（照 platform #874，T1 12/29 07:23、T11 07:40）：nightly-security 的 full-ci 用 GITHUB_TOKEN 起的全套
+  # （actor 是 github-actions[bot]）跑完，GitHub 不触发 workflow_run（GITHUB_TOKEN 起的运行不再生出新的运行，workflow_dispatch 例外），
+  # 所以这里用 workflow_dispatch 起一次，带上这次的运行 id：deploy-dev 等这次跑完、核过 test、webkit 再部署。
+  # 定时、人手动跑的全套照旧走 workflow_run，这里不起，免得部署两次。只这一个作业能写 actions（起 deploy-dev）；不 checkout、不碰 secrets。
+  kick-deploy-dev:
+    needs: [test, webkit, secrets, deps]
+    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.actor == 'github-actions[bot]' && needs.test.result == 'success' && needs.webkit.result == 'success' && needs.secrets.result == 'success' && needs.deps.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: 起 deploy-dev
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/deploy-dev.yml/dispatches" \
+            -f ref=main -f "inputs[after_ci_run]=${GITHUB_RUN_ID}"
+          echo "::notice::全套绿了（${GITHUB_SHA::7}），起了 deploy-dev；它等这次 CI 跑完再部署"
