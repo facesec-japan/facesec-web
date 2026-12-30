@@ -3,9 +3,10 @@
 #   部署角色（仓库变量 AWS_DEPLOY_ROLE_ARN，GitHub OIDC，只信任本仓库的 dev、staging 环境）
 #   → 扮演站点 CI 角色 facesec-ci-dev-sites（role-chaining）
 #   → 读 SSM /facesec/dev/edge/web/{bucket,distribution-id,url}
-#   → pnpm build（含首屏体积检查；同源，不设 VITE_API_BASE_URL；不设 VITE_MOCK_LIVENESS）
-#   → assets 长期缓存、其余 no-cache 并删多余 → 刷新 CloudFront → 冒烟。
-# 只部署测试账号；不存 AWS 密钥。没设变量时整个跳过、只提示。staging 从 W4 起另加。
+#   → scripts/release-build.sh（含首屏体积检查；同源，不设 VITE_API_BASE_URL；不设 VITE_MOCK_LIVENESS）
+#   → scripts/release-publish.sh（assets 长期缓存、其余 no-cache 并删多余 → 刷新 CloudFront → 冒烟）。
+#   两个脚本 staging（deploy-staging.yml）、生产（platform release 堆栈的 CodeBuild，上生产走甲）也调。
+# 只部署测试账号；不存 AWS 密钥。没设变量时整个跳过、只提示。
 name: deploy-dev
 
 # 没跑绿全套的提交不进任何环境（T11 12/27 05:01、18:25；ISSUE-20261227-0434）。12/27 18:09 起合进 main 只跑短的（T0），
@@ -117,19 +118,9 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - name: 构建（和 API 同源；不开模拟活体）
-        run: |
-          set -euo pipefail
-          unset VITE_API_BASE_URL VITE_MOCK_LIVENESS
-          # 完成页「ほかの物件も見る」：房东首页接口（platform #384）dev 上有了，12/23 T7 在 /t/test-minpaku 核过
-          export VITE_TENANT_PORTAL=1
-          pnpm build
-          # 上线构建里不能有模拟活体组件
-          if grep -lq 'mock-liveness' dist/assets/*.js; then echo "::error::构建里带着模拟活体组件（VITE_MOCK_LIVENESS 被设了？）"; exit 1; fi
-          # 第三方许可页（/licenses）读的清单：生产依赖的许可证原文（英文说明版，T20 P5、T11 12/23「分发要随着给」）
-          node scripts/sbom/sbom-cli.ts sbom
-          cp sbom/THIRD_PARTY_NOTICES.en.md dist/third-party-licenses.txt
+      # 构建、上传、冒烟都在仓库的脚本里：dev、staging、生产（release 堆栈的 CodeBuild，上生产走甲）调同一份
+      - name: 构建（scripts/release-build.sh）
+        run: scripts/release-build.sh
 
       - name: 登录 AWS（部署角色）
         uses: aws-actions/configure-aws-credentials@v4
@@ -162,41 +153,12 @@ jobs:
           bucket=$(p bucket); dist=$(p distribution-id); url=$(p url)
           { echo "bucket=$bucket"; echo "dist=$dist"; echo "url=${url%/}"; } >> "$GITHUB_OUTPUT"
 
-      - name: 上传、刷新缓存、冒烟
+      - name: 上传、刷新缓存、冒烟（scripts/release-publish.sh）
         env:
           BUCKET: ${{ steps.edge.outputs.bucket }}
           DIST: ${{ steps.edge.outputs.dist }}
           WEB: ${{ steps.edge.outputs.url }}
-        run: |
-          set -euo pipefail
-          # 带哈希的文件长期缓存，旧的先留着（正在用的页面还会来取）；其余（index.html、sw.js、manifest 等）不缓存，删掉多余的
-          if [ -d dist/assets ]; then
-            aws s3 sync dist/assets "s3://$BUCKET/assets" --cache-control "public,max-age=31536000,immutable" --only-show-errors
-          fi
-          aws s3 sync dist "s3://$BUCKET" --exclude "assets/*" --delete --cache-control "no-cache" --only-show-errors
-          aws cloudfront create-invalidation --distribution-id "$DIST" --paths "/*" --query 'Invalidation.Id' --output text
-          code=""
-          for i in $(seq 1 20); do
-            code=$(curl -s -o /dev/null -w '%{http_code}' "$WEB/" || true)
-            if [ "$code" = "200" ]; then break; fi
-            sleep 15
-          done
-          [ "$code" = "200" ] || { echo "::error::住客页首页不是 200（最后一次 $code）"; exit 1; }
-          # history 路由：房间链接、录入链接要回 index.html（200）
-          for path in "/p/smoke-test?room=101" "/host-entry/smoke-test-token-0000000000"; do
-            c=$(curl -s -o /dev/null -w '%{http_code}' "$WEB$path" || true)
-            [ "$c" = "200" ] || { echo "::error::$path 不是 200（$c），history 路由回退没生效"; exit 1; }
-          done
-          # /v1 要到 API（404 或 401 说明转发通了；403 多半是落到了 S3）
-          api=$(curl -s -o /dev/null -w '%{http_code}' "$WEB/v1/__no_such_path__" || true)
-          case "$api" in 401|404) ;; *) echo "::error::/v1 经 CloudFront 没到 API（$api）"; exit 1 ;; esac
-          # 第三方许可清单（/licenses 页读的）
-          # 先存下来再看第一行（curl | head 在 pipefail 下 curl 会因为管道被关掉而报错，12/24 #52 部署时碰到）
-          curl -fsS "$WEB/third-party-licenses.txt" -o "$RUNNER_TEMP/tpl.txt" || { echo "::error::/third-party-licenses.txt 取不到"; exit 1; }
-          head -1 "$RUNNER_TEMP/tpl.txt" | grep -q '^# Third-party licenses' || { echo "::error::/third-party-licenses.txt 不是许可清单"; exit 1; }
-          # 链接里有令牌：Referrer-Policy 必须是 no-referrer
-          curl -sI "$WEB/" | grep -qi '^referrer-policy: *no-referrer' || { echo "::error::缺 Referrer-Policy: no-referrer"; exit 1; }
-          echo "$WEB → 首页、/p、/host-entry 200；/v1 → $api；响应头 OK"
+        run: scripts/release-publish.sh "$BUCKET" "$DIST" "$WEB"
 
       - name: 摘要
         if: always()
