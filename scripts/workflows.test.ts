@@ -123,3 +123,41 @@ describe("全套每 2 小时一次，部署只认它", () => {
     expect(dev).toContain("needs.check.outputs.sha != ''");
   });
 });
+
+// 1/4 staging 第 6 步（07-运维/staging部署_0104_步骤单.md；T9 0900 12/27 04:27）：住客页自己的 deploy-staging，能填 commit（照 platform #720）
+describe("deploy-staging：只手动、只认 main 上真跑绿全套的提交；部署那段和 deploy-dev 一样", () => {
+  const root = join(__dirname, "..");
+  const dev = readFileSync(join(root, ".github/workflows/deploy-dev.yml"), "utf8");
+  const stg = readFileSync(join(root, ".github/workflows/deploy-staging.yml"), "utf8");
+
+  it("只 workflow_dispatch，带 commit 输入；运行名写部署的提交", () => {
+    const on = stg.split(/^on:$/m)[1]!.split(/^concurrency:$/m)[0]!;
+    expect(on.trim().split("\n")[0]).toBe("workflow_dispatch:");
+    expect(on).not.toMatch(/push|schedule|workflow_run|pull_request/);
+    expect(on).toMatch(/commit:\n {8}description: .+\n {8}required: false/);
+    expect(stg).toContain("run-name: deploy-staging ${{ inputs.commit || github.sha }}");
+  });
+
+  it("核四样：40 位、在 main 上、本文件一样、全套真跑绿（test、webkit）", () => {
+    expect(stg).toContain('[[ "$c" =~ ^[0-9a-f]{40}$ ]]');
+    expect(stg).toContain('git merge-base --is-ancestor "$c" "$GITHUB_SHA"');
+    expect(stg).toContain('git diff --quiet "$c" "$GITHUB_SHA" -- .github/workflows/deploy-staging.yml');
+    expect(stg).toContain('select(.event == "schedule" or .event == "workflow_dispatch")');
+    expect(stg).toContain('[ "$br" = main ] || [ "$same_ci" = true ] || continue');
+    expect(stg).toContain('select((.name == "test" or .name == "webkit") and .conclusion == "success")');
+    expect(stg).toContain('if [ "${GITHUB_REF}" != "refs/heads/main" ]');
+  });
+
+  it("部署那段和 deploy-dev 一样，只换环境名", () => {
+    const job = (f: string) => f.slice(f.indexOf("\n  deploy:\n"));
+    const asDev = job(stg)
+      .replace("environment: staging", "environment: dev")
+      .replace("ENV_NAME: staging", "ENV_NAME: dev")
+      .replace("web-deploy-staging-", "web-deploy-dev-")
+      .replace("web-sites-staging-", "web-sites-dev-")
+      .replace("facesec-platform 的 deploy-staging ⑦", "facesec-platform 的 deploy-dev ⑦")
+      .replace("## deploy-staging（住客页）", "## deploy-dev（住客页）");
+    expect(asDev).toBe(job(dev));
+    expect(job(stg)).toContain("ref: ${{ needs.check.outputs.sha }}");
+  });
+});

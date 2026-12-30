@@ -1,0 +1,197 @@
+# 部署 staging（住客页，T7）。staging 按正式环境管：只手动触发、只从 main 触发，不跟着合并自动变。
+# 为什么要有：1/4 部署 staging 第 6 步（07-运维/staging部署_0104_步骤单.md）住客页要照自己的工作流上 staging。
+# 和 platform deploy-staging（#720）一样能填 commit：1/3 晚挑一个提交，挑完 main 照常合，1/4 部署挑的那个（T9 0900 12/27 04:27 二选一，T7 选这个）。
+#   只认已经在 main 上的提交（要修：从挑的提交开分支，修好用 merge commit 合进 main，分支头就在 main 上；分支头先用 workflow_dispatch 补跑一次 ci.yml 全套）。
+#   这个提交的本文件要和 main 的一样（步骤是 main 的，代码是那个提交的）。
+#   那个提交要跑绿过全套 CI：定时或手动（workflow_dispatch），而且 test、webkit 真跑绿了（定时 gate 说不跑的那次整次也是 success，不算）。
+#   在 main 上跑的直接算；修的分支上补跑的，要那个提交的 ci.yml 和 main 的一样才算（T11 12/27 19:15）。
+#   部署了哪个提交写在运行名里。
+# 部署那一段（构建、上传、刷新缓存、冒烟）和 deploy-dev 一样，只换环境名；scripts/workflows.test.ts 管着两边别走样。
+# GitHub 环境 staging 的部署角色（AWS_DEPLOY_ROLE_ARN）由 T9 设；部署角色的 OIDC 信任里 facesec-web 已有 staging（步骤单 12/25 03:58）。
+name: deploy-staging
+run-name: deploy-staging ${{ inputs.commit || github.sha }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: 部署哪个提交（40 位小写 SHA，必须已在 main 上、跑绿过全套 CI；空着 = main 最新）
+        required: false
+        default: ''
+
+concurrency:
+  group: deploy-staging
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read # 查这个提交的全套 CI 有没有真跑绿
+    outputs:
+      ready: ${{ steps.check.outputs.ready }}
+      sha: ${{ steps.commit.outputs.sha }}
+    steps:
+      - id: check
+        env:
+          ROLE: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+        run: |
+          if [ "${GITHUB_REF}" != "refs/heads/main" ]; then
+            echo "::notice::只从 main 触发（当前 ${GITHUB_REF}），跳过"; echo "ready=false" >> "$GITHUB_OUTPUT"
+          elif [ -z "$ROLE" ]; then
+            echo "::notice::变量 AWS_DEPLOY_ROLE_ARN 还没设（T9 设），跳过部署"; echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        if: steps.check.outputs.ready == 'true'
+        with:
+          fetch-depth: 0
+      # 部署哪个提交：空着＝main 最新；填了先核 40 位、在 main 上、本文件一样。两种都要全套 CI 真跑绿过。不对就停，不动 AWS
+      - id: commit
+        if: steps.check.outputs.ready == 'true'
+        env:
+          INPUT: ${{ inputs.commit }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          c="${INPUT:-$GITHUB_SHA}"
+          if [ -n "$INPUT" ]; then
+            [[ "$c" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::commit 要 40 位小写 SHA：$c"; exit 1; }
+            git merge-base --is-ancestor "$c" "$GITHUB_SHA" || { echo "::error::$c 不在 main 上。要修的话从挑的提交开分支，修好用 merge commit（不要 squash）合进 main，再填分支头"; exit 1; }
+            git diff --quiet "$c" "$GITHUB_SHA" -- .github/workflows/deploy-staging.yml \
+              || { echo "::error::$c 的 deploy-staging.yml 和 main 的不一样：步骤用的是 main 的，代码是 ${c::7} 的，对不上"; exit 1; }
+          fi
+          same_ci=false; git diff --quiet "$c" "$GITHUB_SHA" -- .github/workflows/ci.yml && same_ci=true
+          # 全套：定时或手动；main 上跑的算，别的分支上补跑的要 ci.yml 和 main 一样才算；还要 test、webkit 真跑绿（gate 跳过的那次不算）
+          ok=0
+          for run in $(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$c&status=success&per_page=50" \
+              --jq '.workflow_runs[] | select(.event == "schedule" or .event == "workflow_dispatch") | "\(.id):\(.head_branch)"'); do
+            id="${run%%:*}"; br="${run#*:}"
+            [ "$br" = main ] || [ "$same_ci" = true ] || continue
+            n=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs" \
+              --jq '[.jobs[] | select((.name == "test" or .name == "webkit") and .conclusion == "success")] | length')
+            if [ "${n:-0}" -eq 2 ]; then ok=1; echo "全套 CI：运行 $id（$br）test、webkit 都绿"; break; fi
+          done
+          [ "$ok" -eq 1 ] || { echo "::error::${c::7} 没有真跑绿的全套 CI（定时或手动，test、webkit 都绿；PR、合进 main 的短跑不算）。先在 main 上手动跑一次 ci.yml"; exit 1; }
+          echo "sha=$c" >> "$GITHUB_OUTPUT"
+          if [ -z "$INPUT" ]; then echo "部署 main 最新 ${c::7}"; else echo "部署 ${c::7}（main 现在是 ${GITHUB_SHA::7}，中间差 $(git rev-list --count "$c..$GITHUB_SHA") 个提交）"; fi
+
+  deploy:
+    needs: check
+    if: needs.check.outputs.ready == 'true' && needs.check.outputs.sha != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: staging
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      AWS_REGION: ap-northeast-1
+      ENV_NAME: staging
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.check.outputs.sha }}
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: 构建（和 API 同源；不开模拟活体）
+        run: |
+          set -euo pipefail
+          unset VITE_API_BASE_URL VITE_MOCK_LIVENESS
+          # 完成页「ほかの物件も見る」：房东首页接口（platform #384）dev 上有了，12/23 T7 在 /t/test-minpaku 核过
+          export VITE_TENANT_PORTAL=1
+          pnpm build
+          # 上线构建里不能有模拟活体组件
+          if grep -lq 'mock-liveness' dist/assets/*.js; then echo "::error::构建里带着模拟活体组件（VITE_MOCK_LIVENESS 被设了？）"; exit 1; fi
+          # 第三方许可页（/licenses）读的清单：生产依赖的许可证原文（英文说明版，T20 P5、T11 12/23「分发要随着给」）
+          node scripts/sbom/sbom-cli.ts sbom
+          cp sbom/THIRD_PARTY_NOTICES.en.md dist/third-party-licenses.txt
+
+      - name: 登录 AWS（部署角色）
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          role-session-name: web-deploy-staging-${{ github.run_id }}
+          aws-region: ${{ env.AWS_REGION }}
+      - name: 站点 CI 角色的 ARN
+        id: acct
+        run: |
+          set -euo pipefail
+          account=$(aws sts get-caller-identity --query Account --output text)
+          echo "ci=arn:aws:iam::${account}:role/facesec-ci-${ENV_NAME}-sites" >> "$GITHUB_OUTPUT"
+      - name: 换成站点 CI 角色
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ steps.acct.outputs.ci }}
+          role-chaining: true
+          role-skip-session-tagging: true
+          role-session-name: web-sites-staging-${{ github.run_id }}
+          aws-region: ${{ env.AWS_REGION }}
+      - name: 读 edge 堆栈的住客页参数
+        id: edge
+        run: |
+          set -euo pipefail
+          p() {
+            aws ssm get-parameter --name "/facesec/${ENV_NAME}/edge/web/$1" --query Parameter.Value --output text \
+              || { echo "::error::读不到 /facesec/${ENV_NAME}/edge/web/$1（edge 堆栈还没部署？见 facesec-platform 的 deploy-staging ⑦）" >&2; return 1; }
+          }
+          bucket=$(p bucket); dist=$(p distribution-id); url=$(p url)
+          { echo "bucket=$bucket"; echo "dist=$dist"; echo "url=${url%/}"; } >> "$GITHUB_OUTPUT"
+
+      - name: 上传、刷新缓存、冒烟
+        env:
+          BUCKET: ${{ steps.edge.outputs.bucket }}
+          DIST: ${{ steps.edge.outputs.dist }}
+          WEB: ${{ steps.edge.outputs.url }}
+        run: |
+          set -euo pipefail
+          # 带哈希的文件长期缓存，旧的先留着（正在用的页面还会来取）；其余（index.html、sw.js、manifest 等）不缓存，删掉多余的
+          if [ -d dist/assets ]; then
+            aws s3 sync dist/assets "s3://$BUCKET/assets" --cache-control "public,max-age=31536000,immutable" --only-show-errors
+          fi
+          aws s3 sync dist "s3://$BUCKET" --exclude "assets/*" --delete --cache-control "no-cache" --only-show-errors
+          aws cloudfront create-invalidation --distribution-id "$DIST" --paths "/*" --query 'Invalidation.Id' --output text
+          code=""
+          for i in $(seq 1 20); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' "$WEB/" || true)
+            if [ "$code" = "200" ]; then break; fi
+            sleep 15
+          done
+          [ "$code" = "200" ] || { echo "::error::住客页首页不是 200（最后一次 $code）"; exit 1; }
+          # history 路由：房间链接、录入链接要回 index.html（200）
+          for path in "/p/smoke-test?room=101" "/host-entry/smoke-test-token-0000000000"; do
+            c=$(curl -s -o /dev/null -w '%{http_code}' "$WEB$path" || true)
+            [ "$c" = "200" ] || { echo "::error::$path 不是 200（$c），history 路由回退没生效"; exit 1; }
+          done
+          # /v1 要到 API（404 或 401 说明转发通了；403 多半是落到了 S3）
+          api=$(curl -s -o /dev/null -w '%{http_code}' "$WEB/v1/__no_such_path__" || true)
+          case "$api" in 401|404) ;; *) echo "::error::/v1 经 CloudFront 没到 API（$api）"; exit 1 ;; esac
+          # 第三方许可清单（/licenses 页读的）
+          # 先存下来再看第一行（curl | head 在 pipefail 下 curl 会因为管道被关掉而报错，12/24 #52 部署时碰到）
+          curl -fsS "$WEB/third-party-licenses.txt" -o "$RUNNER_TEMP/tpl.txt" || { echo "::error::/third-party-licenses.txt 取不到"; exit 1; }
+          head -1 "$RUNNER_TEMP/tpl.txt" | grep -q '^# Third-party licenses' || { echo "::error::/third-party-licenses.txt 不是许可清单"; exit 1; }
+          # 链接里有令牌：Referrer-Policy 必须是 no-referrer
+          curl -sI "$WEB/" | grep -qi '^referrer-policy: *no-referrer' || { echo "::error::缺 Referrer-Policy: no-referrer"; exit 1; }
+          echo "$WEB → 首页、/p、/host-entry 200；/v1 → $api；响应头 OK"
+
+      - name: 摘要
+        if: always()
+        env:
+          DEPLOY_SHA: ${{ needs.check.outputs.sha }}
+        run: |
+          {
+            echo "## deploy-staging（住客页）"
+            echo "- 提交：${DEPLOY_SHA::7}"
+            echo "- 结果：${{ job.status }}"
+            echo "- 住客页：${{ steps.edge.outputs.url }}"
+          } >> "$GITHUB_STEP_SUMMARY"
