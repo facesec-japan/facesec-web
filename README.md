@@ -37,6 +37,7 @@ pnpm build            # 上线构建：VITE_API_BASE_URL 指向平台 API
 ## 部署
 
 `.github/workflows/deploy-dev.yml`：main 上的全套 CI（每 2 小时一次，日本时间 8:22〜0:22，有新提交才跑；急的在 main 上手动跑 CI；GitHub 定时常常不起，nightly-security 每天看一次，main 没跑过全套就起一次）跑绿了，接着把那次测过的提交部署到 AWS 测试账号的 dev（CloudFront + S3，和 API 同源，地址在 SSM `/facesec/dev/edge/web/url`）。GitHub OIDC 换临时凭证，不存密钥；要有仓库变量 `AWS_DEPLOY_ROLE_ARN`（Settings → Secrets and variables → Actions → Variables，和 facesec-platform 同一个值），没设就跳过。GitHub 环境 `dev` 第一次运行时会自动建。staging 从 W4 起加。
+- `.github/workflows/deploy-staging.yml`：只手动（GitHub → Actions → deploy-staging → Run workflow，从 main）。`commit` 空着＝main 最新，填 40 位＝部署 main 上那个提交（1/3 晚挑、1/4 部署，照 platform #720）。要那个提交在 main 上跑绿过全套 CI（定时或手动，test、webkit 都绿）。部署那段和 deploy-dev 一样
 
 ## SDK
 
