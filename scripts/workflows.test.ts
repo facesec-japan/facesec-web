@@ -161,3 +161,39 @@ describe("deploy-staging：只手动、只认 main 上真跑绿全套的提交�
     expect(job(stg)).toContain("ref: ${{ needs.check.outputs.sha }}");
   });
 });
+
+// 上生产走甲（T0 12/30 15:49、T9 17:06）：构建、上传冒烟都在仓库脚本里，dev、staging、生产（release 堆栈 CodeBuild）调同一份
+describe("release-build.sh、release-publish.sh：三个环境同一份", () => {
+  const root = join(__dirname, "..");
+  const build = readFileSync(join(root, "scripts/release-build.sh"), "utf8");
+  const publish = readFileSync(join(root, "scripts/release-publish.sh"), "utf8");
+  for (const f of ["deploy-dev.yml", "deploy-staging.yml"]) {
+    it(`${f} 调这两个脚本，自己不再写构建、上传那几行`, () => {
+      const w = readFileSync(join(root, ".github/workflows", f), "utf8");
+      expect(w).toContain('run: scripts/release-build.sh "$ENV_NAME"');
+      expect(w).toContain('run: scripts/release-publish.sh "$BUCKET" "$DIST" "$WEB"');
+      expect(w).not.toMatch(/pnpm build|aws s3 sync|create-invalidation/);
+    });
+  }
+  it("构建：不开模拟活体、开房东首页、带许可清单", () => {
+    expect(build).toContain("set -euo pipefail");
+    expect(build).toContain("unset VITE_API_BASE_URL VITE_MOCK_LIVENESS");
+    expect(build).toContain("export VITE_TENANT_PORTAL=1");
+    expect(build).toContain("pnpm install --frozen-lockfile");
+    expect(build).toContain("grep -lq 'mock-liveness' dist/assets/*.js");
+    expect(build).toContain("cp sbom/THIRD_PARTY_NOTICES.en.md dist/third-party-licenses.txt");
+  });
+  it("构建：要说是哪个环境；prod 关死证件拍照调试栏、包里查一遍（T11 12/31 10:24）", () => {
+    expect(build).toContain("dev|staging|prod) ;;");
+    expect(build).toContain('if [ "$env_name" = prod ]; then export VITE_CAPDEBUG=off; else unset VITE_CAPDEBUG; fi');
+    expect(build).toContain(`if [ "$env_name" = prod ] && grep -lq 'capdebug' dist/assets/*.js; then`);
+  });
+  it("上传冒烟：缓存分两种、history 路由、/v1、许可清单、no-referrer", () => {
+    expect(publish).toContain('--cache-control "public,max-age=31536000,immutable"');
+    expect(publish).toContain('--exclude "assets/*" --delete --cache-control "no-cache"');
+    expect(publish).toContain('"/p/smoke-test?room=101" "/host-entry/smoke-test-token-0000000000"');
+    expect(publish).toContain('case "$api" in 401|404)');
+    expect(publish).toContain("^# Third-party licenses");
+    expect(publish).toContain("referrer-policy: *no-referrer");
+  });
+});
