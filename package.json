@@ -58,6 +58,9 @@
     "yaml": "^2.8.0"
   },
   "pnpm": {
-    "onlyBuiltDependencies": []
+    "onlyBuiltDependencies": [],
+    "overrides": {
+      "js-yaml@4": "^4.3.3"
+    }
   }
 }
