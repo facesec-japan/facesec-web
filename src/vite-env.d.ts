@@ -9,6 +9,8 @@ interface ImportMetaEnv {
   readonly VITE_TENANT_PORTAL?: string;
   /** 住客 OTP（ISSUE-20261213-2135，1 月）："1" 才看平台的 otp.available；默认关 */
   readonly VITE_GUEST_OTP?: string;
+  /** 证件拍照调试栏（`?capdebug=1`）："off" = 构建时关死；不设 = 地址带参数才出。prod 构建设 "off"（T11 12/31） */
+  readonly VITE_CAPDEBUG?: string;
 }
 interface ImportMeta {
   readonly env: ImportMetaEnv;
