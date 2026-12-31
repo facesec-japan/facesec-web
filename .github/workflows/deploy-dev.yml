@@ -120,7 +120,7 @@ jobs:
           cache: pnpm
       # 构建、上传、冒烟都在仓库的脚本里：dev、staging、生产（release 堆栈的 CodeBuild，上生产走甲）调同一份
       - name: 构建（scripts/release-build.sh）
-        run: scripts/release-build.sh
+        run: scripts/release-build.sh "$ENV_NAME"
 
       - name: 登录 AWS（部署角色）
         uses: aws-actions/configure-aws-credentials@v4
