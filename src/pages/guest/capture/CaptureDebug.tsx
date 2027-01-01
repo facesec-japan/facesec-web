@@ -1,4 +1,4 @@
-import { useState, type MutableRefObject } from "react";
+import { useEffect, useState, type MutableRefObject } from "react";
 import { docPoint, LAYOUTS, type Assessment, type DocKind, type Rect } from "./metrics";
 
 /**
@@ -8,27 +8,20 @@ import { docPoint, LAYOUTS, type Assessment, type DocKind, type Rect } from "./m
  * **只有数字**：不存图、不传图，帧照旧只在手机内存里算（T11）。记录在这个页面的内存里，换步骤、重拍都还在，关掉页面就没了。
  */
 
-export type DebugLog = { t: number; scene: string; a: Assessment }[];
+export type DebugLog = { t: number; scene: string; doc?: DocKind; a: Assessment }[];
 
 /** 这一页里的记录和场景（取景组件重建也不丢） */
-export const debugStore: { log: DebugLog; scene: string } = { log: [], scene: "" };
-
 /**
- * 构建时的总开关：VITE_CAPDEBUG="off" 时写死成关，地址带 capdebug=1 也开不了（这个判断在构建时就定了，
- * 下面读地址的那几行不进包）。dev、staging 留着（老板用它定阈值），**prod 构建要设 "off"**（T11 2026-12-31 10:24）。
+ * 记录放在模块里（只在内存、只有数字），离开拍照那页也不丢：老板拍完顺手走到完成页，也还能在
+ * 页面下面的「調査ログ」条里复制（1/1、12/30 两次都是走完了才发现拿不到，ISSUE-20261222-1619）。刷新页面就没了。
  */
-export function debugEnabled(): boolean {
-  if (import.meta.env.VITE_CAPDEBUG === "off") return false;
-  try {
-    return new URLSearchParams(window.location.search).get("capdebug") === "1";
-  } catch {
-    return false;
-  }
-}
+export const debugStore: { log: DebugLog; scene: string; panelOpen: number } = { log: [], scene: "", panelOpen: 0 };
+
+export { debugEnabled } from "./debugFlag";
 
 const n = (x: number | null | undefined, d = 3) => (x === null || x === undefined ? "" : x.toFixed(d));
 
-export const CSV_HEADER = "t,scene,hint,zone,sides,size,overflow,offset,sharp,mrzSharp,glare,glarePortrait,glareNumber,glareMrz,occPortrait,occNumber,occMrz,shake,diff,presence,detail";
+export const CSV_HEADER = "t,scene,hint,zone,sides,size,overflow,offset,sharp,mrzSharp,glare,glarePortrait,glareNumber,glareMrz,occPortrait,occNumber,occMrz,shake,diff,presence,detail,doc";
 
 export function toCsvLine(e: DebugLog[number]): string {
   const a = e.a;
@@ -54,7 +47,46 @@ export function toCsvLine(e: DebugLog[number]): string {
     n(a.motion, 2),
     n(a.presence, 2),
     n(a.detail, 1),
+    e.doc ?? "",
   ].join(",");
+}
+
+/** 记录复制成 CSV；返回行数，复制不了返回 -1 */
+async function copyLog(): Promise<number> {
+  const text = [CSV_HEADER, ...debugStore.log.map(toCsvLine)].join("\n");
+  try {
+    await navigator.clipboard.writeText(text);
+    return debugStore.log.length;
+  } catch {
+    return -1;
+  }
+}
+
+/**
+ * 拍照那页以外（证件确认、自拍、完成页……）：有记录就在页面最下面留一条「調査ログ N 行 コピー」。
+ * 只在 debugEnabled() 时由 GuestApp 放进来；prod 构建（VITE_CAPDEBUG=off）整个不进包。
+ */
+function Carry() {
+  const [count, setCount] = useState(debugStore.log.length);
+  const [hidden, setHidden] = useState(debugStore.panelOpen > 0);
+  const [copied, setCopied] = useState<number | null>(null);
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      setCount(debugStore.log.length);
+      setHidden(debugStore.panelOpen > 0);
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, []);
+  if (hidden || count === 0) return null;
+  return (
+    <div className="cap-debug cap-debug-carry" data-testid="cap-debug-carry">
+      <span className="small">調査ログ {count} 行</span>{" "}
+      <button type="button" className="link" onClick={() => void copyLog().then(setCopied)}>
+        コピー
+      </button>
+      {copied !== null ? <span className="small">{copied < 0 ? "コピーできませんでした" : `${copied} 行コピー`}</span> : null}
+    </div>
+  );
 }
 
 function Overlay({ a, toView, docType }: { a: Assessment; toView: (p: { x: number; y: number }) => { x: number; y: number }; docType: DocKind }) {
@@ -79,15 +111,14 @@ function Panel({ a, count, autoRef }: { a: Assessment | null; count: number; aut
   const [sc, setSc] = useState(debugStore.scene);
   const [autoOn, setAutoOn] = useState(false);
   const [copied, setCopied] = useState<number | null>(null);
-  const copy = async () => {
-    const text = [CSV_HEADER, ...debugStore.log.map(toCsvLine)].join("\n");
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopied(debugStore.log.length);
-    } catch {
-      setCopied(-1);
-    }
-  };
+  const copy = async () => setCopied(await copyLog());
+  // 拍照那页开着时，页面下面的「調査ログ」条不出（这里已经有「コピー」）
+  useEffect(() => {
+    debugStore.panelOpen += 1;
+    return () => {
+      debugStore.panelOpen -= 1;
+    };
+  }, []);
   return (
     <div className="cap-debug" data-testid="cap-debug">
       <div className="row">
@@ -144,4 +175,4 @@ occ p/n/m=${n(a.occlusion.portrait, 2)}/${n(a.occlusion.number, 2)}/${n(a.occlus
   );
 }
 
-export const CaptureDebug = { Overlay, Panel };
+export const CaptureDebug = { Overlay, Panel, Carry };
