@@ -1020,6 +1020,14 @@ button.link {
   border-radius: 8px;
 }
 
+/* 拍照那页以外的「調査ログ」条（capdebug=1 才有）：贴在页面最下面，不挡住正文 */
+.cap-debug-carry {
+  position: sticky;
+  bottom: 0;
+  margin-top: 16px;
+  z-index: 5;
+  background: #fff;
+}
 .cap-debug pre {
   white-space: pre-wrap;
   word-break: break-all;

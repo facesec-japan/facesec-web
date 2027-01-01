@@ -5,7 +5,8 @@
   python3 scripts/capdebug-report.py 护照.csv [在留卡.csv ...]
   python3 scripts/capdebug-report.py -          # 从标准输入读（直接粘贴）
 
-CSV 只有数字和场景名（平置き／手持ち／遠い／近い／反射／指），没有图。
+CSV 只有数字、场景名（平置き／手持ち／遠い／近い／反射／指）和证件种类（最后一列 doc），没有图。
+一次复制了护照和在留卡两种时，按 doc 分开汇总。
 建议值只是起点：合格场景（平置き、手持ち）和故意做坏的场景之间取中间，
 最后由 T7 看着表定，写进 src/pages/guest/capture/metrics.ts 的 DEFAULT_THRESHOLDS。
 """
@@ -98,6 +99,17 @@ def main(argv: list[str]) -> int:
     if not rows:
         print("没有数据行")
         return 1
+    # 1/1 起 CSV 多了最后一列 doc（PASSPORT／RESIDENCE_CARD…）：一次复制了两种证件时分开汇总
+    docs = sorted({r.get("doc") or "" for r in rows})
+    if len(docs) > 1:
+        for d in docs:
+            print(f"\n# ===== 证件：{d or '（没记）'} =====\n")
+            summarize([r for r in rows if (r.get("doc") or "") == d])
+        return 0
+    return summarize(rows)
+
+
+def summarize(rows: list[dict]) -> int:
     by_scene: dict[str, list[dict]] = defaultdict(list)
     for r in rows:
         by_scene[r.get("scene") or "（没选）"].append(r)

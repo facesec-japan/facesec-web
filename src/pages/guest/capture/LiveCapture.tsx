@@ -248,7 +248,7 @@ export function LiveCapture({
           return { x: q.x * g.scale - g.ox, y: q.y * g.scale - g.oy };
         };
         const log = debugStore.log;
-        log.push({ t: Math.round(performance.now()), scene: debugStore.scene, a });
+        log.push({ t: Math.round(performance.now()), scene: debugStore.scene, doc: docType, a });
         if (log.length > 3000) log.splice(0, log.length - 3000);
         setDbg({ a, count: log.length, toView });
       }
