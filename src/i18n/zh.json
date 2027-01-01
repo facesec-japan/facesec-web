@@ -493,5 +493,10 @@
   "guest.restart.others.title": "可能是同行的人正在登记",
   "guest.restart.others.body": "如果对方正在用别的手机填，填的内容会被删掉。请先确认再继续。",
   "guest.doc.keepGoing": "不重拍，回到刚才",
-  "guest.selfie.holdUpright": "请把手机竖着拿"
+  "guest.selfie.holdUpright": "请把手机竖着拿",
+  "captureTest.title": "证件拍照测试（不发送）",
+  "captureTest.noUpload": "这个页面拍的照片不会发送到任何地方，也不保存。只留下画面判断用的数字。",
+  "captureTest.pickDoc": "请选择要拍的证件。",
+  "captureTest.taken": "拍到了（第 {n} 张）。照片没有发送。",
+  "captureTest.again": "再拍一次"
 }
