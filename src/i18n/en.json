@@ -493,5 +493,10 @@
   "guest.restart.others.title": "Someone in your group may be registering right now",
   "guest.restart.others.body": "If they are using another phone, what they entered will be deleted. Please check with them first.",
   "guest.doc.keepGoing": "Go back without retaking",
-  "guest.selfie.holdUpright": "Please hold your phone upright"
+  "guest.selfie.holdUpright": "Please hold your phone upright",
+  "captureTest.title": "ID photo test (nothing is sent)",
+  "captureTest.noUpload": "Photos taken on this page are not sent anywhere or saved. Only the on-screen check numbers are kept.",
+  "captureTest.pickDoc": "Choose the document to photograph.",
+  "captureTest.taken": "Captured (shot {n}). The photo was not sent.",
+  "captureTest.again": "Try again"
 }

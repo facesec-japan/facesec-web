@@ -13,7 +13,8 @@ import { useGuestSession } from "./session";
 import { debugEnabled } from "./capture/debugFlag";
 
 // 证件拍照调试（?capdebug=1）：拍照那页以外也能复制记录（ISSUE-20261222-1619）；平时不加载
-const CaptureDebugCarry = lazy(() => import("./capture/CaptureDebug").then((m) => ({ default: m.CaptureDebug.Carry })));
+const CaptureDebugCarry =
+  import.meta.env.VITE_CAPDEBUG === "off" ? null : lazy(() => import("./capture/CaptureDebug").then((m) => ({ default: m.CaptureDebug.Carry })));
 
 // 电脑打开时劝换手机的一屏（带二维码库），只在电脑上加载
 const DesktopNotice = lazy(() => import("./DesktopNotice"));
@@ -173,7 +174,7 @@ export function GuestApp() {
           {(room || linkToken) && !problem ? <PortalIntro portal={p} room={room} below onMediaExpired={refreshMedia} /> : null}
         </>
       )}
-      {debugEnabled() ? (
+      {CaptureDebugCarry && debugEnabled() ? (
         <Suspense fallback={null}>
           <CaptureDebugCarry />
         </Suspense>
