@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useI18n, type MessageKey } from "../../i18n";
 import { formatDateTime } from "../../lib/dates";
 import type { Schemas } from "../../lib/api";
+import { checkinModeOf } from "./CheckinGuide";
 
 export type DoorTime = { kind: "before"; at: string } | { kind: "early" } | { kind: "open"; until: string } | null;
 
@@ -131,7 +132,12 @@ export function DoorTimeCard({
           <path d="M12 7v5l3 2" />
         </svg>
         <div>
-          <strong>{t("guest.doorTime.before.title", { at: formatDateTime(state.at, tag, timeZone) })}</strong>
+          <strong>
+            {/* チェックイン的物件：「チェックインは、…からできます」（T20 0409 1/2 14:13 ④） */}
+            {t(checkinModeOf(reservation) === "OFF" ? "guest.doorTime.before.title" : "guest.doorTime.before.titleCheckin", {
+              at: formatDateTime(state.at, tag, timeZone),
+            })}
+          </strong>
           <p>{t("guest.doorTime.before.body")}</p>
           {phone ? (
             <a className="button-like secondary door-time-call" href={`tel:${phone.replace(/[^0-9+]/g, "")}`}>

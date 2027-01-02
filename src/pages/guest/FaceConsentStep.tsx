@@ -220,8 +220,16 @@ export function FaceConsentStep({
               {t(fc("needCheck"))}
             </p>
           ) : null}
-          <button type="button" className="primary" disabled={busy} onClick={() => void agree()}>
-            {sending === "agree" ? t("common.sending") : t(fc("submit"))}
+          {/* 在第一个「、」「，」后面断（「同意して、／顔でチェックイン・解錠にする」，T20 0409 1/2 14:13 小的）；
+              后半段是一块，读屏的名字用 aria-label 给整句（不然会多出空格） */}
+          <button
+            type="button"
+            className="primary"
+            disabled={busy}
+            onClick={() => void agree()}
+            aria-label={sending === "agree" ? undefined : t(fc("submit"))}
+          >
+            {sending === "agree" ? t("common.sending") : <BreakAfterComma text={t(fc("submit"))} />}
           </button>
         </>
       )}
@@ -298,5 +306,17 @@ export function FaceWithdrawStep({
         {t("guest.faceWithdraw.no")}
       </button>
     </section>
+  );
+}
+
+/** 第一个「、」「，」后面断开，后半段放得下就整段一行；没有就原样 */
+function BreakAfterComma({ text }: { text: string }) {
+  const m = /^(.+?[、，])(.+)$/.exec(text);
+  if (!m) return <>{text}</>;
+  return (
+    <>
+      {m[1]}
+      <span className="keep-together">{m[2]}</span>
+    </>
   );
 }

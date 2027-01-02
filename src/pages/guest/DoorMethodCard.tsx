@@ -177,7 +177,11 @@ export function DoorMethodCard({
               ) : null}
             </span>
             <span className="door-option-desc">
-              {t(`guest.door.${m}.desc` as MessageKey)}
+              {t(
+                (checkin && m !== "OTP"
+                  ? `guest.door.${m}.descCheckin`
+                  : `guest.door.${m}.desc`) as MessageKey,
+              )}
             </span>
           </button>
         ))}
@@ -387,8 +391,11 @@ const TERMINAL_MEANING = {
  */
 export function TerminalButton({
   kind,
+  languageNote = true,
 }: {
   kind: keyof typeof TERMINAL_LABEL;
+  /** 「终端先是日文、右上角换语言」那句：一段里只在第一个钮下面说一次（T20 0409 1/2 14:13 ②） */
+  languageNote?: boolean;
 }) {
   const { t, lang } = useI18n();
   const jp = TERMINAL_LABEL[kind];
@@ -396,7 +403,11 @@ export function TerminalButton({
     <>
       <span
         className={
-          kind === "PASSCODE" ? "terminal-button dark" : "terminal-button"
+          kind === "PASSCODE"
+            ? "terminal-button dark"
+            : kind === "CHECKIN"
+              ? "terminal-button outline" // 终端上只有「ドアを開ける」是蓝的（T20 0409 1/2 14:13 ①）
+              : "terminal-button"
         }
         role="img"
         aria-label={jp}
@@ -406,8 +417,8 @@ export function TerminalButton({
       </span>
       {lang === "ja" ? null : (
         <span className="terminal-note small">
-          {t("guest.terminal.meaning", { meaning: t(TERMINAL_MEANING[kind]) })}{" "}
-          {t("guest.terminal.language")}
+          {t("guest.terminal.meaning", { meaning: t(TERMINAL_MEANING[kind]) })}
+          {languageNote ? <> {t("guest.terminal.language")}</> : null}
         </span>
       )}
     </>

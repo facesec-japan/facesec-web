@@ -59,6 +59,38 @@ describe("到店チェックイン那一段（0409，T20 G9c／G9d／G10b）", (
     expect(g.textContent).toContain(ja["guest.checkin.step.name"]);
   });
 
+  it("全員、只有一位：不说「お一人ずつ」，只留后半句（T20 14:13 ⑤）", () => {
+    show(resv({ checkinMode: "EACH", guestCount: 1 }));
+    const g = screen.getByTestId("checkin-guide");
+    expect(g.textContent).toContain(ja["guest.checkin.note.eachSolo"]);
+    expect(g.textContent).not.toContain(ja["guest.checkin.note.each"]);
+  });
+
+  it("1人＋密码：没有「ご自分のお名前を選びます」（名单只给 EACH＋密码带名字，#1026 checkinLabel）", () => {
+    show(resv({ checkinMode: "ONE", doorMethod: "PASSCODE" }), "PASSCODE", { passcode: "7K4P2X" });
+    const g = screen.getByTestId("checkin-guide");
+    expect(g.querySelectorAll("ol.steps > li")).toHaveLength(3);
+    expect(g.textContent).not.toContain(ja["guest.checkin.step.name"]);
+  });
+
+  it("终端钮：「チェックイン」白底深框、「ドアを開ける」蓝；换语言那句只在第一个钮下面（T20 14:13 ①②）", async () => {
+    const en = (await import("../../i18n/en.json")).default as Record<string, string>;
+    render(
+      <I18nProvider initial="en">
+        <CheckinGuide reservation={resv({ checkinMode: "ONE" })} method="FACE" timeZone="Asia/Tokyo" />
+      </I18nProvider>,
+    );
+    const [ci, door] = screen.getAllByRole("img") as [HTMLElement, HTMLElement];
+    expect(ci.getAttribute("aria-label")).toBe("チェックイン");
+    expect(ci.className).toContain("outline");
+    expect(door.getAttribute("aria-label")).toBe("ドアを開ける");
+    expect(door.className).not.toContain("outline");
+    const notes = screen.getByTestId("checkin-guide").querySelectorAll(".terminal-note");
+    expect(notes).toHaveLength(2);
+    expect(notes[0]?.textContent).toContain(en["guest.terminal.language"]);
+    expect(notes[1]?.textContent).not.toContain(en["guest.terminal.language"]);
+  });
+
   it("名单页（compact）：步骤照出，不出名单", () => {
     show(resv({ checkinMode: "EACH" }), "FACE", { compact: true });
     expect(screen.getByTestId("checkin-guide")).toBeTruthy();
