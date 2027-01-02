@@ -84,3 +84,13 @@ describe("doorBlockOf＋密码不给看（GUEST_PASSCODE_DISPLAY 关着，#5 C7 
     expect(doorBlockOf("OTP", 0, { issued: true, displayEnabled: false, otp: { enrolled: true } })).toBeNull();
   });
 });
+
+describe("doorBlockOf＋没有门口机（契约 1.101.2 doorDelivery NO_DEVICE，hub 1517）", () => {
+  const none = { state: "NO_DEVICE" as const };
+  it("什么开门方式都先说没有门口机", () => {
+    expect(doorBlockOf("FACE", 1, null, none)).toBe("noDevice");
+    expect(doorBlockOf("FACE", 0, null, none)).toBe("noDevice");
+    expect(doorBlockOf("PASSCODE", 0, { issued: false, displayEnabled: false }, none)).toBe("noDevice");
+    expect(doorBlockOf("OTP", 0, { issued: false, otp: { enrolled: false } }, none)).toBe("noDevice");
+  });
+});
