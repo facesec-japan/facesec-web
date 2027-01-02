@@ -8,7 +8,7 @@ import { terminalLanguageForPage } from "../../lib/languages";
 import { useI18n, type MessageKey } from "../../i18n";
 import { DocumentStep } from "./DocumentStep";
 import { FaceConsentStep } from "./FaceConsentStep";
-import { everyoneAgreed, rememberFaceIntent } from "./faceConsent";
+import { everyoneAgreed, rememberFaceIntent, requiredFaceVersion } from "./faceConsent";
 import { usePortal } from "./portalContext";
 import { isGuestDone } from "./progress";
 import { FieldsStep, type FieldsDraft } from "./FieldsStep";
@@ -482,6 +482,7 @@ export function GuestWizard({
           method="FACE"
           groupNote={(reservation.guestCount ?? 2) > 1}
           single
+          version={requiredFaceVersion(reservation)}
           onFace={() => void afterSelfConsent()}
           onPasscode={() => {
             // 选了密码：后面的人不再问

@@ -3,7 +3,8 @@ import { SimpleMarkdown } from "../../components/SimpleMarkdown";
 import { useI18n } from "../../i18n";
 import type { ApiClient, Schemas } from "../../lib/api";
 import { DoorMethodCard, TerminalButton } from "./DoorMethodCard";
-import { askableGuests, consentedGuests, everyoneAgreed, FACE_CONSENT_VERSION, hadFaceIntent, hasFaceConsent, rememberFaceIntent } from "./faceConsent";
+import { askableGuests, consentedGuests, everyoneAgreed, hadFaceIntent, hasFaceConsent, joinNames, outdatedFaceConsent, rememberFaceIntent, requiredFaceVersion } from "./faceConsent";
+import { CheckinGuide, checkinModeOf } from "./CheckinGuide";
 import { FaceConsentStep, FaceWithdrawStep } from "./FaceConsentStep";
 import type { DoorMethod } from "./guestOtp";
 import { SwitchReservation } from "./GuestList";
@@ -47,8 +48,10 @@ export function DonePage({
   /** 悄悄重取预约（开门时刻那张卡每分钟用；取不到就算了） */
   onQuietRefresh?: () => void;
 }) {
-  const { t } = useI18n();
+  const { t, tag } = useI18n();
   const site = useSite();
+  // 刷脸同意要哪一版（契约 1.98.0：OFF＝1.0，「1人」「全員」＝1.1）
+  const faceVersion = requiredFaceVersion(reservation);
   const [method, setMethod] = useState<DoorMethod>(reservation.doorMethod ?? "FACE");
   // 开门方式那边的码的状态（DoorMethodCard 取的：发到终端没有、OTP 设好没有）
   const [door, setDoor] = useState<Passcode | null>(null);
@@ -66,7 +69,7 @@ export function DonePage({
   const room = reservation.areaCode ?? roomCode;
 
   const settled = (m: DoorMethod, consent: boolean) => {
-    setGuests((gs) => gs.map((g) => ({ ...g, faceConsent: consent ? { version: FACE_CONSENT_VERSION, at: new Date().toISOString(), withdrawnAt: null } : null })));
+    setGuests((gs) => gs.map((g) => ({ ...g, faceConsent: consent ? { version: faceVersion, at: new Date().toISOString(), withdrawnAt: null } : null })));
     setMethod(m);
     setRev((n) => n + 1);
     setView("done");
@@ -83,6 +86,7 @@ export function DonePage({
         propertyName={portal.property.name}
         roomCode={room}
         method={method}
+        version={faceVersion}
         onFace={() => settled("FACE", true)}
         onPasscode={() => settled("PASSCODE", false)}
         onTokenInvalid={onTokenInvalid}
@@ -114,6 +118,8 @@ export function DonePage({
   };
 
   const done = reservation.guests.filter(isGuestDone).length;
+  // 只同意过旧版、物件现在要 1.1 的人（只在 ONE、EACH 出那一行）
+  const outdated = guests.filter((g) => outdatedFaceConsent(g, faceVersion));
   // 时刻到了也开不了的要换卡（T20 1517 18:23；门口机送到没有＝契约 1.83.0 doorDelivery）
   const blocked = doorBlockOf(method, consentedGuests(guests).length, door, reservation.doorDelivery);
   return (
@@ -143,8 +149,26 @@ export function DonePage({
           confirmChange={confirmChange}
           onTokenInvalid={onTokenInvalid}
           onPasscode={setDoor}
+          checkin={checkinModeOf(reservation) !== "OFF"}
         />
-        {method === "FACE" ? (
+        {/* 到店チェックイン（0409；「1人」「全員」的物件）：「到着したら」那段换成チェックイン的步骤（T20 G9c、G9d、G10b） */}
+        <CheckinGuide reservation={reservation} method={method} passcode={door?.code ?? null} timeZone={timeZone} />
+        {checkinModeOf(reservation) !== "OFF" && outdated.length > 0 ? (
+          <div className="notice" data-testid="face-outdated">
+            <p>{t("guest.checkin.outdated.body", { names: joinNames(outdated.map((g) => g.fields && "fullName" in g.fields ? String(g.fields.fullName) : ""), tag) })}</p>
+            <button
+              type="button"
+              className="secondary"
+              onClick={() => {
+                setAsking(outdated);
+                setView("consent");
+              }}
+            >
+              {t("guest.checkin.outdated.agree")}
+            </button>
+          </div>
+        ) : null}
+        {method === "FACE" && checkinModeOf(reservation) === "OFF" ? (
           <>
             <h2 className="sub-title">{t("guest.done.arrival")}</h2>
             {/* 终端是按钮模式：先按「顔で解錠」才认脸（T20 发3）；按钮上的字和终端一字不差 */}

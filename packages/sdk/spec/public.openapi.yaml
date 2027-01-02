@@ -2,7 +2,7 @@
 openapi: 3.1.0
 info:
   title: FaceSec Platform API
-  version: 1.83.0
+  version: 1.98.1
   summary: 无人值守门店与民宿平台的全部接口（公开、B 端、管理、平台、设备、回调）。
   description: |
     契约正本。分组文件（public / host / admin / platform / device / webhooks）由 scripts/bundle.mjs 合并成 dist/openapi.yaml。
@@ -14,7 +14,7 @@ info:
     - 分页：`?cursor=&limit=`，返回 `{"items":[],"nextCursor":null}`；limit 默认 50，最大 200。
     - 幂等：下单、付款、出杯、授予权益这类 POST 必须带 Idempotency-Key 头；同一个键重复提交返回首次响应。
     - 租户：员工接口只认令牌里的当前租户（custom:tenant_id），不接受参数里传的 tenant_id。
-    - 设备签名：见 securitySchemes.deviceSignature。
+    - 设备签名：见 securitySchemes.deviceSignature。考勤机（DeviceKind ATTENDANCE_TERMINAL，1.90.0）调门禁终端的设备接口（允许名单 `/device/voice/synthesize`、`/device/config` 除外）一律 403 DEVICE_KIND_NOT_ALLOWED。
     - 账户只读（租户逾期过宽限）：管理 API 和 B 端 API 的 GET 照常，其他方法返回 TENANT_READ_ONLY，标了 x-allowed-when-read-only 的除外（看账单、付费、导出，以及停用员工、撤销权益、解除清洁人员、退款、开门、手动确认住客这类止损操作）。顾客和住客不受影响。
     - 店长、店员只能看和改负责的门店：标了 x-store-scoped 的接口按令牌里的门店过滤，越界的 id 一律 NOT_FOUND。
     - 不分页的小列表标 x-unpaginated 和 x-max-items（上限）；其余列表一律 cursor 分页。
@@ -2533,6 +2533,10 @@ components:
         **1.54.0（CR-20261225-0905）`X-Expected-Tenant: <tenantId>`**（可以不带）：页面上写着的那一家。租户员工调 /admin/*、/host/* 时带了、又和令牌里的租户不一样 →
         409 TENANT_CHANGED，什么都不做、不进审计（读也一样），回答里不带现在是哪一家；值不是 UUID → 400 VALIDATION_FAILED（path `X-Expected-Tenant`）。
         不核：GET /admin/me、POST /admin/me/current-tenant、POST /admin/invitations/accept（本来就在换），平台员工代租户（看 X-Acting-Tenant）。没带的照旧。
+    attConnection:
+      type: http
+      scheme: bearer
+      description: 1.92.0。给与软件取数（/att-connect）用的接続文字列 `fsatt_<keyId>_<secret>`，親機发、只读、只看发它的租户；每次请求都核作废状态；180 天没用自动作废；回应 no-store、不开 CORS、日志遮掉 Authorization。
     connectAuth:
       type: http
       scheme: bearer
@@ -3097,6 +3101,28 @@ components:
         - MANUALLY_VERIFIED
         - FAILED
       description: v1.7 去掉了 NEEDS_HOST_REVIEW：运营方看不到证件图像和自拍，不做人工比对；比对不过就重拍，仍不过提示联系运营方
+    CheckinMode:
+      type: string
+      enum:
+        - OFF
+        - ONE
+        - EACH
+      description: |
+        1.98.0（ISSUE-20270102-0409，老板 1/2 04:06／04:10）。民宿物件的チェックイン：
+        OFF＝使わない（和 1.97.0 以前一样，第一次刷脸开门就算到场）；ONE＝1人がすればよい（这笔预约里任何一个登记的人做完，全员都能开门）；
+        EACH＝全員がそれぞれする（本人做完本人能开，不等齐）。ONE、EACH 都是「开门以前一定要做」，没有「有钮不强制」。已有的物件＝OFF。
+    CheckinMethod:
+      type: string
+      enum:
+        - FACE
+        - PASSCODE
+        - MANUAL
+        - DOOR
+      description: |
+        1.98.0。住客怎么算到的：FACE＝在门口机刷脸チェックイン；PASSCODE＝输预约的密码、点自己的名字（分不出是不是本人，记录里照实写）；
+        MANUAL＝房东按「チェックイン済みにする」（manualVerifyGuest stage ARRIVAL，有理由、有审计）；
+        DOOR＝物件 OFF 时第一次刷脸开门，或 ONE 时别人做完以后本人第一次开门（「入室」）。
+        平台从备份恢复时放开的人不写方法、不写时刻（见 RosterEntry.needCheckin）。
     DoorQrOpenRequest:
       type: object
       additionalProperties: false
@@ -4162,6 +4188,16 @@ components:
           type: boolean
           default: true
           description: false = 会议室租客，不验证件
+        checkinMode:
+          $ref: "#/components/schemas/CheckinMode"
+          description: 1.98.0：住客页「ドアの開け方」上面那一段照这个写（OFF 不出）；会议室和旧服务端不带＝OFF
+        faceConsentVersion:
+          type: string
+          maxLength: 16
+          description: |
+            1.98.0（T7 11:16、T11-M 11:34）。这笔预约现在要的刷脸同意（G8b）版本：物件 OFF＝"1.0"；ONE、EACH＝"1.1"（多了「顔でチェックイン」）。
+            住客页照它选 G8b 的字，`PUT …/face-consent` 时带它。平台收的时候照物件设定自己再核，不信网页带的（ONE、EACH 只认 1.1，不对 422 CONSENT_REQUIRED {version}）。
+            只同意过 1.0 的人，物件改成 ONE、EACH 以后脸不拿去做チェックイン，要重新问。旧服务端不带＝照以前（1.0）
         startAt:
           $ref: "#/components/schemas/Timestamp"
         endAt:
@@ -4437,6 +4473,29 @@ components:
             - string
             - "null"
           format: date-time
+          description: 1.98.0 起和 checkedInAt 一起写、值一样（预约取消时删不删证件复印件靠它，ISSUE-20261230-1535，不能断）
+        checkedInAt:
+          type:
+            - string
+            - "null"
+          format: date-time
+          description: 1.98.0（ISSUE-20270102-0409）。到了、チェックイン了的时刻（算法见 device.yaml CheckInEvent：夹在 doorOpensAt 和平台收到的时刻之间的 occurredAt）。null＝还没；备份恢复时放开的人也是 null
+        checkedInMethod:
+          oneOf:
+            - $ref: "#/components/schemas/CheckinMethod"
+            - type: "null"
+          description: 1.98.0。只在后台、房东接口里回
+        checkedInDeviceId:
+          type:
+            - string
+            - "null"
+          format: uuid
+          description: 1.98.0。在哪台做的；MANUAL 是 null。只在后台、房东接口里回
+        needCheckin:
+          type: boolean
+          description: |
+            1.98.0（T21 09:20）。只在后台、房东接口里回，住客接口不带。和门口机名单 `RosterEntry.needCheckin` 同一个算法（含房东改设定、备份恢复放开的，ONE 整笔）。
+            门户照它写：true →「未チェックイン」＋「チェックイン済みにする」；false 而 `checkedInAt` 是 null →「チェックインは不要です」、没有钮。没带（旧服务端）照以前猜
         faceConsent:
           oneOf:
             - $ref: "#/components/schemas/GuestFaceConsent"

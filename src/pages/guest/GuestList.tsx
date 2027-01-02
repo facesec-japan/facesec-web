@@ -4,6 +4,7 @@ import type { Schemas } from "../../lib/api";
 import { ReservationSummary } from "./ReservationSummary";
 import { doneCount, guestSlots, isGuestDone } from "./progress";
 import { operatorPhone, usePortal } from "./portalContext";
+import { CheckinGuide } from "./CheckinGuide";
 
 type Reservation = Schemas["GuestReservation"];
 type Guest = Schemas["Guest"];
@@ -113,6 +114,8 @@ export function GuestList({
           </li>
         ))}
       </ol>
+      {/* 到店チェックイン（0409）：登记完以前也先出，客人到门口没网也看过（T20 规格第 4 节）；不出名单 */}
+      <CheckinGuide reservation={reservation} method={reservation.doorMethod ?? "FACE"} timeZone={timeZone} compact />
       {/* 「人数を変更する」は出さない（CR-20261224-1247：人数按预约，住客页不能改） */}
       <div className="row">
         <button className="link" type="button" onClick={onRefresh}>
