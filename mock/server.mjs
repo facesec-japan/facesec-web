@@ -198,6 +198,8 @@ function guestReservation(r, lang, tok) {
     doorOpensAt: r.doorOpensAt ?? r.startAt ?? `${r.checkInDate}T15:00:00+09:00`,
     // 1.83.0（1517 T20 12/28 15:06）：开门时段送到门口机没有。默认：都登记完＝SENT，没登记完＝null；POST /__door-time 改成 SENDING／OFFLINE
     doorDelivery: r.doorDelivery ?? (r.guests.length > 0 && r.guests.every((g) => DONE.has(g.status)) ? { state: "SENT" } : null),
+    // 1.98.0 到店チェックイン（0409）：/__door-time 可以设 checkinMode（OFF／ONE／EACH）；faceConsentVersion 照它（OFF＝1.0，别的＝1.1）
+    ...(r.checkinMode ? { checkinMode: r.checkinMode, faceConsentVersion: r.checkinMode === "OFF" ? "1.0" : "1.1" } : {}),
     verificationDeadline: `${r.checkInDate}T23:59:00+09:00`,
     guestCount: r.guestCount,
     language: r.language,
@@ -380,10 +382,10 @@ async function handle(req, res) {
   }
   // 测试用：改预约人数（房东那边改的；住客页不能改，CR-1247）。count: null＝日历读进来没有人数
   if (p === "/__door-time" && req.method === "POST") {
-    // { phoneLast4, startAt?, endAt?, doorOpensAt?, passcodeIssued?, doorMethod?, doorDelivery? }：ISO 时刻；doorDelivery＝{ state }；写 null 回到默认
+    // { phoneLast4, startAt?, endAt?, doorOpensAt?, passcodeIssued?, doorMethod?, doorDelivery?, checkinMode? }：ISO 时刻；doorDelivery＝{ state }；写 null 回到默认
     const b = await readJson(req);
     for (const x of state.reservations)
-      if (x.phoneLast4 === b.phoneLast4) for (const k of ["startAt", "endAt", "doorOpensAt", "passcodeIssued", "doorMethod", "doorDelivery"]) if (k in b) x[k] = b[k] ?? undefined;
+      if (x.phoneLast4 === b.phoneLast4) for (const k of ["startAt", "endAt", "doorOpensAt", "passcodeIssued", "doorMethod", "doorDelivery", "checkinMode"]) if (k in b) x[k] = b[k] ?? undefined;
     return send(res, 204);
   }
   if (p === "/__remote-unlock" && req.method === "POST") {
@@ -613,7 +615,9 @@ async function handle(req, res) {
       if (!fg) return err(res, 404, "NOT_FOUND");
       const b = await readJson(req);
       if (b.consent === true) {
-        if (b.version !== FACE_CONSENT_VERSION) return err(res, 422, "CONSENT_REQUIRED", { version: FACE_CONSENT_VERSION });
+        // 1.98.0：物件 ONE、EACH 只认 1.1；OFF（没设）1.0、1.1 都收
+        const need = r.checkinMode && r.checkinMode !== "OFF" ? "1.1" : FACE_CONSENT_VERSION;
+        if (b.version !== need && !(need === FACE_CONSENT_VERSION && b.version === "1.1")) return err(res, 422, "CONSENT_REQUIRED", { version: need });
         fg.faceConsent = { version: b.version, at: new Date().toISOString(), withdrawnAt: null };
       } else if (b.consent === false) {
         if (fg.faceConsent && !fg.faceConsent.withdrawnAt) fg.faceConsent = { ...fg.faceConsent, withdrawnAt: new Date().toISOString() };

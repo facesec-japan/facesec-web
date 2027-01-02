@@ -464,3 +464,9 @@ OTP_CODE_MISMATCH:
   zh: 数字不对，请输入验证器 App 上最新的 6 位数。
   en: The code is incorrect. Enter the latest 6 digits shown in your authenticator
     app.
+DEVICE_KIND_NOT_ALLOWED:
+  http: 403
+  params: []
+  ja: この端末の種類では利用できません。
+  zh: 这种终端不能用这个功能。
+  en: This feature is not available for this type of device.

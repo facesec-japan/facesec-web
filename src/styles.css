@@ -1859,3 +1859,37 @@ h2.title {
 .door-time.err strong {
   color: var(--error);
 }
+
+/* 到店チェックイン（0409；T20 民宿_チェックイン_v0.1 G9c／G9d／G10b） */
+.checkin-guide {
+  margin-top: 16px;
+}
+.checkin-guide .small-title {
+  font-size: 15px;
+  margin-top: 12px;
+}
+.checkin-list {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0 0;
+}
+.checkin-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line, #e5e7eb);
+}
+.checkin-done {
+  color: var(--ok, #15803d);
+}
+.checkin-not {
+  color: var(--muted, #6b7280);
+}
+.passcode-inline {
+  display: inline-block;
+  margin-left: 8px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}

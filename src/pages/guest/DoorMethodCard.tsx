@@ -3,7 +3,11 @@ import { run, type ApiClient } from "../../lib/api";
 import { formatTimestamp } from "../../lib/dates";
 import { useI18n, type MessageKey } from "../../i18n";
 import { TOKEN_INVALID_CODES } from "./session";
-import { GUEST_OTP_ENABLED, type DoorMethod as Method, type Passcode } from "./guestOtp";
+import {
+  GUEST_OTP_ENABLED,
+  type DoorMethod as Method,
+  type Passcode,
+} from "./guestOtp";
 
 const OtpSetup = lazy(() => import("./OtpSetup"));
 
@@ -23,6 +27,7 @@ export function DoorMethodCard({
   confirmChange,
   onTokenInvalid,
   onPasscode,
+  checkin = false,
 }: {
   client: ApiClient;
   initial: Method;
@@ -35,6 +40,8 @@ export function DoorMethodCard({
   onTokenInvalid: () => void;
   /** 码的状态（发到终端没有、OTP 设好没有）给外面：开门时刻那张卡要用（T20 1517 18:23） */
   onPasscode?: (p: Passcode) => void;
+  /** 物件要到店チェックイン（0409）：怎么用码写在「到着したら」那段里，这里只出码和期间，不再出旧的「パスコード」钮那几步 */
+  checkin?: boolean;
 }) {
   const { t } = useI18n();
   const [method, setMethod] = useState<Method>(initial);
@@ -51,7 +58,14 @@ export function DoorMethodCard({
         return true;
       }
       if (TOKEN_INVALID_CODES.has(r.code) || r.status === 401) onTokenInvalid();
-      else setError(r.code === "INVALID_STATUS_TRANSITION" ? "guest.door.ended" : r.code === "NETWORK_ERROR" ? "error.NETWORK_ERROR" : "guest.door.error");
+      else
+        setError(
+          r.code === "INVALID_STATUS_TRANSITION"
+            ? "guest.door.ended"
+            : r.code === "NETWORK_ERROR"
+              ? "error.NETWORK_ERROR"
+              : "guest.door.error",
+        );
       return false;
     },
     [onTokenInvalid],
@@ -59,7 +73,9 @@ export function DoorMethodCard({
 
   const loadPasscode = useCallback(async () => {
     setError(null);
-    handle(await run<Passcode>(client.GET("/public/guest/reservation/passcode", {})));
+    handle(
+      await run<Passcode>(client.GET("/public/guest/reservation/passcode", {})),
+    );
   }, [client, handle]);
 
   useEffect(() => {
@@ -73,11 +89,14 @@ export function DoorMethodCard({
   }, [passcode, onPasscode]);
 
   // 选了密码、码还没送到终端：每 20 秒悄悄再取一次（「1分ほどかかります」；取不到就算了）
-  const waiting = method === "PASSCODE" && passcode !== null && !passcode.issued;
+  const waiting =
+    method === "PASSCODE" && passcode !== null && !passcode.issued;
   useEffect(() => {
     if (!waiting) return;
     const id = window.setInterval(() => {
-      void run<Passcode>(client.GET("/public/guest/reservation/passcode", {})).then((r) => {
+      void run<Passcode>(
+        client.GET("/public/guest/reservation/passcode", {}),
+      ).then((r) => {
         if (r.ok) setPasscode(r.data);
       });
     }, 20_000);
@@ -88,7 +107,13 @@ export function DoorMethodCard({
     setBusy(true);
     setError(null);
     setSwitchTo(null);
-    const ok = handle(await run<Passcode>(client.PUT("/public/guest/reservation/door-method", { body: { method: m } })));
+    const ok = handle(
+      await run<Passcode>(
+        client.PUT("/public/guest/reservation/door-method", {
+          body: { method: m },
+        }),
+      ),
+    );
     setBusy(false);
     if (ok) {
       setMethod(m);
@@ -118,15 +143,23 @@ export function DoorMethodCard({
     onChange("OTP");
   };
 
-  const showOtp = method === "OTP" || (GUEST_OTP_ENABLED && passcode?.otp?.available === true);
-  const options: Method[] = showOtp ? ["FACE", "OTP", "PASSCODE"] : ["FACE", "PASSCODE"];
+  const showOtp =
+    method === "OTP" ||
+    (GUEST_OTP_ENABLED && passcode?.otp?.available === true);
+  const options: Method[] = showOtp
+    ? ["FACE", "OTP", "PASSCODE"]
+    : ["FACE", "PASSCODE"];
   const selected: Method = setup ? "OTP" : method;
 
   return (
     <section className="door" data-testid="door-method">
       <h2 className="sub-title">{t("guest.door.title")}</h2>
       <p className="muted">{t("guest.door.lead")}</p>
-      <div className="door-options" role="radiogroup" aria-label={t("guest.door.title")}>
+      <div
+        className="door-options"
+        role="radiogroup"
+        aria-label={t("guest.door.title")}
+      >
         {options.map((m) => (
           <button
             key={m}
@@ -139,9 +172,13 @@ export function DoorMethodCard({
           >
             <span className="door-option-title">
               {t(`guest.door.${m}` as MessageKey)}
-              {m === "FACE" ? <span className="badge">{t("guest.door.recommended")}</span> : null}
+              {m === "FACE" ? (
+                <span className="badge">{t("guest.door.recommended")}</span>
+              ) : null}
             </span>
-            <span className="door-option-desc">{t(`guest.door.${m}.desc` as MessageKey)}</span>
+            <span className="door-option-desc">
+              {t(`guest.door.${m}.desc` as MessageKey)}
+            </span>
           </button>
         ))}
       </div>
@@ -153,31 +190,70 @@ export function DoorMethodCard({
       {switchTo && switchTo !== "OTP" ? (
         <div className="passcode" role="alert" data-testid="otp-switch">
           <p>{t("guest.otp.switchWarn")}</p>
-          <button type="button" className="primary" disabled={busy} onClick={() => void put(switchTo)}>
+          <button
+            type="button"
+            className="primary"
+            disabled={busy}
+            onClick={() => void put(switchTo)}
+          >
             {t("guest.otp.switchYes")}
           </button>{" "}
-          <button type="button" className="link" onClick={() => setSwitchTo(null)}>
+          <button
+            type="button"
+            className="link"
+            onClick={() => setSwitchTo(null)}
+          >
             {t("guest.otp.cancel")}
           </button>
         </div>
       ) : null}
       {setup ? (
         <Suspense fallback={<p className="muted">{t("common.loading")}</p>}>
-          <OtpSetup client={client} onDone={otpDone} onCancel={() => setSetup(false)} onTokenInvalid={onTokenInvalid} />
+          <OtpSetup
+            client={client}
+            onDone={otpDone}
+            onCancel={() => setSetup(false)}
+            onTokenInvalid={onTokenInvalid}
+          />
         </Suspense>
       ) : method === "OTP" ? (
-        <OtpPanel p={passcode} roomCode={roomCode} timeZone={timeZone} onSetup={() => setSetup(true)} />
+        <OtpPanel
+          p={passcode}
+          roomCode={roomCode}
+          timeZone={timeZone}
+          onSetup={() => setSetup(true)}
+          steps={!checkin}
+        />
       ) : method === "PASSCODE" ? (
-        <PasscodePanel p={passcode} roomCode={roomCode} timeZone={timeZone} onRefresh={() => void loadPasscode()} />
+        <PasscodePanel
+          p={passcode}
+          roomCode={roomCode}
+          timeZone={timeZone}
+          onRefresh={() => void loadPasscode()}
+          steps={!checkin}
+        />
       ) : null}
     </section>
   );
 }
 
-function PasscodePanel({ p, roomCode, timeZone, onRefresh }: { p: Passcode | null; roomCode: string | undefined; timeZone: string; onRefresh: () => void }) {
+function PasscodePanel({
+  p,
+  roomCode,
+  timeZone,
+  onRefresh,
+  steps = true,
+}: {
+  p: Passcode | null;
+  roomCode: string | undefined;
+  timeZone: string;
+  onRefresh: () => void;
+  steps?: boolean;
+}) {
   const { t, tag } = useI18n();
   if (!p) return <p className="muted">{t("common.loading")}</p>;
-  if (!p.displayEnabled) return <p className="info-text">{t("guest.passcode.later")}</p>;
+  if (!p.displayEnabled)
+    return <p className="info-text">{t("guest.passcode.later")}</p>;
   if (!p.issued || !p.code)
     return (
       <p className="info-text">
@@ -197,24 +273,51 @@ function PasscodePanel({ p, roomCode, timeZone, onRefresh }: { p: Passcode | nul
       </p>
       {p.validFrom && p.validUntil ? (
         <p className="muted">
-          <NoWrapParts text={t("guest.passcode.valid", { from: "\u0001", until: "\u0002" })} parts={{ "\u0001": formatTimestamp(p.validFrom, tag, timeZone), "\u0002": formatTimestamp(p.validUntil, tag, timeZone) }} />
+          <NoWrapParts
+            text={t("guest.passcode.valid", {
+              from: "\u0001",
+              until: "\u0002",
+            })}
+            parts={{
+              "\u0001": formatTimestamp(p.validFrom, tag, timeZone),
+              "\u0002": formatTimestamp(p.validUntil, tag, timeZone),
+            }}
+          />
         </p>
       ) : null}
-      <ol className="steps">
-        <li>
-          {t("guest.passcode.step.1")}
-          <TerminalButton kind="PASSCODE" />
-        </li>
-        <li>{roomCode ? t("guest.passcode.step.entrance", { room: roomCode }) : t("guest.passcode.step.entranceNoRoom")}</li>
-        <li>{t("guest.passcode.step.room")}</li>
-        <li>{t("guest.done.arrival.3")}</li>
-      </ol>
+      {steps ? (
+        <ol className="steps">
+          <li>
+            {t("guest.passcode.step.1")}
+            <TerminalButton kind="PASSCODE" />
+          </li>
+          <li>
+            {roomCode
+              ? t("guest.passcode.step.entrance", { room: roomCode })
+              : t("guest.passcode.step.entranceNoRoom")}
+          </li>
+          <li>{t("guest.passcode.step.room")}</li>
+          <li>{t("guest.done.arrival.3")}</li>
+        </ol>
+      ) : null}
       <p className="muted small">{t("guest.passcode.keep")}</p>
     </div>
   );
 }
 
-function OtpPanel({ p, roomCode, timeZone, onSetup }: { p: Passcode | null; roomCode: string | undefined; timeZone: string; onSetup: () => void }) {
+function OtpPanel({
+  p,
+  roomCode,
+  timeZone,
+  onSetup,
+  steps = true,
+}: {
+  p: Passcode | null;
+  roomCode: string | undefined;
+  timeZone: string;
+  onSetup: () => void;
+  steps?: boolean;
+}) {
   const { t, tag } = useI18n();
   if (!p) return <p className="muted">{t("common.loading")}</p>;
   if (p.otp?.needsReenroll)
@@ -237,38 +340,74 @@ function OtpPanel({ p, roomCode, timeZone, onSetup }: { p: Passcode | null; room
   return (
     <div className="passcode" data-testid="otp-enrolled">
       <h4>{t("guest.otp.done")}</h4>
-      {p.validUntil ? <p className="muted">{t("guest.otp.until", { until: formatTimestamp(p.validUntil, tag, timeZone) })}</p> : null}
-      <ol className="steps">
-        <li>
-          {t("guest.passcode.step.1")}
-          <TerminalButton kind="PASSCODE" />
-        </li>
-        <li>{roomCode ? t("guest.otp.step.entrance", { room: roomCode }) : t("guest.otp.step.entranceNoRoom")}</li>
-        <li>{t("guest.otp.step.room")}</li>
-        <li>{t("guest.done.arrival.3")}</li>
-      </ol>
+      {p.validUntil ? (
+        <p className="muted">
+          {t("guest.otp.until", {
+            until: formatTimestamp(p.validUntil, tag, timeZone),
+          })}
+        </p>
+      ) : null}
+      {steps ? (
+        <ol className="steps">
+          <li>
+            {t("guest.passcode.step.1")}
+            <TerminalButton kind="PASSCODE" />
+          </li>
+          <li>
+            {roomCode
+              ? t("guest.otp.step.entrance", { room: roomCode })
+              : t("guest.otp.step.entranceNoRoom")}
+          </li>
+          <li>{t("guest.otp.step.room")}</li>
+          <li>{t("guest.done.arrival.3")}</li>
+        </ol>
+      ) : null}
       <p className="muted small">{t("guest.otp.lost")}</p>
     </div>
   );
 }
 
 /** 终端按钮上的字（终端平时显示日文，60 秒没人碰就变回日文）：网页上一律画日文原样，不翻译（T20 12/23 16:15） */
-export const TERMINAL_LABEL = { FACE: "顔で解錠", PASSCODE: "パスコード" } as const;
+export const TERMINAL_LABEL = {
+  FACE: "顔で解錠",
+  PASSCODE: "パスコード",
+  CHECKIN: "チェックイン",
+  DOOR: "ドアを開ける",
+} as const;
+/** 页面不是日文时，终端按钮下面写的意思（终端字 T20 民宿_チェックイン_v0.1 端末/字.json ci.btn、ci.door） */
+const TERMINAL_MEANING = {
+  FACE: "guest.door.FACE",
+  PASSCODE: "guest.door.PASSCODE",
+  CHECKIN: "guest.checkin.btn",
+  DOOR: "guest.checkin.door",
+} as const;
 
 /**
  * 终端上的按钮长什么样（只是图示，不能点）：字是终端上的日文原样；页面不是日文时，下面写意思和「右上角地球换语言」。
  */
-export function TerminalButton({ kind }: { kind: keyof typeof TERMINAL_LABEL }) {
+export function TerminalButton({
+  kind,
+}: {
+  kind: keyof typeof TERMINAL_LABEL;
+}) {
   const { t, lang } = useI18n();
   const jp = TERMINAL_LABEL[kind];
   return (
     <>
-      <span className={kind === "PASSCODE" ? "terminal-button dark" : "terminal-button"} role="img" aria-label={jp} lang="ja">
+      <span
+        className={
+          kind === "PASSCODE" ? "terminal-button dark" : "terminal-button"
+        }
+        role="img"
+        aria-label={jp}
+        lang="ja"
+      >
         {jp}
       </span>
       {lang === "ja" ? null : (
         <span className="terminal-note small">
-          {t("guest.terminal.meaning", { meaning: t(kind === "FACE" ? "guest.door.FACE" : "guest.door.PASSCODE") })} {t("guest.terminal.language")}
+          {t("guest.terminal.meaning", { meaning: t(TERMINAL_MEANING[kind]) })}{" "}
+          {t("guest.terminal.language")}
         </span>
       )}
     </>
@@ -276,7 +415,13 @@ export function TerminalButton({ kind }: { kind: keyof typeof TERMINAL_LABEL }) 
 }
 
 /** 把文案里的占位记号换成各自不换行的一段（「12月25日(金) 10:00」不断在中间） */
-function NoWrapParts({ text, parts }: { text: string; parts: Record<string, string> }) {
+function NoWrapParts({
+  text,
+  parts,
+}: {
+  text: string;
+  parts: Record<string, string>;
+}) {
   const keys = Object.keys(parts);
   const pieces = text.split(new RegExp(`(${keys.join("|")})`));
   return (

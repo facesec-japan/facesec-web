@@ -16,12 +16,12 @@ export function guestRole(t: (k: MessageKey, p?: Record<string, unknown>) => str
 }
 
 /** 送同意或撤回；一个失败就停，回错误码 */
-async function putConsents(client: ApiClient, ids: readonly string[], consent: boolean): Promise<{ code: string; status: number } | null> {
+async function putConsents(client: ApiClient, ids: readonly string[], consent: boolean, version: string = FACE_CONSENT_VERSION): Promise<{ code: string; status: number } | null> {
   for (const id of ids) {
     const r = await run<Guest>(
       client.PUT("/public/guest/guests/{guestId}/face-consent", {
         params: { path: { guestId: id } },
-        body: consent ? { consent: true, version: FACE_CONSENT_VERSION } : { consent: false },
+        body: consent ? { consent: true, version } : { consent: false },
       }),
     );
     if (!r.ok) return { code: r.code, status: r.status };
@@ -54,6 +54,7 @@ export function FaceConsentStep({
   groupNote,
   single,
   othersAgreed = true,
+  version = FACE_CONSENT_VERSION,
   onFace,
   onPasscode,
   onTokenInvalid,
@@ -71,13 +72,20 @@ export function FaceConsentStep({
   single?: boolean;
   /** 不在这一屏的人（别的手机登记的）都同意过了：本人同意以后才改回刷脸 */
   othersAgreed?: boolean;
+  /** 这笔预约要的版本（契约 1.98.0 faceConsentVersion）。"1.1"＝「顔でチェックイン・解錠」的字（同意书 1.3.2 页面版那张表） */
+  version?: string;
   onFace: () => void;
   onPasscode: () => void;
   onTokenInvalid: () => void;
 }) {
   const { t, tag } = useI18n();
+  // 1.1（「1人」「全員」的物件）：这几句换成「顔でチェックイン・解錠」（同意书 1.3.2 页面版那张表）；别的字不变
+  const fc = (key: "title" | "where.room" | "where.noRoom" | "who" | "statement" | "forOthers.body" | "mixed.body" | "needCheck" | "submit" | "group.body") =>
+    (version === FACE_CONSENT_VERSION ? `guest.faceConsent.${key}` : `guest.faceConsent.ci.${key}`) as MessageKey;
   // 已经同意过的先勾上；没同意过的默认不勾（T20）
-  const [checked, setChecked] = useState<ReadonlySet<string>>(() => new Set(guests.filter(hasFaceConsent).map((g) => g.id)));
+  // 这一版算同意过的（要 1.1 时只同意过 1.0 的人要重新勾、重新送；T11-M 0409 04:46）
+  const covered = (g: Guest) => hasFaceConsent(g) && (version === FACE_CONSENT_VERSION || g.faceConsent!.version === version);
+  const [checked, setChecked] = useState<ReadonlySet<string>>(() => new Set(guests.filter(covered).map((g) => g.id)));
   const [busy, setBusy] = useState(false);
   // 送的时候按下去的那个钮写「送信中…」（别的页都这样，这页原来只变淡；ISSUE-0725 T20 12/25）
   const [sending, setSending] = useState<"agree" | "passcode" | null>(null);
@@ -111,8 +119,8 @@ export function FaceConsentStep({
     setBusy(true);
     setSending("agree");
     setError(null);
-    const ids = guests.filter((g) => !hasFaceConsent(g)).map((g) => g.id);
-    const e = (await putConsents(client, ids, true)) ?? (method === "FACE" || !othersAgreed ? null : await putMethod(client, "FACE"));
+    const ids = guests.filter((g) => !covered(g)).map((g) => g.id);
+    const e = (await putConsents(client, ids, true, version)) ?? (method === "FACE" || !othersAgreed ? null : await putMethod(client, "FACE"));
     setBusy(false);
     setSending(null);
     if (e) return fail(e);
@@ -132,7 +140,7 @@ export function FaceConsentStep({
 
   return (
     <section className="card face-consent" data-testid="face-consent">
-      <h1 className="screen-title">{t("guest.faceConsent.title")}</h1>
+      <h1 className="screen-title">{t(fc("title"))}</h1>
       <p>{t("guest.faceConsent.lead")}</p>
       <dl className="consent-summary">
         <div>
@@ -141,7 +149,7 @@ export function FaceConsentStep({
         </div>
         <div>
           <dt>{t("guest.faceConsent.where.label")}</dt>
-          <dd>{roomCode ? t("guest.faceConsent.where.room", { property: propertyName, room: roomCode }) : t("guest.faceConsent.where.noRoom", { property: propertyName })}</dd>
+          <dd>{roomCode ? t(fc("where.room"), { property: propertyName, room: roomCode }) : t(fc("where.noRoom"), { property: propertyName })}</dd>
         </div>
         <div>
           <dt>{t("guest.faceConsent.when.label")}</dt>
@@ -153,8 +161,8 @@ export function FaceConsentStep({
         </div>
       </dl>
       <fieldset className="face-consent-who">
-        <legend>{t("guest.faceConsent.who")}</legend>
-        <p className="statement">{t("guest.faceConsent.statement")}</p>
+        <legend>{t(fc("who"))}</legend>
+        <p className="statement">{t(fc("statement"))}</p>
         <ul className="face-consent-list">
           {guests.map((g, i) => (
             <li key={g.id}>
@@ -175,15 +183,15 @@ export function FaceConsentStep({
       {mixed ? (
         <div className="notice notice-warn" role="status" data-testid="face-consent-mixed">
           <strong>{t("guest.faceConsent.mixed.title")}</strong>
-          <p>{t("guest.faceConsent.mixed.body", { names: joinNames(missing, tag) })}</p>
+          <p>{t(fc("mixed.body"), { names: joinNames(missing, tag) })}</p>
         </div>
       ) : guests.length > 1 ? (
         <InfoNotice>
-          <strong>{t("guest.faceConsent.forOthers.title")}</strong> {t("guest.faceConsent.forOthers.body")}
+          <strong>{t("guest.faceConsent.forOthers.title")}</strong> {t(fc("forOthers.body"))}
         </InfoNotice>
       ) : groupNote ? (
         <InfoNotice>
-          <strong>{t("guest.faceConsent.group.title")}</strong> {t("guest.faceConsent.group.body")}
+          <strong>{t("guest.faceConsent.group.title")}</strong> {t(fc("group.body"))}
         </InfoNotice>
       ) : null}
       {error ? (
@@ -196,11 +204,11 @@ export function FaceConsentStep({
           {/* 没勾就按：提示放在钮上面、看得见（T20 第四次随手 4） */}
           {needCheck ? (
             <p className="need-check" role="alert">
-              {t("guest.faceConsent.needCheck")}
+              {t(fc("needCheck"))}
             </p>
           ) : null}
           <button type="button" className="primary" disabled={busy} onClick={() => void agree()}>
-            {sending === "agree" ? t("common.sending") : t("guest.faceConsent.submit")}
+            {sending === "agree" ? t("common.sending") : t(fc("submit"))}
           </button>
         </>
       )}
