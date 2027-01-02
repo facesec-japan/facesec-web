@@ -441,6 +441,7 @@
   "guest.doorTime.sending.title": "正在发给终端",
   "guest.doorTime.sending.body": "送到以后就能开门，要 1 分钟左右。",
   "guest.doorTime.sending.late": "比平时慢。一直没有变化的话，请联系运营者。",
+  "guest.doorTime.sending.lateFar": "比平时慢。",
   "guest.doorTime.offline.body": "终端没有连上。请联系运营方。",
   "guest.doorTime.hidden.body": "密码暂时还不能在这个页面显示，请联系运营者。",
   "guest.status.started": "登记到一半",

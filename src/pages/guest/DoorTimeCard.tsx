@@ -64,6 +64,7 @@ export const DOOR_TIME_POLL_MS = 60_000;
  * 16:25 蓝到 16:31 以后；T10 1/2 16:43「要不要有个尽头」）。只数这一页开着的时候，平台不给「从几点开始送」
  */
 export const SENDING_LATE_MS = 5 * 60_000;
+const DAY_MS = 24 * 3_600_000;
 
 /**
  * G9b（T20 民宿_老板1227下午三件 B3，画板 3f）：完成页「N名とも登録済み」下面，门从几点能开。
@@ -95,6 +96,9 @@ export function DoorTimeCard({
   if (sendingNow && sendingSince === null) setSendingSince(now);
   if (!sendingNow && sendingSince !== null) setSendingSince(null);
   const sendingLate = sendingNow && sendingSince !== null && now - sendingSince >= SENDING_LATE_MS;
+  // 离入住还有一天以上（房东早早按了「今から」）：只说慢，不叫他打电话（T20 1517 1/2 17:22 ③）
+  const startMs = reservation.startAt ? Date.parse(reservation.startAt) : NaN;
+  const lateCall = sendingLate && !(startMs - now > DAY_MS);
   const deliveryPoll = !before && state && (delivery === "SENDING" || delivery === "OFFLINE") ? DOOR_DELIVERY_POLL_MS[delivery] : 0;
 
   // 到了时刻自己变：每 30 秒看一次钟
@@ -168,8 +172,8 @@ export function DoorTimeCard({
         <div>
           <strong>{t(sending ? "guest.doorTime.sending.title" : "guest.doorTime.blocked.title")}</strong>
           <p>{t(`guest.doorTime.${blocked}.body` as MessageKey)}</p>
-          {sending && sendingLate ? <p data-testid="door-time-late">{t("guest.doorTime.sending.late")}</p> : null}
-          {(blocked === "hidden" || (sending && sendingLate)) && phone ? (
+          {sending && sendingLate ? <p data-testid="door-time-late">{t(lateCall ? "guest.doorTime.sending.late" : "guest.doorTime.sending.lateFar")}</p> : null}
+          {(blocked === "hidden" || (sending && lateCall)) && phone ? (
             <a className="button-like secondary door-time-call" href={`tel:${phone.replace(/[^0-9+]/g, "")}`}>
               {t("guest.doorTime.call")}
             </a>

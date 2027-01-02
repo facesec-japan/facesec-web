@@ -606,6 +606,15 @@ test.describe("住客页的分支（ja）", () => {
     await expect(card.getByTestId("door-time-late")).toHaveText(d["guest.doorTime.sending.late"]!);
     await expect(card.getByRole("link", { name: d["guest.doorTime.call"] })).toHaveAttribute("href", /^tel:/);
     await shot(page, "ja-9b-door-time-sending-late");
+    // 离入住还有一天以上（房东早早按了「今から」）：只说慢，不出电话（T20 1517 1/2 17:22 ③）
+    await request.post(`${MOCK}/__door-time`, { data: { phoneLast4: "1234", startAt: at(2 * 24 * H), doorOpensAt: at(-H) } });
+    await page.reload();
+    await expect(card).toHaveAttribute("data-state", "blocked-sending");
+    await page.clock.fastForward(5 * 60_000 + 31_000);
+    await expect(card.getByTestId("door-time-late")).toHaveText(d["guest.doorTime.sending.lateFar"]!);
+    await expect(card.getByRole("link", { name: d["guest.doorTime.call"] })).toHaveCount(0);
+    await request.post(`${MOCK}/__door-time`, { data: { phoneLast4: "1234", startAt: at(-H), doorOpensAt: at(-2 * H) } });
+    await page.reload();
     await request.post(`${MOCK}/__door-time`, { data: { phoneLast4: "1234", passcodeIssued: null } });
     await page.clock.fastForward(21_000);
     await expect(card).toHaveAttribute("data-state", "open");
