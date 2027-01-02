@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useI18n, type MessageKey } from "../../i18n";
 import { formatDateTime } from "../../lib/dates";
 import type { Schemas } from "../../lib/api";
+import { checkinModeOf } from "./CheckinGuide";
 
 export type DoorTime = { kind: "before"; at: string } | { kind: "early" } | { kind: "open"; until: string } | null;
 
@@ -28,20 +29,24 @@ export function doorTimeOf(r: Pick<Schemas["GuestReservation"], "doorOpensAt" | 
  * 时刻到了（或房东按了）也开不了的（T20 1517 12/27 18:23、18:24）：
  * noFace＝刷脸可是没人同意；noOtp＝认证 App 没设好（住客自己要做的，先说）；
  * offline＝门口机断着（契约 1.83.0 `doorDelivery` OFFLINE，红）；
- * sending＝密码还没送到终端，或开门时段还在送（1.83.0 SENDING，蓝）。还没到时刻的那张不管这些
+ * sending＝密码还没送到终端，或开门时段还在送（1.83.0 SENDING，蓝）；
+ * hidden＝选了密码，可是平台还不给住客页看码（`GUEST_PASSCODE_DISPLAY` 关着，displayEnabled=false；#5 C7 T33 1/2 16:24）：
+ * 不能写绿的「開けられます」，橙＋运营者电话。还没到时刻的那张不管这些
  */
-export type DoorBlock = "noFace" | "sending" | "noOtp" | "offline" | null;
+export type DoorBlock = "noFace" | "sending" | "noOtp" | "offline" | "hidden" | null;
 export type DoorDelivery = Schemas["GuestReservation"]["doorDelivery"];
 
 export function doorBlockOf(
   method: "FACE" | "PASSCODE" | "OTP",
   faceConsented: number,
-  door: { issued: boolean; otp?: { enrolled?: boolean } | null } | null,
+  door: { issued: boolean; displayEnabled?: boolean; otp?: { enrolled?: boolean } | null } | null,
   delivery?: DoorDelivery,
 ): DoorBlock {
   if (method === "FACE" && faceConsented === 0) return "noFace";
   // 码的状态还没取到：认证 App、密码这两样先不挡
   if (method === "OTP" && door && !door.otp?.enrolled) return "noOtp";
+  // 开关关着：码在平台上也看不到，门口机断着不断着都一样开不了，先说这个
+  if (method === "PASSCODE" && door && door.displayEnabled === false) return "hidden";
   // 平台没给（旧版）、null（不用送）、SENT：照以前
   if (delivery?.state === "OFFLINE") return "offline";
   if (method === "PASSCODE" && door && !door.issued) return "sending";
@@ -54,6 +59,13 @@ export const DOOR_DELIVERY_POLL_MS = { SENDING: 20_000, OFFLINE: 60_000 } as con
 
 /** 房东按了以后，住客这一页一分钟内自己变（T20 1517 B3）：还没到时刻时每分钟悄悄取一次预约 */
 export const DOOR_TIME_POLL_MS = 60_000;
+
+/**
+ * 蓝的「送着」一般一分钟内到；这一页上连着蓝了这么久，就加一句、给运营者电话（hub #5 C8：A 撤回后码一直没发，
+ * 16:25 蓝到 16:31 以后；T10 1/2 16:43「要不要有个尽头」）。只数这一页开着的时候，平台不给「从几点开始送」
+ */
+export const SENDING_LATE_MS = 5 * 60_000;
+const DAY_MS = 24 * 3_600_000;
 
 /**
  * G9b（T20 民宿_老板1227下午三件 B3，画板 3f）：完成页「N名とも登録済み」下面，门从几点能开。
@@ -79,6 +91,15 @@ export function DoorTimeCard({
   const state = doorTimeOf(reservation, now);
   const before = state?.kind === "before";
   const delivery = reservation.doorDelivery?.state;
+  // 蓝了多久：进蓝那一刻记下，离开就清（渲染里改自己的 state，React 认的写法，不用 effect）
+  const sendingNow = blocked === "sending" && !!state && !before;
+  const [sendingSince, setSendingSince] = useState<number | null>(null);
+  if (sendingNow && sendingSince === null) setSendingSince(now);
+  if (!sendingNow && sendingSince !== null) setSendingSince(null);
+  const sendingLate = sendingNow && sendingSince !== null && now - sendingSince >= SENDING_LATE_MS;
+  // 离入住还有一天以上（房东早早按了「今から」）：只说慢，不叫他打电话（T20 1517 1/2 17:22 ③）
+  const startMs = reservation.startAt ? Date.parse(reservation.startAt) : NaN;
+  const lateCall = sendingLate && !(startMs - now > DAY_MS);
   const deliveryPoll = !before && state && (delivery === "SENDING" || delivery === "OFFLINE") ? DOOR_DELIVERY_POLL_MS[delivery] : 0;
 
   // 到了时刻自己变：每 30 秒看一次钟
@@ -111,7 +132,12 @@ export function DoorTimeCard({
           <path d="M12 7v5l3 2" />
         </svg>
         <div>
-          <strong>{t("guest.doorTime.before.title", { at: formatDateTime(state.at, tag, timeZone) })}</strong>
+          <strong>
+            {/* チェックイン的物件：「チェックインは、…からできます」（T20 0409 1/2 14:13 ④） */}
+            {t(checkinModeOf(reservation) === "OFF" ? "guest.doorTime.before.title" : "guest.doorTime.before.titleCheckin", {
+              at: formatDateTime(state.at, tag, timeZone),
+            })}
+          </strong>
           <p>{t("guest.doorTime.before.body")}</p>
           {phone ? (
             <a className="button-like secondary door-time-call" href={`tel:${phone.replace(/[^0-9+]/g, "")}`}>
@@ -142,7 +168,7 @@ export function DoorTimeCard({
     );
   }
   if (blocked) {
-    // ② 送着：蓝；①③ 还没法开：橙
+    // ② 送着：蓝；①③、密码不给看：橙（不给看的要打电话）
     const sending = blocked === "sending";
     return (
       <div className={`door-time ${sending ? "info" : "warn"}`} data-testid="door-time" data-state={`blocked-${blocked}`} role="status">
@@ -152,6 +178,12 @@ export function DoorTimeCard({
         <div>
           <strong>{t(sending ? "guest.doorTime.sending.title" : "guest.doorTime.blocked.title")}</strong>
           <p>{t(`guest.doorTime.${blocked}.body` as MessageKey)}</p>
+          {sending && sendingLate ? <p data-testid="door-time-late">{t(lateCall ? "guest.doorTime.sending.late" : "guest.doorTime.sending.lateFar")}</p> : null}
+          {(blocked === "hidden" || (sending && lateCall)) && phone ? (
+            <a className="button-like secondary door-time-call" href={`tel:${phone.replace(/[^0-9+]/g, "")}`}>
+              {t("guest.doorTime.call")}
+            </a>
+          ) : null}
         </div>
       </div>
     );

@@ -66,17 +66,24 @@ export function CheckinGuide({
                 </span>
               ) : null}
             </li>
-            <li>{t("guest.checkin.step.name")}</li>
+            {/* 选名字只有「全員」＋密码才有：「1人」的名单不带名字（#1026 checkinLabel 只给 EACH＋密码，T20 14:13 小的） */}
+            {mode === "EACH" ? <li>{t("guest.checkin.step.name")}</li> : null}
           </>
         ) : (
           <li>{t("guest.checkin.step.face")}</li>
         )}
         <li>
           {t("guest.checkin.step.done")}
-          <TerminalButton kind="DOOR" />
+          <TerminalButton kind="DOOR" languageNote={false} />
         </li>
       </ol>
-      <p className="small">{mode === "EACH" ? t("guest.checkin.note.each") : t("guest.checkin.note.one")}</p>
+      <p className="small">
+        {mode === "ONE"
+          ? t("guest.checkin.note.one")
+          : (reservation.guestCount ?? reservation.guests.length) <= 1
+            ? t("guest.checkin.note.eachSolo") // 只有一位：不说「お一人ずつ」（T20 14:13 ⑤）
+            : t("guest.checkin.note.each")}
+      </p>
       {mode === "EACH" && !compact && guests.length > 0 ? (
         <>
           <h3 className="sub-title small-title">{t("guest.checkin.list.title")}</h3>

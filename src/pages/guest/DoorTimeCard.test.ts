@@ -66,3 +66,21 @@ describe("doorBlockOf＋门口机送到没有（契约 1.83.0 doorDelivery，T20
     expect(doorBlockOf("PASSCODE", 0, { issued: false }, sent)).toBe("sending");
   });
 });
+
+describe("doorBlockOf＋密码不给看（GUEST_PASSCODE_DISPLAY 关着，#5 C7 1/2）", () => {
+  const offline = { state: "OFFLINE" as const };
+  it("选密码、displayEnabled=false：hidden（不写绿的「開けられます」）", () => {
+    expect(doorBlockOf("PASSCODE", 0, { issued: true, displayEnabled: false })).toBe("hidden");
+    expect(doorBlockOf("PASSCODE", 0, { issued: false, displayEnabled: false })).toBe("hidden");
+    // 看不到码，断不断网都开不了：先说这个
+    expect(doorBlockOf("PASSCODE", 0, { issued: true, displayEnabled: false }, offline)).toBe("hidden");
+  });
+  it("displayEnabled=true 或旧平台没给：照以前", () => {
+    expect(doorBlockOf("PASSCODE", 0, { issued: true, displayEnabled: true })).toBeNull();
+    expect(doorBlockOf("PASSCODE", 0, { issued: true })).toBeNull();
+  });
+  it("刷脸、认证 App 不看这个开关", () => {
+    expect(doorBlockOf("FACE", 1, { issued: true, displayEnabled: false })).toBeNull();
+    expect(doorBlockOf("OTP", 0, { issued: true, displayEnabled: false, otp: { enrolled: true } })).toBeNull();
+  });
+});

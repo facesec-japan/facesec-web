@@ -1079,6 +1079,14 @@ button.link {
   background: #1f2a44;
 }
 
+/* 终端上「チェックイン」是白底深框，只有「ドアを開ける」是蓝的（T20 0409 1/2 14:13 ①） */
+.terminal-button.outline {
+  background: #fff;
+  color: #1f2a44;
+  border: 2px solid #1f2a44;
+  padding: 4px 12px;
+}
+
 .steps li .terminal-button {
   display: table;
 }
@@ -1892,4 +1900,9 @@ h2.title {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-weight: 700;
   letter-spacing: 0.08em;
+}
+
+/* 刷脸同意的钮：「、」后面那半段是一块，放得下就整段一行（FaceConsentStep BreakAfterComma）；太长照样折 */
+.keep-together {
+  display: inline-block;
 }
