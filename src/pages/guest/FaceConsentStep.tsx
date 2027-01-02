@@ -2,7 +2,7 @@ import { useState } from "react";
 import { InfoNotice } from "../../components/Notice";
 import { useI18n, type MessageKey } from "../../i18n";
 import { run, type ApiClient, type Schemas } from "../../lib/api";
-import { consentedGuests, FACE_CONSENT_VERSION, hasFaceConsent, joinNames } from "./faceConsent";
+import { consentedGuests, FACE_CONSENT_VERSION, hasFaceConsent, joinNames, KNOWN_FACE_VERSIONS } from "./faceConsent";
 import type { Passcode } from "./guestOtp";
 import { TOKEN_INVALID_CODES } from "./session";
 
@@ -137,6 +137,19 @@ export function FaceConsentStep({
     if (e) return fail(e);
     onPasscode();
   }
+
+  // 平台要的版本这边没有字：不出同意、不送（送的版本要和画面上的字是同一份；T11-M 0409 13:05）。改密码照样能走
+  if (!KNOWN_FACE_VERSIONS.includes(version))
+    return (
+      <section className="card face-consent" data-testid="face-consent-unknown">
+        <p className="notice" role="alert">
+          {t("guest.setup.consent.missing")}
+        </p>
+        <button type="button" className="secondary" disabled={busy} onClick={() => void passcode()}>
+          {t("guest.faceConsent.passcodeOne")}
+        </button>
+      </section>
+    );
 
   return (
     <section className="card face-consent" data-testid="face-consent">

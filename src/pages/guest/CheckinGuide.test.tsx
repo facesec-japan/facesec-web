@@ -79,4 +79,8 @@ describe("刷脸同意的版本（契约 1.98.0 faceConsentVersion）", () => {
     expect(outdatedFaceConsent(guest({}), "1.1")).toBe(false);
     expect(outdatedFaceConsent(v("1.0"), "1.0")).toBe(false);
   });
+  it("别的手机登记的人（没有 fields）不算：不能替他重新同意（T11-M 13:05）", () => {
+    const other = guest({ fields: undefined, faceConsent: { version: "1.0", at: "2027-01-01T00:00:00Z", withdrawnAt: null } });
+    expect(outdatedFaceConsent(other, "1.1")).toBe(false);
+  });
 });

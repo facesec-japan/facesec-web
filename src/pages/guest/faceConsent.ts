@@ -8,6 +8,9 @@ type Guest = Schemas["Guest"];
  */
 export const FACE_CONSENT_VERSION = "1.0";
 
+/** 这边有字的版本（1.0＝「顔で解錠」，1.1＝「顔でチェックイン・解錠」）。平台要别的版本时不送：送的版本要和画面上的字是同一份（T11-M 0409 13:05） */
+export const KNOWN_FACE_VERSIONS: readonly string[] = ["1.0", "1.1"];
+
 /** 这笔预约要的刷脸同意版本（契约 1.98.0 faceConsentVersion：OFF＝1.0；ONE、EACH＝1.1「顔でチェックイン」）。旧服务端不带＝1.0 */
 export function requiredFaceVersion(r: { faceConsentVersion?: string | null }): string {
   return r.faceConsentVersion || FACE_CONSENT_VERSION;
@@ -18,7 +21,8 @@ export function requiredFaceVersion(r: { faceConsentVersion?: string | null }): 
  * 完成页出一行请他再同意，或者改成密码。
  */
 export function outdatedFaceConsent(g: Guest, required: string): boolean {
-  return hasFaceConsent(g) && required !== FACE_CONSENT_VERSION && g.faceConsent!.version !== required;
+  // 只问这台手机登记的人（别的手机登记的没有名字，送了平台也不收；T11-M 13:05）
+  return registeredHere(g) && hasFaceConsent(g) && required !== FACE_CONSENT_VERSION && g.faceConsent!.version !== required;
 }
 
 /** 同意过、没撤回 */
