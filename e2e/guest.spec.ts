@@ -599,6 +599,13 @@ test.describe("住客页的分支（ja）", () => {
     await expect(card).toHaveAttribute("data-state", "blocked-sending");
     await expect(card).toContainText(d["guest.doorTime.sending.title"]!);
     await shot(page, "ja-9b-door-time-sending");
+    await expect(card.getByTestId("door-time-late")).toHaveCount(0);
+    // 蓝了 5 分钟还没到（码一直没发，hub #5 C8）：加一句＋运营者电话
+    await page.clock.fastForward(5 * 60_000 + 31_000);
+    await expect(card).toHaveAttribute("data-state", "blocked-sending");
+    await expect(card.getByTestId("door-time-late")).toHaveText(d["guest.doorTime.sending.late"]!);
+    await expect(card.getByRole("link", { name: d["guest.doorTime.call"] })).toHaveAttribute("href", /^tel:/);
+    await shot(page, "ja-9b-door-time-sending-late");
     await request.post(`${MOCK}/__door-time`, { data: { phoneLast4: "1234", passcodeIssued: null } });
     await page.clock.fastForward(21_000);
     await expect(card).toHaveAttribute("data-state", "open");

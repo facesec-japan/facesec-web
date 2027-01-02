@@ -60,6 +60,12 @@ export const DOOR_DELIVERY_POLL_MS = { SENDING: 20_000, OFFLINE: 60_000 } as con
 export const DOOR_TIME_POLL_MS = 60_000;
 
 /**
+ * 蓝的「送着」一般一分钟内到；这一页上连着蓝了这么久，就加一句、给运营者电话（hub #5 C8：A 撤回后码一直没发，
+ * 16:25 蓝到 16:31 以后；T10 1/2 16:43「要不要有个尽头」）。只数这一页开着的时候，平台不给「从几点开始送」
+ */
+export const SENDING_LATE_MS = 5 * 60_000;
+
+/**
  * G9b（T20 民宿_老板1227下午三件 B3，画板 3f）：完成页「N名とも登録済み」下面，门从几点能开。
  * 还没到：时刻＋「早く着きそうなときは…」＋打电话；房东按了：绿底「今からドアを開けられます」；到了：绿底「ドアを開けられます」到退房。
  */
@@ -83,6 +89,12 @@ export function DoorTimeCard({
   const state = doorTimeOf(reservation, now);
   const before = state?.kind === "before";
   const delivery = reservation.doorDelivery?.state;
+  // 蓝了多久：进蓝那一刻记下，离开就清（渲染里改自己的 state，React 认的写法，不用 effect）
+  const sendingNow = blocked === "sending" && !!state && !before;
+  const [sendingSince, setSendingSince] = useState<number | null>(null);
+  if (sendingNow && sendingSince === null) setSendingSince(now);
+  if (!sendingNow && sendingSince !== null) setSendingSince(null);
+  const sendingLate = sendingNow && sendingSince !== null && now - sendingSince >= SENDING_LATE_MS;
   const deliveryPoll = !before && state && (delivery === "SENDING" || delivery === "OFFLINE") ? DOOR_DELIVERY_POLL_MS[delivery] : 0;
 
   // 到了时刻自己变：每 30 秒看一次钟
@@ -156,7 +168,8 @@ export function DoorTimeCard({
         <div>
           <strong>{t(sending ? "guest.doorTime.sending.title" : "guest.doorTime.blocked.title")}</strong>
           <p>{t(`guest.doorTime.${blocked}.body` as MessageKey)}</p>
-          {blocked === "hidden" && phone ? (
+          {sending && sendingLate ? <p data-testid="door-time-late">{t("guest.doorTime.sending.late")}</p> : null}
+          {(blocked === "hidden" || (sending && sendingLate)) && phone ? (
             <a className="button-like secondary door-time-call" href={`tel:${phone.replace(/[^0-9+]/g, "")}`}>
               {t("guest.doorTime.call")}
             </a>

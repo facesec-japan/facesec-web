@@ -440,6 +440,7 @@
   "guest.doorTime.noOtp.body": "The authenticator app isn't set up. Set it up below, or choose another way.",
   "guest.doorTime.sending.title": "Sending to the terminal",
   "guest.doorTime.sending.body": "You can open the door once it arrives. This takes about a minute.",
+  "guest.doorTime.sending.late": "This is taking longer than usual. If nothing changes, please contact the operator.",
   "guest.doorTime.offline.body": "The terminal isn't connected. Please contact the operator.",
   "guest.doorTime.hidden.body": "We can't show your passcode on this page yet. Please contact the operator.",
   "guest.status.started": "In progress",
