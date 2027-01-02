@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useI18n, type MessageKey } from "../../i18n";
-import { formatDateTime } from "../../lib/dates";
+import { addDays, formatDateTime, todayIn } from "../../lib/dates";
 import type { Schemas } from "../../lib/api";
 import { checkinModeOf } from "./CheckinGuide";
 
@@ -31,9 +31,11 @@ export function doorTimeOf(r: Pick<Schemas["GuestReservation"], "doorOpensAt" | 
  * offline＝门口机断着（契约 1.83.0 `doorDelivery` OFFLINE，红）；
  * sending＝密码还没送到终端，或开门时段还在送（1.83.0 SENDING，蓝）；
  * hidden＝选了密码，可是平台还不给住客页看码（`GUEST_PASSCODE_DISPLAY` 关着，displayEnabled=false；#5 C7 T33 1/2 16:24）：
- * 不能写绿的「開けられます」，橙＋运营者电话。还没到时刻的那张不管这些
+ * 不能写绿的「開けられます」，橙＋运营者电话。还没到时刻的那张不管这些；
+ * noDevice＝这笔预约该收的门口机一台都没有（契约 1.101.2 doorDelivery NO_DEVICE，hub 1517 T7 16:11、T3 19:42）：
+ * 什么方式都开不了；这张不等时刻，入住前一天以前灰「準備をしています」，前一天起橙＋运营者电话（T20 1517 17:22 ①）
  */
-export type DoorBlock = "noFace" | "sending" | "noOtp" | "offline" | "hidden" | null;
+export type DoorBlock = "noDevice" | "noFace" | "sending" | "noOtp" | "offline" | "hidden" | null;
 export type DoorDelivery = Schemas["GuestReservation"]["doorDelivery"];
 
 export function doorBlockOf(
@@ -42,6 +44,8 @@ export function doorBlockOf(
   door: { issued: boolean; displayEnabled?: boolean; otp?: { enrolled?: boolean } | null } | null,
   delivery?: DoorDelivery,
 ): DoorBlock {
+  // 没有门口机：同意没同意、码有没有都开不了，先说这个
+  if (delivery?.state === "NO_DEVICE") return "noDevice";
   if (method === "FACE" && faceConsented === 0) return "noFace";
   // 码的状态还没取到：认证 App、密码这两样先不挡
   if (method === "OTP" && door && !door.otp?.enrolled) return "noOtp";
@@ -55,7 +59,7 @@ export function doorBlockOf(
 }
 
 /** 送着、断着时悄悄重取预约：送着一般一分钟内到（20 秒取一次），断着要等人去修（1 分钟一次） */
-export const DOOR_DELIVERY_POLL_MS = { SENDING: 20_000, OFFLINE: 60_000 } as const;
+export const DOOR_DELIVERY_POLL_MS = { SENDING: 20_000, OFFLINE: 60_000, NO_DEVICE: 60_000 } as const;
 
 /** 房东按了以后，住客这一页一分钟内自己变（T20 1517 B3）：还没到时刻时每分钟悄悄取一次预约 */
 export const DOOR_TIME_POLL_MS = 60_000;
@@ -100,7 +104,10 @@ export function DoorTimeCard({
   // 离入住还有一天以上（房东早早按了「今から」）：只说慢，不叫他打电话（T20 1517 1/2 17:22 ③）
   const startMs = reservation.startAt ? Date.parse(reservation.startAt) : NaN;
   const lateCall = sendingLate && !(startMs - now > DAY_MS);
-  const deliveryPoll = !before && state && (delivery === "SENDING" || delivery === "OFFLINE") ? DOOR_DELIVERY_POLL_MS[delivery] : 0;
+  const deliveryPoll =
+    !before && state && (delivery === "SENDING" || delivery === "OFFLINE" || delivery === "NO_DEVICE") ? DOOR_DELIVERY_POLL_MS[delivery] : 0;
+  // 没有门口机：入住日前一天（物件的时区）起才叫他打电话，以前多半是房东正在装（T20 1517 17:22 ①）
+  const noDeviceNear = delivery === "NO_DEVICE" && todayIn(timeZone, new Date(now)) >= addDays(reservation.checkInDate, -1);
 
   // 到了时刻自己变：每 30 秒看一次钟
   useEffect(() => {
@@ -124,6 +131,35 @@ export function DoorTimeCard({
   }, [deliveryPoll, onPoll]);
 
   if (!state) return null;
+  if (delivery === "NO_DEVICE") {
+    return noDeviceNear ? (
+      <div className="door-time warn" data-testid="door-time" data-state="no-device" role="status">
+        <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M12 8v5M12 16.5h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" />
+        </svg>
+        <div>
+          <strong>{t("guest.doorTime.noDevice.title")}</strong>
+          <p>{t("guest.doorTime.noDevice.body")}</p>
+          {phone ? (
+            <a className="button-like secondary door-time-call" href={`tel:${phone.replace(/[^0-9+]/g, "")}`}>
+              {t("guest.doorTime.call")}
+            </a>
+          ) : null}
+        </div>
+      </div>
+    ) : (
+      <div className="door-time" data-testid="door-time" data-state="no-device-prep">
+        <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <circle cx="12" cy="12" r="9" />
+          <path d="M12 7v5l3 2" />
+        </svg>
+        <div>
+          <strong>{t("guest.doorTime.noDevice.prep.title")}</strong>
+          <p>{t("guest.doorTime.noDevice.prep.body")}</p>
+        </div>
+      </div>
+    );
+  }
   if (state.kind === "before") {
     return (
       <div className="door-time" data-testid="door-time" data-state="before">

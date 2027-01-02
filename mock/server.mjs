@@ -382,10 +382,10 @@ async function handle(req, res) {
   }
   // 测试用：改预约人数（房东那边改的；住客页不能改，CR-1247）。count: null＝日历读进来没有人数
   if (p === "/__door-time" && req.method === "POST") {
-    // { phoneLast4, startAt?, endAt?, doorOpensAt?, passcodeIssued?, doorMethod?, doorDelivery?, checkinMode? }：ISO 时刻；doorDelivery＝{ state }；写 null 回到默认
+    // { phoneLast4, startAt?, endAt?, doorOpensAt?, passcodeIssued?, doorMethod?, doorDelivery?, checkinMode?, checkInDate? }：ISO 时刻；doorDelivery＝{ state }；写 null 回到默认
     const b = await readJson(req);
     for (const x of state.reservations)
-      if (x.phoneLast4 === b.phoneLast4) for (const k of ["startAt", "endAt", "doorOpensAt", "passcodeIssued", "doorMethod", "doorDelivery", "checkinMode"]) if (k in b) x[k] = b[k] ?? undefined;
+      if (x.phoneLast4 === b.phoneLast4) for (const k of ["startAt", "endAt", "doorOpensAt", "passcodeIssued", "doorMethod", "doorDelivery", "checkinMode", "checkInDate"]) if (k in b) x[k] = b[k] ?? undefined;
     return send(res, 204);
   }
   if (p === "/__remote-unlock" && req.method === "POST") {

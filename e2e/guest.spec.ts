@@ -635,6 +635,25 @@ test.describe("住客页的分支（ja）", () => {
     await page.clock.fastForward(21_000);
     await expect(card).toHaveAttribute("data-state", "open");
 
+    // 没有门口机（契约 1.101.2 NO_DEVICE，hub 1517）：入住日前一天起橙＋运营方电话，不写绿的
+    await request.post(`${MOCK}/__door-time`, { data: { phoneLast4: "1234", doorDelivery: { state: "NO_DEVICE" } } });
+    await page.reload();
+    await expect(card).toHaveAttribute("data-state", "no-device");
+    await expect(card).toContainText(d["guest.doorTime.noDevice.title"]!);
+    await expect(card.getByRole("link", { name: d["guest.doorTime.call"] })).toHaveAttribute("href", /^tel:/);
+    await shot(page, "ja-9b-door-time-no-device");
+    // 离入住日还有几天：灰「準備をしています」，不叫他打电话（房东多半正在装）
+    const inDays = (n: number) => new Date(Date.now() + n * 24 * H).toISOString().slice(0, 10);
+    await request.post(`${MOCK}/__door-time`, { data: { phoneLast4: "1234", checkInDate: inDays(3), startAt: at(3 * 24 * H), doorOpensAt: at(3 * 24 * H) } });
+    await page.reload();
+    await expect(card).toHaveAttribute("data-state", "no-device-prep");
+    await expect(card).toContainText(d["guest.doorTime.noDevice.prep.title"]!);
+    await expect(card.getByRole("link", { name: d["guest.doorTime.call"] })).toHaveCount(0);
+    await shot(page, "ja-9b-door-time-no-device-prep");
+    await request.post(`${MOCK}/__door-time`, { data: { phoneLast4: "1234", checkInDate: inDays(0), startAt: at(-H), doorOpensAt: at(-2 * H), doorDelivery: { state: "SENT" } } });
+    await page.reload();
+    await expect(card).toHaveAttribute("data-state", "open");
+
     // 选了密码、部署开关 GUEST_PASSCODE_DISPLAY 关着（#5 C7 1/2）：橙「まだドアを開けられません」＋运营方电话，不写绿的
     await request.post(`${MOCK}/__passcode-display`, { data: { enabled: false } });
     await page.reload();
