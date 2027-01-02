@@ -618,6 +618,16 @@ test.describe("住客页的分支（ja）", () => {
     await request.post(`${MOCK}/__door-time`, { data: { phoneLast4: "1234", doorDelivery: { state: "SENT" } } });
     await page.clock.fastForward(21_000);
     await expect(card).toHaveAttribute("data-state", "open");
+
+    // 选了密码、部署开关 GUEST_PASSCODE_DISPLAY 关着（#5 C7 1/2）：橙「まだドアを開けられません」＋运营方电话，不写绿的
+    await request.post(`${MOCK}/__passcode-display`, { data: { enabled: false } });
+    await page.reload();
+    await expect(card).toHaveAttribute("data-state", "blocked-hidden");
+    await expect(card).toContainText(d["guest.doorTime.blocked.title"]!);
+    await expect(card).toContainText(d["guest.doorTime.hidden.body"]!);
+    await expect(card.getByRole("link", { name: d["guest.doorTime.call"] })).toHaveAttribute("href", /^tel:/);
+    await shot(page, "ja-9b-door-time-hidden");
+    await request.post(`${MOCK}/__passcode-display`, { data: { enabled: true } });
   });
 
   test("拍脸分两屏（ISSUE-1521 A2）：说明、黄框、90 天在第一屏；按了「撮影を始める」整屏只剩「‹」、一行字、相机框，矮屏也不用滑；‹ 回第一屏", async ({ page }) => {
@@ -714,7 +724,7 @@ test.describe("住客页的分支（ja）", () => {
     await shot(page, "ja-9-remote-unlock");
   });
 
-  test("开门方式：完成页选密码 → 显示码和用法；改回刷脸；部署开关关着时说入住前会显示", async ({ page, request }) => {
+  test("开门方式：完成页选密码 → 显示码和用法；改回刷脸；部署开关关着时不给码、请联系运营者", async ({ page, request }) => {
     await page.goto("/p/demo?room=101");
     await page.getByLabel(d["guest.match.phoneLast4"]!, { exact: true }).fill("1234");
     await page.getByRole("button", { name: d["guest.match.submit"] }).click();
@@ -761,11 +771,12 @@ test.describe("住客页的分支（ja）", () => {
     await expect(page.getByTestId("passcode-code")).toHaveText("7KQ2MX");
     expect(await page.evaluate(() => JSON.stringify(localStorage) + JSON.stringify(sessionStorage))).not.toContain("7KQ2MX");
 
-    // 部署开关关着：不显示码，说入住前会显示
+    // 部署开关关着：不显示码，也不许「入住前显示」；上面的卡不能是绿的「開けられます」（#5 C7 1/2）
     await request.post("http://localhost:4020/__passcode-display", { data: { enabled: false } });
     await page.reload();
-    await expect(page.getByText(d["guest.passcode.later"]!)).toBeVisible();
+    await expect(page.getByTestId("door-method").getByText(d["guest.passcode.later"]!)).toBeVisible();
     await expect(page.getByTestId("passcode-code")).toHaveCount(0);
+    await expect(page.locator('[data-testid="door-time"][data-state="open"]')).toHaveCount(0);
 
     // 改回刷脸：撤回过，要重新同意（G8b）
     await page.getByTestId("door-method").getByRole("radio", { name: new RegExp("^" + d["guest.door.FACE"]!) }).click();

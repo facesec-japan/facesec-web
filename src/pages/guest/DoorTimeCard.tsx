@@ -28,20 +28,24 @@ export function doorTimeOf(r: Pick<Schemas["GuestReservation"], "doorOpensAt" | 
  * 时刻到了（或房东按了）也开不了的（T20 1517 12/27 18:23、18:24）：
  * noFace＝刷脸可是没人同意；noOtp＝认证 App 没设好（住客自己要做的，先说）；
  * offline＝门口机断着（契约 1.83.0 `doorDelivery` OFFLINE，红）；
- * sending＝密码还没送到终端，或开门时段还在送（1.83.0 SENDING，蓝）。还没到时刻的那张不管这些
+ * sending＝密码还没送到终端，或开门时段还在送（1.83.0 SENDING，蓝）；
+ * hidden＝选了密码，可是平台还不给住客页看码（`GUEST_PASSCODE_DISPLAY` 关着，displayEnabled=false；#5 C7 T33 1/2 16:24）：
+ * 不能写绿的「開けられます」，橙＋运营者电话。还没到时刻的那张不管这些
  */
-export type DoorBlock = "noFace" | "sending" | "noOtp" | "offline" | null;
+export type DoorBlock = "noFace" | "sending" | "noOtp" | "offline" | "hidden" | null;
 export type DoorDelivery = Schemas["GuestReservation"]["doorDelivery"];
 
 export function doorBlockOf(
   method: "FACE" | "PASSCODE" | "OTP",
   faceConsented: number,
-  door: { issued: boolean; otp?: { enrolled?: boolean } | null } | null,
+  door: { issued: boolean; displayEnabled?: boolean; otp?: { enrolled?: boolean } | null } | null,
   delivery?: DoorDelivery,
 ): DoorBlock {
   if (method === "FACE" && faceConsented === 0) return "noFace";
   // 码的状态还没取到：认证 App、密码这两样先不挡
   if (method === "OTP" && door && !door.otp?.enrolled) return "noOtp";
+  // 开关关着：码在平台上也看不到，门口机断着不断着都一样开不了，先说这个
+  if (method === "PASSCODE" && door && door.displayEnabled === false) return "hidden";
   // 平台没给（旧版）、null（不用送）、SENT：照以前
   if (delivery?.state === "OFFLINE") return "offline";
   if (method === "PASSCODE" && door && !door.issued) return "sending";
@@ -142,7 +146,7 @@ export function DoorTimeCard({
     );
   }
   if (blocked) {
-    // ② 送着：蓝；①③ 还没法开：橙
+    // ② 送着：蓝；①③、密码不给看：橙（不给看的要打电话）
     const sending = blocked === "sending";
     return (
       <div className={`door-time ${sending ? "info" : "warn"}`} data-testid="door-time" data-state={`blocked-${blocked}`} role="status">
@@ -152,6 +156,11 @@ export function DoorTimeCard({
         <div>
           <strong>{t(sending ? "guest.doorTime.sending.title" : "guest.doorTime.blocked.title")}</strong>
           <p>{t(`guest.doorTime.${blocked}.body` as MessageKey)}</p>
+          {blocked === "hidden" && phone ? (
+            <a className="button-like secondary door-time-call" href={`tel:${phone.replace(/[^0-9+]/g, "")}`}>
+              {t("guest.doorTime.call")}
+            </a>
+          ) : null}
         </div>
       </div>
     );
